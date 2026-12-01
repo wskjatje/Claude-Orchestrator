@@ -60,7 +60,7 @@ function lastUserMessageTs(hist) {
 }
 
 /** 落盘前合并，避免空数组或未 hydrate 的 UI 覆盖已有聊天记录 */
-function mergeSessionsOnSave(incoming, existing) {
+function mergeSessionsOnSave(incoming, existing, rewriteSessionId) {
   const localById = new Map(
     (Array.isArray(incoming) ? incoming : []).map((s) => [s.id, s]),
   );
@@ -73,11 +73,13 @@ function mergeSessionsOnSave(incoming, existing) {
     }
     const lHist = Array.isArray(l.history) ? l.history : [];
     const dHist = Array.isArray(d.history) ? d.history : [];
-    const keepLocal =
+    const sameRevision = (l.historyRevision ?? 0) === (d.historyRevision ?? 0);
+    const keepLocal = l.id === rewriteSessionId || (sameRevision && (
       lHist.length > dHist.length ||
       countUserMessages(lHist) > countUserMessages(dHist) ||
       (lHist.length === dHist.length &&
-        lastUserMessageTs(lHist) >= lastUserMessageTs(dHist));
+        lastUserMessageTs(lHist) >= lastUserMessageTs(dHist))
+    ));
     merged.push(
       keepLocal
         ? { ...d, ...l, title: l.title || d.title, history: lHist }
@@ -87,6 +89,7 @@ function mergeSessionsOnSave(incoming, existing) {
             title: d.title || l.title,
             modelId: l.modelId || d.modelId,
             history: dHist,
+            historyRevision: d.historyRevision,
           },
     );
     localById.delete(d.id);
@@ -505,7 +508,7 @@ function migrateDeprecatedModelFields(data) {
   return { data: next, changed };
 }
 
-export function loadChatSettings() {
+export function loadChatSettings({ persistMigrations = true } = {}) {
   const defaults = defaultChatSettings();
   try {
     const data = projectDb.loadKv(db(), KV.chatSettings, null);
@@ -525,7 +528,7 @@ export function loadChatSettings() {
       legacyAgent === "product-manager"
     ) {
       merged.localAgentBasename = "";
-      if (legacyAgent) {
+      if (persistMigrations) {
         projectDb.saveKv(db(), KV.chatSettings, {
           ...data,
           localAgentBasename: "",
@@ -540,11 +543,9 @@ export function loadChatSettings() {
       merged.chatEnabledLocalModels,
     );
     if (
-      migrated.changed ||
-      storedEnabled.join(",") !==
-        (enabled.chatEnabledCloudProviders || []).join(",") ||
-      storedLocalEnabled.join(",") !==
-        (enabled.chatEnabledLocalModels || []).join(",")
+      persistMigrations && (migrated.changed ||
+        storedEnabled.join(",") !== (enabled.chatEnabledCloudProviders || []).join(",") ||
+        storedLocalEnabled.join(",") !== (enabled.chatEnabledLocalModels || []).join(","))
     ) {
       projectDb.saveKv(db(), KV.chatSettings, migrated.data);
     }
@@ -868,6 +869,25 @@ export function saveChatSessions(payload) {
   try {
     const cur = loadChatSessions();
     const incoming = Array.isArray(payload?.sessions) ? payload.sessions : null;
+    const rewrite = payload?.historyRewrite;
+    if (rewrite) {
+      const previous = cur.sessions.find((session) => session.id === rewrite.sessionId);
+      const next = incoming?.find((session) => session.id === rewrite.sessionId);
+      const base = previous?.history;
+      const replacement = next?.history;
+      const end = rewrite.keepUntil;
+      const revision = previous?.historyRevision ?? 0;
+      if (!Array.isArray(base) || !Array.isArray(replacement) ||
+          !Number.isSafeInteger(end) || end < 0 || end > Math.min(base.length, replacement.length) ||
+          revision !== rewrite.baseRevision || next.historyRevision !== revision + 1 ||
+          base.length !== rewrite.baseLength || (base.at(-1)?.ts ?? null) !== rewrite.baseLastTs ||
+          base.slice(0, end).some((message, index) =>
+            message.role !== replacement[index]?.role ||
+            message.ts !== replacement[index]?.ts ||
+            message.content !== replacement[index]?.content)) {
+        return { ok: false, error: "聊天历史已变化，请刷新后重新发起操作。" };
+      }
+    }
     let sessions = incoming ?? cur.sessions;
     if (incoming) {
       const curHasHistory = countSessionMessages(cur.sessions) > 0;
@@ -875,10 +895,10 @@ export function saveChatSessions(payload) {
       if (!incoming.length && curHasHistory) {
         sessions = cur.sessions;
       } else if (incoming.length && cur.sessions?.length) {
-        sessions = mergeSessionsOnSave(incoming, cur.sessions);
+        sessions = mergeSessionsOnSave(incoming, cur.sessions, rewrite?.sessionId);
       }
       if (
-        !incomingHasHistory &&
+        !rewrite && !incomingHasHistory &&
         curHasHistory &&
         countSessionMessages(sessions) === 0
       ) {

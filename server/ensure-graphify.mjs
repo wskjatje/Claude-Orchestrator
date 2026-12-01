@@ -3,12 +3,63 @@
  * 不静默安装；缺失时返回明确错误。
  */
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
 import { execFile, execFileSync } from 'node:child_process'
 import { promisify } from 'node:util'
 import { loadWorkspace } from './store.mjs'
 
 const execFileAsync = promisify(execFile)
+const GRAPH_HTML_NODE_LIMIT = 5_000
+
+function graphHtmlReadable(file) {
+  try {
+    fs.accessSync(file, fs.constants.R_OK)
+    return fs.statSync(file).isFile() && fs.statSync(file).size > 0
+  } catch { return false }
+}
+
+export function workspaceGraphHtmlPath(workspaceDir, variant = 'graph') {
+  if (!workspaceDir || !['graph', 'status'].includes(variant)) return null
+  try {
+    const root = fs.realpathSync(workspaceDir)
+    const out = path.join(root, 'graphify-out')
+    const file = path.join(out, variant === 'status' ? 'graph-status.html' : 'graph.html')
+    if (!graphHtmlReadable(file) || fs.realpathSync(file) !== file) return null
+    const graph = fs.statSync(path.join(out, 'graph.json'), { throwIfNoEntry: false })
+    if (variant === 'graph' && (!graph || fs.statSync(file).mtimeMs < graph.mtimeMs)) return null
+    return file
+  } catch { return null }
+}
+
+async function exportGraphHtml(root, cmd) {
+  const out = path.join(root, 'graphify-out')
+  if (fs.realpathSync(out) !== out) return { ok: false, error: '图谱输出目录指向工作区之外' }
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'graphify-html-'))
+  const stage = path.join(temp, 'graphify-out')
+  const target = path.join(out, 'graph.html')
+  const pending = `${target}.${randomUUID()}.tmp`
+  try {
+    fs.mkdirSync(stage)
+    fs.copyFileSync(path.join(out, 'graph.json'), path.join(stage, 'graph.json'))
+    const graph = JSON.parse(fs.readFileSync(path.join(stage, 'graph.json'), 'utf8'))
+    const args = graph.nodes?.length > GRAPH_HTML_NODE_LIMIT
+      ? ['cluster-only', temp, '--no-label']
+      : ['export', 'html']
+    const { stdout, stderr } = await runGraphify(cmd, args, { cwd: temp, timeout: 120_000 })
+    const html = path.join(stage, 'graph.html')
+    if (!graphHtmlReadable(html)) {
+      return { ok: false, error: '图谱工具未生成可读取的 HTML', output: stdout + stderr }
+    }
+    fs.copyFileSync(html, pending)
+    fs.renameSync(pending, target)
+    return { ok: true, output: stdout + stderr }
+  } finally {
+    fs.rmSync(pending, { force: true })
+    fs.rmSync(temp, { recursive: true, force: true })
+  }
+}
 
 /** @typedef {{ kind: 'bin', bin: string } | { kind: 'python', python: string }} GraphifyCmd */
 
@@ -36,10 +87,8 @@ export function resolveGraphifyCmd(root) {
   }
 
   const envPy = process.env.WORKBENCH_GRAPHIFY_PYTHON?.trim()
-  const pinned = path.join(root, 'graphify-out', '.graphify_python')
   const candidates = [
     envPy ? path.resolve(envPy) : '',
-    fs.existsSync(pinned) ? fs.readFileSync(pinned, 'utf8').trim() : '',
     'python3',
     'python',
   ].filter(Boolean)
@@ -91,12 +140,12 @@ function runGraphify(cmd, args, opts = {}) {
 export function graphifyStatus(workspaceDir) {
   const wd = workspaceDir || loadWorkspace()
   if (!wd) return { ok: false, error: '未选择工作区' }
-  const root = path.resolve(wd)
+  const root = canonicalRoot(wd)
+  if (!root) return { ok: false, error: '工作区不可读取' }
   const outDir = path.join(root, 'graphify-out')
   const graphJson = path.join(outDir, 'graph.json')
-  const graphHtml = path.join(outDir, 'graph.html')
   const needsFlag = path.join(outDir, '.needs_update')
-  const cmd = resolveGraphifyCmd(root)
+  const cmd = graphifyCommand(root)
   let mtimeMs = 0
   if (fs.existsSync(graphJson)) {
     try {
@@ -108,7 +157,7 @@ export function graphifyStatus(workspaceDir) {
   return {
     ok: true,
     graphJson: fs.existsSync(graphJson),
-    graphHtml: fs.existsSync(graphHtml),
+    graphHtml: Boolean(workspaceGraphHtmlPath(root)),
     needsUpdate: fs.existsSync(needsFlag),
     cli: Boolean(cmd),
     cliKind: cmd?.kind || null,
@@ -117,23 +166,35 @@ export function graphifyStatus(workspaceDir) {
       : '未找到 graphify（需 Python≥3.10）。安装：pip install graphifyy 或 uv tool install graphifyy；或设置 WORKBENCH_GRAPHIFY / WORKBENCH_GRAPHIFY_PYTHON',
     graphMtimeMs: mtimeMs,
     workspace: root,
+    updating: Boolean(updates.get(root)?.running || updates.get(root)?.timer),
+    rebuilding: Boolean(updates.get(root)?.running),
+    updateError: updates.get(root)?.error || watcherErrors.get(root) || null,
   }
 }
 
 /**
  * @param {string} root
  * @param {GraphifyCmd} cmd
- * @param {{ exportHtml?: boolean }} [opts]
+ * @param {{ exportHtml?: boolean, forceAst?: boolean }} [opts]
  */
 async function runUpdate(root, cmd, opts = {}) {
   let output = ''
+  const out = path.join(root, 'graphify-out')
+  const graphPath = path.join(out, 'graph.json')
+  const needsFlag = path.join(out, '.needs_update')
+  if ([out, graphPath].some(p => fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink())) {
+    return { ok: false, error: '图谱目录或数据文件指向符号链接' }
+  }
+  const exportOnly = opts.exportHtml && !opts.forceAst && fs.existsSync(graphPath) && !fs.existsSync(needsFlag)
   try {
-    const { stdout, stderr } = await runGraphify(cmd, ['update', root, '--no-cluster'], {
-      cwd: root,
-      timeout: 180_000,
-    })
-    output += String(stdout || '')
-    if (stderr) output += `\n${stderr}`
+    if (!exportOnly) {
+      const { stdout, stderr } = await runGraphify(cmd, ['update', root, '--no-cluster'], {
+        cwd: root,
+        timeout: 180_000,
+      })
+      output += String(stdout || '')
+      if (stderr) output += `\n${stderr}`
+    }
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     const errOut = e && typeof e === 'object' && 'stderr' in e ? String(e.stderr || '') : ''
@@ -142,28 +203,17 @@ async function runUpdate(root, cmd, opts = {}) {
 
   if (opts.exportHtml) {
     try {
-      const { stdout, stderr } = await runGraphify(cmd, ['export', 'html'], {
-        cwd: root,
-        timeout: 60_000,
-      })
-      output += `\n${stdout || ''}`
-      if (stderr) output += `\n${stderr}`
+      const result = await exportGraphHtml(root, cmd)
+      output += `\n${result.output || ''}`
+      if (!result.ok) return { ...result, output }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       return { ok: false, error: `graphify export html 失败：${msg}`, output }
     }
   }
 
-  const graphPath = path.join(root, 'graphify-out', 'graph.json')
   if (!fs.existsSync(graphPath)) {
     return { ok: false, error: 'update 结束但 graphify-out/graph.json 不存在', output }
-  }
-
-  const needsFlag = path.join(root, 'graphify-out', '.needs_update')
-  try {
-    if (fs.existsSync(needsFlag)) fs.unlinkSync(needsFlag)
-  } catch {
-    /* */
   }
 
   if (cmd.kind === 'python') {
@@ -180,7 +230,7 @@ async function runUpdate(root, cmd, opts = {}) {
     ok: true,
     output,
     graphJson: true,
-    graphHtml: fs.existsSync(path.join(root, 'graphify-out', 'graph.html')),
+    graphHtml: graphHtmlReadable(path.join(root, 'graphify-out', 'graph.html')),
   }
 }
 
@@ -189,18 +239,7 @@ async function runUpdate(root, cmd, opts = {}) {
  * @param {string} [workspaceDir]
  */
 export async function buildWorkspaceGraph(workspaceDir) {
-  const wd = workspaceDir || loadWorkspace()
-  if (!wd) return { ok: false, error: '未选择工作区' }
-  const root = path.resolve(wd)
-  const cmd = resolveGraphifyCmd(root)
-  if (!cmd) {
-    return {
-      ok: false,
-      error:
-        '未找到 graphify（需 Python≥3.10）。安装：pip install graphifyy 或 uv tool install graphifyy；或设置 WORKBENCH_GRAPHIFY / WORKBENCH_GRAPHIFY_PYTHON',
-    }
-  }
-  return runUpdate(root, cmd, { exportHtml: true })
+  return requestGraphUpdate(workspaceDir || loadWorkspace(), true)
 }
 
 /**
@@ -208,65 +247,203 @@ export async function buildWorkspaceGraph(workspaceDir) {
  * @param {string} [workspaceDir]
  */
 export async function updateWorkspaceGraphAst(workspaceDir) {
-  const wd = workspaceDir || loadWorkspace()
-  if (!wd) return { ok: false, error: '未选择工作区' }
-  const root = path.resolve(wd)
-  const cmd = resolveGraphifyCmd(root)
-  if (!cmd) {
-    return {
-      ok: false,
-      error:
-        '未找到 graphify（需 Python≥3.10）。安装：pip install graphifyy 或 uv tool install graphifyy；或设置 WORKBENCH_GRAPHIFY / WORKBENCH_GRAPHIFY_PYTHON',
+  return requestGraphUpdate(workspaceDir || loadWorkspace(), false)
+}
+
+const updates = new Map()
+const commandCache = new Map()
+const watcherErrors = new Map()
+let emitGraphChanged = () => {}
+let workspaceWatcher = null
+const UPDATE_DELAY_MS = 400
+const SCAN_INTERVAL_MS = 1_500
+const IGNORED_DIRS = new Set(['graphify-out', '.git', '.claudecode', 'node_modules', 'dist', 'dist-electron', 'build', 'coverage', '.cache', '__pycache__', '.venv', 'venv'])
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|pyi?|go|rs|java|kt|kts|swift|cs|rb|rake|php|c|cc|cpp|cxx|h|hh|hpp|m|mm|vue|svelte|astro|lua|luau|dart|scala|sh|bash|sql|json|tf(?:vars)?|hcl|zig|exs?|erl|hrl|escript|r|jl|ps1|psm1|psd1|ejs|ets|vb|cbl|cob(?:ol)?|cpy|groovy|gradle|cu|cuh|metal|toc|ml|mli|v|svh?|vh|f\d*|pas|pp|dpr|dpk|lpr|inc|dfm|lfm|lpk|dm[eimf]?|slnx?|csproj|fsproj|vbproj|xaml|razor|cshtml|cls|trigger|lisp|cl|lsp|asd|robot|resource|sol)$/i
+
+function canonicalRoot(workspace) {
+  if (!workspace) return null
+  try { return fs.realpathSync(workspace) } catch { return null }
+}
+
+function graphifyCommand(root, refresh = false) {
+  const cached = commandCache.get(root)
+  if (!refresh && cached && (cached.command || Date.now() - cached.at < 30_000)) return cached.command
+  const command = resolveGraphifyCmd(root)
+  commandCache.set(root, { command, at: Date.now() })
+  return command
+}
+
+function graphUpdateState(root) {
+  if (!updates.has(root)) updates.set(root, { timer: null, running: false, queue: [], error: null })
+  return updates.get(root)
+}
+
+function notifyGraphChanged(root) {
+  const state = updates.get(root)
+  emitGraphChanged({ workspace: root, updating: Boolean(state?.running || state?.timer), error: state?.error || watcherErrors.get(root) || null })
+}
+
+export function setGraphifyChangedEmitter(fn) { emitGraphChanged = fn }
+
+async function drainGraphUpdates(root, state) {
+  if (state.running) return
+  state.running = true
+  while (state.queue.length) {
+    const batch = state.queue.splice(0)
+    const exportHtml = batch.some(job => job.exportHtml)
+    const flag = path.join(root, 'graphify-out', '.needs_update')
+    let stamp
+    let result
+    try {
+      stamp = fs.lstatSync(flag, { throwIfNoEntry: false })?.mtimeMs
+      const cmd = graphifyCommand(root, batch.some(job => job.resolve))
+      result = cmd
+        ? await runUpdate(root, cmd, { exportHtml, forceAst: batch.some(job => job.forceAst) })
+        : { ok: false, error: '未找到本机 graphify，无法更新结构索引' }
+      if (result.ok && stamp != null && fs.lstatSync(flag, { throwIfNoEntry: false })?.mtimeMs === stamp && !state.queue.length) {
+        fs.rmSync(flag, { force: true })
+      }
+    } catch (error) {
+      result = { ok: false, error: error.message }
     }
+    state.error = result.ok ? null : result.error
+    for (const job of batch) job.resolve?.(result)
+    // 等待最后一批文件事件的防抖窗口结束。
+    if (state.timer) break
   }
-  return runUpdate(root, cmd, { exportHtml: false })
+  state.running = false
+  notifyGraphChanged(root)
 }
 
-/** 写盘后节流更新（单飞） */
-let updateTimer = null
-let updateInFlight = null
-let pendingRoot = null
+function requestGraphUpdate(workspace, exportHtml) {
+  const root = canonicalRoot(workspace)
+  if (!root) return Promise.resolve({ ok: false, error: '未选择可读取的工作区' })
+  const state = graphUpdateState(root)
+  return new Promise(resolve => {
+    state.queue.push({ exportHtml, forceAst: !exportHtml, resolve })
+    clearTimeout(state.timer)
+    state.timer = null
+    if (!state.running) {
+      void drainGraphUpdates(root, state)
+      if (state.running) notifyGraphChanged(root)
+    }
+  })
+}
 
-/**
- * @param {string} workspaceDir
- * @param {{ delayMs?: number }} [opts]
- */
-export function scheduleGraphifyUpdate(workspaceDir, opts = {}) {
-  const root = path.resolve(workspaceDir)
-  pendingRoot = root
-  const delayMs = Number.isFinite(opts.delayMs) ? Math.max(0, opts.delayMs) : 8_000
-  if (updateTimer) clearTimeout(updateTimer)
-  updateTimer = setTimeout(() => {
-    updateTimer = null
-    const wd = pendingRoot
-    pendingRoot = null
-    if (!wd) return
-    if (updateInFlight) return
-    updateInFlight = updateWorkspaceGraphAst(wd)
-      .catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
-      .finally(() => {
-        updateInFlight = null
-      })
+function scheduleGraphifyUpdate(root, delayMs = UPDATE_DELAY_MS) {
+  const state = graphUpdateState(root)
+  const wasPending = state.timer || state.running
+  if (!state.queue.some(job => !job.resolve)) state.queue.push({ forceAst: true })
+  clearTimeout(state.timer)
+  state.timer = setTimeout(() => {
+    state.timer = null
+    void drainGraphUpdates(root, state)
   }, delayMs)
-  return { ok: true, scheduled: true, delayMs }
+  state.timer.unref()
+  if (!wasPending) notifyGraphChanged(root)
 }
 
-/**
- * @param {string[]} relPaths
- */
-export function markGraphifyNeedsUpdate(relPaths) {
-  const wd = loadWorkspace()
-  if (!wd) return { ok: false, error: '未选择工作区' }
-  const codeExt = /\.(ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|kt|swift|cs|rb|php)$/i
-  const touched = (relPaths || []).some((p) => codeExt.test(String(p || '')))
-  if (!touched) return { ok: true, skipped: true }
-  const flag = path.join(path.resolve(wd), 'graphify-out', '.needs_update')
+function shouldTrackPath(relative) {
+  const parts = String(relative || '').split(/[/\\]/)
+  return !parts.some(part => IGNORED_DIRS.has(part) || part === '..')
+}
+
+function isGraphSource(relative) {
+  return relative === '.graphifyignore' || SOURCE_FILE.test(relative)
+}
+
+function flagGraphUpdate(root) {
+  const out = path.join(root, 'graphify-out')
+  const flag = path.join(out, '.needs_update')
   try {
-    fs.mkdirSync(path.dirname(flag), { recursive: true })
-    fs.writeFileSync(flag, `needs update\n${new Date().toISOString()}\n`, 'utf8')
+    if (fs.lstatSync(out, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('图谱输出目录指向符号链接')
+    fs.mkdirSync(out, { recursive: true })
+    if (!fs.lstatSync(flag, { throwIfNoEntry: false })) fs.writeFileSync(flag, 'needs update\n', { flag: 'wx' })
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   }
-  scheduleGraphifyUpdate(wd)
+  scheduleGraphifyUpdate(root)
   return { ok: true, flagged: true }
+}
+
+export function markGraphifyNeedsUpdate(relPaths) {
+  const root = canonicalRoot(loadWorkspace())
+  if (!root) return { ok: false, error: '未选择工作区' }
+  if (!(relPaths || []).some(p => shouldTrackPath(p) && isGraphSource(p))) return { ok: true, skipped: true }
+  return flagGraphUpdate(root)
+}
+
+async function sourceSnapshot(root, isActive) {
+  const snapshot = new Map()
+  const folders = ['']
+  while (folders.length && isActive()) {
+    const directory = folders.pop()
+    let entries
+    try { entries = await fs.promises.readdir(path.join(root, directory), { withFileTypes: true }) }
+    catch (error) {
+      if (directory && error.code === 'ENOENT') continue
+      throw error
+    }
+    const sources = []
+    for (const entry of entries) {
+      const relative = path.join(directory, entry.name)
+      if (entry.isDirectory() && !IGNORED_DIRS.has(entry.name)) folders.push(relative)
+      else if (entry.isFile() && isGraphSource(relative)) sources.push(relative)
+    }
+    for (let start = 0; start < sources.length && isActive(); start += 64) {
+      await Promise.all(sources.slice(start, start + 64).map(async relative => {
+        try {
+          const stat = await fs.promises.lstat(path.join(root, relative))
+          if (stat.isFile()) snapshot.set(relative, `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`)
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error
+        }
+      }))
+    }
+  }
+  return snapshot
+}
+
+export function watchWorkspaceGraph(workspace, { reconcile = true } = {}) {
+  const root = canonicalRoot(workspace)
+  if (root === workspaceWatcher?.root) return workspaceWatcher.ready
+  clearTimeout(workspaceWatcher?.timer)
+  workspaceWatcher = null
+  if (!root) return Promise.resolve()
+  const watcher = { root, timer: null, ready: null }
+  workspaceWatcher = watcher
+  let previous = null
+  const isActive = () => workspaceWatcher === watcher
+  const scan = async () => {
+    try {
+      const hasGraph = fs.existsSync(path.join(root, 'graphify-out', 'graph.json'))
+      if (previous && !hasGraph && !updates.get(root)?.running) return
+      const next = await sourceSnapshot(root, isActive)
+      if (!isActive()) return
+      const changed = previous
+        ? previous.size !== next.size || [...next].some(([file, stamp]) => previous.get(file) !== stamp)
+        : reconcile && hasGraph
+      if (changed && (hasGraph || updates.get(root)?.running)) {
+        const result = flagGraphUpdate(root)
+        if (!result.ok) throw new Error(result.error)
+      }
+      previous = next
+      if (watcherErrors.delete(root)) notifyGraphChanged(root)
+    } catch (error) {
+      if (isActive()) {
+        const message = `无法检查工作区变更：${error.message}`
+        if (watcherErrors.get(root) !== message) {
+          watcherErrors.set(root, message)
+          notifyGraphChanged(root)
+        }
+      }
+    } finally {
+      if (isActive()) {
+        watcher.timer = setTimeout(() => void scan(), SCAN_INTERVAL_MS)
+        watcher.timer.unref()
+      }
+    }
+  }
+  watcher.ready = scan()
+  return watcher.ready
 }

@@ -2,6 +2,8 @@
 
 type TerminalRunHandlers = {
   runInActive: (command: string) => boolean;
+  /** Ctrl+C：前台进程（uvicorn / npm dev）先停掉，否则新命令只会写进它的 stdin */
+  interruptActive: () => boolean;
   /** 回显 Agent 已跑命令（不重执行） */
   echoAgentRun: (command: string, output: string, ok: boolean) => boolean;
   ensureSession: () => void;
@@ -27,6 +29,11 @@ export function workbenchTerminalRunInActive(command: string): boolean {
   const cmd = command.trim();
   if (!cmd) return false;
   return handlers?.runInActive(cmd) ?? false;
+}
+
+/** 向活动终端发送 Ctrl+C（不保证一定回到 Shell，调用方需自行验证） */
+export function workbenchTerminalInterrupt(): boolean {
+  return handlers?.interruptActive() ?? false;
 }
 
 export function workbenchTerminalEchoAgentRun(

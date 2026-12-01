@@ -175,27 +175,23 @@ assert(
     ]) == null,
     'different tag of same base is not installed',
   )
-  const pruned = cloudProviders.pruneLocalModelsAgainstInstalled(
-    {
-      localModelCatalog: ['llama3.2:latest', 'qwen2.5-coder:latest'],
-      chatEnabledLocalModels: ['llama3.2:latest', 'qwen2.5-coder:latest'],
-      preferredLocalModel: 'qwen2.5-coder:latest',
-      model: 'qwen2.5-coder:latest',
-    },
-    tags,
-  )
-  assert(pruned.changed, 'prune marks settings changed')
-  assert(
-    JSON.stringify(pruned.settings.localModelCatalog) ===
-      JSON.stringify(['llama3.2:latest']),
-    'prune drops uninstalled from catalog',
-  )
-  assert(pruned.settings.model === 'auto', 'prune resets default model to auto')
-  const noTouch = cloudProviders.pruneLocalModelsAgainstInstalled(
-    { localModelCatalog: ['ghost'], chatEnabledLocalModels: ['ghost'], model: 'ghost' },
-    [],
-  )
-  assert(!noTouch.changed, 'empty tags does not wipe settings')
+  const installedSettings = Object.freeze({
+    localModelCatalog: Object.freeze(['llama3.2:latest', 'qwen2.5-coder:latest']),
+    chatEnabledLocalModels: Object.freeze(['llama3.2:latest', 'qwen2.5-coder:latest']),
+    model: 'qwen2.5-coder:latest',
+  })
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = async () => Response.json({ models: tags.map((name) => ({ name })) })
+    const available = await cloudProviders.buildModelPoolsInstalled(installedSettings)
+    assert(available.chat.localModels.join() === 'llama3.2:latest', 'picker lists only live enabled labels')
+    globalThis.fetch = async () => { throw new Error('fixture connection failed') }
+    const offline = await cloudProviders.buildModelPoolsInstalled(installedSettings)
+    assert(offline.chat.localModels.length === 0 && offline.localModelError.includes('fixture connection failed'), 'offline list is empty and reports the cause')
+    assert(installedSettings.model === 'qwen2.5-coder:latest' && installedSettings.localModelCatalog.length === 2, 'live discovery never removes the saved model')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
   assert(
     /仅认本机 live|tags\.length/.test(
       fs.readFileSync(path.join(root, 'server/cloud-providers.cjs'), 'utf8'),

@@ -5,8 +5,11 @@ export type OrchestrationState = {
     instruction?: string;
     skills?: string[];
     mcps?: string[];
+    depends_on?: string[];
+    execution?: { status: "passed" | "failed"; evidence: string; artifacts: string[] };
   }[];
   currentIndex?: number;
+  runSessionId?: string;
   status?: string;
 };
 
@@ -118,11 +121,10 @@ export type ChatHistoryMsg = {
   role: "user" | "assistant";
   content: string;
   ts?: number;
+  /** Host Agent 持久化运行标识；页面重载后据此恢复真实终态。 */
+  agentRequestId?: string;
   /** Ollama OpenAI 兼容接口返回的 usage（assistant 且模型上报时才有） */
-  usage?: {
-    prompt_tokens: number;
-    completion_tokens: number;
-    total_tokens: number;
+  usage?: import("@/lib/turn-usage").TurnUsage & {
     /** 冻结的云端费用（USD），根据写入时的单价计算 */
     costUsd?: number;
   };
@@ -174,6 +176,46 @@ export type ScheduledTask = {
 /**
  * 与 `coding-assistant-desktop/preload.js` 中 `contextBridge.exposeInMainWorld('desktop', …)` 对齐
  */
+export type GraphifyNodeStatus = "completed" | "in-progress" | "pending" | "optimizable";
+export type GraphifyNodeKind = "directory" | "file" | "class" | "callable" | "symbol" | "external";
+
+export type GraphifyPreviewRequest = {
+  variant: "graph" | "status"; status?: GraphifyNodeStatus; version?: string;
+  nodeId?: string; focusId?: string; scopeId?: string; query?: string;
+};
+
+export type GraphifyGraphNode = {
+  id: string; label: string; chineseLabel?: string; kind: GraphifyNodeKind; file?: string; path?: string; line?: number; description?: string;
+  status?: GraphifyNodeStatus; count?: number; linked?: boolean; statusCounts?: Partial<Record<GraphifyNodeStatus, number>>;
+};
+
+type GraphifyRelationCount = { direction: "outgoing" | "incoming" | "internal"; relation: string; count: number };
+
+export type GraphifyNodeDetail = {
+  node: GraphifyGraphNode;
+  kinds: Partial<Record<GraphifyNodeKind, number>>;
+  counts: GraphifyRelationCount[];
+  relations: (GraphifyRelationCount & { target: GraphifyGraphNode; confidence?: "EXTRACTED" | "INFERRED" | "AMBIGUOUS" })[];
+  relationTotal: number;
+  internal: number;
+  examples: GraphifyGraphNode[];
+  signature?: string;
+  documentation?: string;
+  contract?: { name: string; value: string }[];
+};
+
+export type GraphifyPreviewGraph = {
+  nodes: GraphifyGraphNode[];
+  edges: { id: string; from: string; to: string; count: number }[];
+  totalNodes: number;
+  totalEdges: number;
+  nodeCount: number;
+  scope?: GraphifyGraphNode | null;
+  focusId?: string;
+  edgeLimitReached: boolean;
+  grouped: boolean;
+};
+
 export type DesktopApi = {
   getWorkspace: () => Promise<string | null>;
   chooseWorkspace: (manualPath?: string) => Promise<string | null>;
@@ -215,6 +257,8 @@ export type DesktopApi = {
       beforeTruncated?: boolean;
       afterTruncated?: boolean;
       isNewFile?: boolean;
+      operation?: "create" | "edit" | "delete" | "move";
+      undoPaths?: string[];
     }[];
   }>;
   /** 解析助手全文；默认不落盘（deferred）。须 applyWrites:true 才写盘（用户 Accept / 主动 ingest） */
@@ -259,7 +303,33 @@ export type DesktopApi = {
     command?: string | null;
     port?: number | null;
     guide?: string | null;
+    /** 服务已响应 HTTP 但没有页面（纯接口服务）：url 为 null，不得打开 base */
+    listening?: boolean;
+    baseUrl?: string | null;
+    /** 启动命令因端口占用退出，复用了该端口上已在运行的实例 */
+    reusedPort?: number | null;
     plan?: Record<string, unknown>;
+  }>;
+  /** 为本机预览地址挑选可真正打开的入口（根路径 404 时回退 /docs、健康检查等） */
+  workspacePickLandingUrl?: (payload: { url: string }) => Promise<{
+    ok: boolean;
+    url?: string;
+    status?: number;
+    /** /docs、/redoc 的 Swagger 资源（cdn.jsdelivr.net）是否可达；false 时页面会空白 */
+    docsAssetsOk?: boolean;
+    /** 返回的是 Bridge 生成的本地接口视图（CDN 不可达时替代 /docs） */
+    localViewer?: boolean;
+    /** 服务已响应 HTTP（含 404），但没有可打开的页面入口 */
+    listening?: boolean;
+    error?: string;
+  }>;
+  /** 读取本机 API 服务的 openapi.json 接口清单（文档 CDN 不可达时的对话内回退） */
+  workspaceOpenApiSummary?: (payload: { url: string }) => Promise<{
+    ok: boolean;
+    title?: string;
+    version?: string;
+    endpoints?: Array<{ method: string; path: string; summary?: string }>;
+    error?: string;
   }>;
   workspaceStopPreview?: () => Promise<{ ok: boolean }>;
   workspaceGetPreviewStatus?: () => Promise<{
@@ -275,6 +345,8 @@ export type DesktopApi = {
     userLine?: string;
     preferStatic?: boolean;
     preferPython?: boolean;
+    /** 为集成终端运行分配空闲端口并回填 terminalCommand */
+    allocatePort?: boolean;
   }) => Promise<{
     ok: boolean;
     kind?: string;
@@ -285,6 +357,8 @@ export type DesktopApi = {
     script?: string;
     entryRel?: string;
     cwdRel?: string;
+    port?: number;
+    url?: string;
     scanSummary?: string[];
     ctx?: {
       name?: string;
@@ -585,11 +659,31 @@ export type DesktopApi = {
     cliKind?: "bin" | "python" | null;
     cliError?: string | null;
     graphMtimeMs?: number;
+    updating?: boolean;
+    updateError?: string | null;
     error?: string;
   }>;
   graphifyUpdateFiles?: (payload: {
     paths: string[];
   }) => Promise<{ ok: boolean; flagged?: boolean; skipped?: boolean; error?: string }>;
+  graphifyPreview?: (payload: GraphifyPreviewRequest) => Promise<{
+    ok: boolean;
+    workspace?: string;
+    error?: string;
+    updateError?: string | null;
+    updating?: boolean;
+    updatedAt?: number;
+    version?: string;
+    missing?: boolean;
+    graph?: GraphifyPreviewGraph;
+    indexRevision?: string;
+    matches?: GraphifyGraphNode[];
+    detail?: GraphifyNodeDetail | null;
+  }>;
+  onGraphifyChanged?: (fn: (detail: { workspace: string; updating: boolean; error: string | null }) => void) => () => void;
+  graphifyLabels?: (payload: { workspace?: string; ids: string[]; generate?: boolean }) => Promise<{
+    ok: boolean; names?: Record<string, string>; reviewed?: string[]; model?: string; error?: string;
+  }>;
   /** 本地语义索引构建（BM25 + 可选 Ollama embeddings） */
   workspaceCodeIndexBuild?: (payload?: {
     embed?: boolean;
@@ -616,6 +710,9 @@ export type DesktopApi = {
       score?: number;
     }[];
     hybrid?: boolean;
+    searchMode?: "hybrid" | "keyword";
+    embeddingUnavailable?: boolean;
+    vectorCount?: number;
     chunkCount?: number;
     error?: string;
   }>;
@@ -623,6 +720,9 @@ export type DesktopApi = {
     ok: boolean;
     ready?: boolean;
     hybrid?: boolean;
+    searchMode?: "hybrid" | "keyword";
+    embeddingUnavailable?: boolean;
+    vectorCount?: number;
     chunkCount?: number;
     error?: string;
   }>;
@@ -664,15 +764,29 @@ export type DesktopApi = {
     interactionMode?: "ask" | "plan" | "agent";
     systemConstraint?: string;
     requireAppliedWrite?: boolean;
+    resumePendingAgentWork?: boolean;
+    resumeExistingOnly?: boolean;
+    sessionId?: string;
+    planId?: string;
+    taskPrompt?: string;
+    turnIntent?: "readonly" | "write" | "chat";
+    mcpIntentText?: string;
+    resumeState?: { todos: import("@/lib/agent-turn-meta").AgentTodoItem[] };
+    /** 仅用于恢复同一 requestId 的结构化模型超时终态。 */
+    resumeTransientFailure?: boolean;
+    contextLevel?: "none" | "slim-product" | "agent-full";
     /** Host 可调用的 MCP 服务器；工作区写工具仍由内置编辑引擎负责。 */
     allowedMcpServers?: string[];
   }) => Promise<{
     ok: boolean;
     content?: string;
     error?: string | null;
+    errorType?: string;
+    retryable?: boolean;
     aborted?: boolean;
     deferredWrites?: { path: string; content: string }[];
     writtenPaths?: string[];
+    alreadyAppliedPaths?: string[];
     filePatches?: {
       path: string;
       before?: string;
@@ -681,6 +795,8 @@ export type DesktopApi = {
       beforeTruncated?: boolean;
       afterTruncated?: boolean;
       isNewFile?: boolean;
+      operation?: "create" | "edit" | "delete" | "move";
+      undoPaths?: string[];
     }[];
     verified?: boolean;
     todos?: {
@@ -704,11 +820,56 @@ export type DesktopApi = {
     model?: string;
     backend?: string;
     checkpointId?: string | null;
+    proposal?: import("@/lib/agent-turn-meta").AgentProposal;
+    execution?: import("@/lib/agent-turn-meta").AgentExecutionProgress;
+  }>;
+  /** 使用当前选中模型识别口语/听写文本意图；不调用工具或写盘。 */
+  hostAgentClassifyIntent?: (payload: {
+    requestId?: string;
+    userLine: string;
+    priorMessages?: { role: string; content: string }[];
+    model: string;
+    modelMode?: "claude-code" | "local-mcp";
+    interactionMode: "ask" | "plan" | "agent";
+    hasPendingAgentWork: boolean;
+    hasCompletedAgentWork?: boolean;
+    proposals?: Pick<import("@/lib/agent-turn-meta").AgentProposal, "id" | "objective">[];
+    resumableRuns?: { id: string; objective: string; step?: string; model?: string; updatedAt?: string }[];
+  }) => Promise<{
+    ok: boolean;
+    intent?: "chat" | "readonly" | "write" | "run" | "continue" | "tool";
+    planId?: string;
+    clarifyPlan?: boolean;
+    resumeRequestId?: string;
+    clarifyResume?: boolean;
+    model?: string;
+    backend?: string;
+    error?: string;
   }>;
   hostAgentAbort?: (request: {
     requestId: string;
     source: "user-stop";
   }) => Promise<{ ok: boolean; error?: string }>;
+  hostAgentResolveContinuation?: (request: { sessionId: string }) => Promise<
+    | { state: "resumable"; run: import("@/lib/agent-turn-meta").AgentTurnMeta & { requestId: string } }
+    | { state: "missing" | "completed" | "active" | "mcp-outcome-unknown" | "other-session" }
+    | { state: "other-workspace"; workspace: string }
+    | { state: "other-workspaces"; workspaces: string[] }
+  >;
+  hostAgentStatus?: (request: { requestId: string }) => Promise<{
+    exists: boolean;
+    requestId?: string;
+    state: "missing" | "queued" | "running" | "succeeded" | "failed" | "cancelled";
+    attempts?: number;
+    recovered?: boolean;
+    interactionMode?: "ask" | "plan" | "agent";
+    startedAt?: string | null;
+    updatedAt?: string | null;
+    completedAt?: string | null;
+    progress?: import("@/lib/agent-turn-meta").AgentExecutionProgress | null;
+    result?: ({ ok: boolean; content?: string; error?: string | null; aborted?: boolean } &
+      Record<string, unknown>) | null;
+  }>;
   /** 中止 Agent 工具环中的受控 run_command（可按 runId） */
   workspaceAbortRunCommand?: (
     runId?: string,
@@ -943,6 +1104,8 @@ export type DesktopApi = {
     ok: boolean;
     root?: string | null;
     tree?: WorkspacePanelTreeNode[];
+    /** 文件过多 / 层级过深时列表被截断，UI 需明确提示，而不是显示半棵树 */
+    truncated?: boolean;
     /** git status --porcelain 中的相对路径，供资源管理器「已修改」圆点 */
     gitChanged?: string[];
     /** git status 字母（U/M/A/…） */
@@ -989,6 +1152,16 @@ export type DesktopApi = {
   workspaceGitDiscardFile?: (payload: {
     path: string;
   }) => Promise<{ ok: boolean; path?: string; error?: string | null }>;
+  /** 精确恢复一次 Agent 事务；仅在文件仍保持 Agent 最后写入状态时生效。 */
+  workspaceRestoreAgentCheckpoint?: (payload: {
+    id: string;
+    paths?: string[];
+  }) => Promise<{
+    ok: boolean;
+    restored: string[];
+    failed?: { path: string; error: string }[];
+    error?: string | null;
+  }>;
   workspaceGitRemoteSync?: (payload: {
     action: "fetch" | "pull" | "push";
   }) => Promise<{ ok: boolean; output?: string | null; error?: string | null }>;
@@ -1009,8 +1182,10 @@ export type DesktopApi = {
     error?: string;
   }>;
   /** 后台执行 graphify update 更新知识图谱，含 HTML 导出 */
-  buildGraph?: () => Promise<{
+  buildGraph?: (payload?: { exportHtml?: boolean }) => Promise<{
     ok: boolean;
+    graphJson?: boolean;
+    graphHtml?: boolean;
     output?: string;
     error?: string;
   }>;
@@ -1248,6 +1423,7 @@ export type DesktopApi = {
     configured?: ModelCatalogPools;
     invokableProviderIds?: string[];
     catalogProviderIds?: string[];
+    localModelError?: string;
     error?: string;
   }>;
   cloudProvidersUpsertProvider?: (body: {
@@ -1337,10 +1513,12 @@ export type DesktopApi = {
       modelId: string;
       workspacePath?: string | null;
       history: ChatHistoryMsg[];
+      historyRevision?: number;
     }[];
   }>;
   saveChatSessions: (payload: {
     activeId: string;
+    historyRewrite?: import("@/lib/chat-send-helpers").ChatHistoryRewrite;
     activeByWorkspace?: Record<string, string>;
     composerDrafts?: Record<
       string,
@@ -1357,6 +1535,7 @@ export type DesktopApi = {
       modelId: string;
       workspacePath?: string | null;
       history: ChatHistoryMsg[];
+      historyRevision?: number;
     }[];
   }) => Promise<{ ok?: boolean; error?: string }>;
   listOllamaModels: (base: string) => Promise<{
@@ -1626,6 +1805,7 @@ export type DesktopApi = {
         { status: string; transport?: string; error?: string | null; last_health_at?: string }
       >;
     } | null;
+    toolResults?: Record<string, { status: "ok" | "error" | "cancelled"; at: string }>;
     error?: string;
   }>;
   /** 仅 npm 全局更新；返回是否确有版本变化（用于避免无谓提示刷新界面） */
@@ -1739,8 +1919,8 @@ export type DesktopApi = {
     upstreamGithubRepo?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
   claudeCodeRunChainStep?: (payload: {
-    step: { agentName: string; taskId?: string; instruction: string };
-  }) => Promise<{ ok: boolean; output?: string; error?: string | null }>;
+    step: { agentName: string; taskId?: string; instruction: string; mcps?: string[] };
+  }) => Promise<{ ok: boolean; output?: string; error?: string | null; agentTurn?: import("@/lib/agent-turn-meta").AgentTurnMeta }>;
   getLocalWallClock: () => Promise<{ ok?: boolean; full?: string }>;
   orchestrationLoadChain: () => Promise<{
     ok: boolean;
@@ -1812,7 +1992,8 @@ export type DesktopApi = {
   /** 在 Bridge 服务端后台跑链（切换页签不中断） */
   orchestrationStartChainRun?: (payload?: {
     pinnedSessionId?: string;
-  }) => Promise<{ ok: boolean; started?: boolean; error?: string | null }>;
+    resumeOnly?: boolean;
+  }) => Promise<{ ok: boolean; started?: boolean; completed?: boolean; error?: string | null }>;
   orchestrationStopChainRun?: () => Promise<{ ok: boolean }>;
   orchestrationGetChainRunStatus?: () => Promise<{
     ok: boolean;
@@ -1842,15 +2023,21 @@ export type DesktopApi = {
       ok: boolean;
       output: string;
       error: string | null;
+      agentTurn?: import("@/lib/agent-turn-meta").AgentTurnMeta;
     }>;
     synthesis?: {
       ok: boolean;
       agentName: string;
       output: string;
       error: string | null;
+      agentTurn?: import("@/lib/agent-turn-meta").AgentTurnMeta;
     } | null;
   }>;
   multiAgentExecuteParallel?: (payload: {
+    runId?: string;
+    sessionId?: string;
+    workspacePath?: string;
+    resume?: boolean;
     agents: string[];
     task: string;
     modelId?: string;
@@ -1858,17 +2045,22 @@ export type DesktopApi = {
     synthesisStem?: string;
   }) => Promise<{
     ok: boolean;
+    status?: "succeeded" | "partial" | "failed";
     error?: string | null;
     outputs?: Array<{
       agentName: string;
       ok: boolean;
       output: string;
       error: string | null;
+      writtenPaths?: string[];
+      deferredWrites?: { path: string; content: string }[];
+      agentTurn?: import("@/lib/agent-turn-meta").AgentTurnMeta;
     }>;
     synthesis?: {
       ok: boolean;
       output: string;
       error: string | null;
+      agentTurn?: import("@/lib/agent-turn-meta").AgentTurnMeta;
     } | null;
     totalElapsed?: number;
   }>;
@@ -2136,6 +2328,9 @@ export type DesktopApi = {
   /** 环境与依赖部署检查 */
   envDeployCheck?: () => Promise<{
     ok: boolean;
+    /** 打包版内置依赖，检查/安装会直接返回说明 */
+    packaged?: boolean;
+    message?: string;
     checks: Array<{
       id: string;
       label: string;
@@ -2150,6 +2345,8 @@ export type DesktopApi = {
   /** 安装缺失依赖 */
   envDeployInstall?: () => Promise<{
     ok: boolean;
+    packaged?: boolean;
+    message?: string;
     summary?: string;
     logs: string[];
     recheck?: Array<{
@@ -2168,6 +2365,44 @@ export type DesktopApi = {
     logs: string[];
     error?: string;
   }>;
+
+  /** 自动更新：手动检查（manual 默认 true） */
+  checkForUpdates?: (opts?: { manual?: boolean }) => Promise<UpdateStatus>;
+  /** 自动更新：当前状态快照 */
+  getUpdateStatus?: () => Promise<UpdateStatus>;
+  /** 重启并安装已下载的更新 */
+  installUpdate?: () => Promise<{ ok: boolean }>;
+  /** 打开最新版本下载页（未签名/安装失败时的兜底） */
+  openUpdateReleases?: () => Promise<boolean>;
+  /** 订阅更新状态变化，返回取消订阅函数 */
+  onUpdateStatus?: (fn: (status: UpdateStatus) => void) => () => void;
+};
+
+export type UpdateState =
+  | "disabled"
+  | "idle"
+  | "checking"
+  | "available"
+  | "downloading"
+  | "downloaded"
+  | "up-to-date"
+  | "error";
+
+export type UpdateStatus = {
+  state: UpdateState;
+  currentVersion: string;
+  version?: string;
+  progress?: {
+    percent: number;
+    transferred: number;
+    total: number;
+    bytesPerSecond: number;
+  };
+  error?: string;
+  checkedAt?: number;
+  manual?: boolean;
+  disabledReason?: string;
+  releasesUrl?: string;
 };
 
 declare global {

@@ -5,6 +5,10 @@
   "productName": "Claude Orchestrator",
   "description": "Claude Orchestrator 桌面应用（Electron）",
   "author": "Claude Orchestrator",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wskjatje/Claude-Orchestrator.git"
+  },
   "main": "main.mjs",
   "type": "module",
   "scripts": {
@@ -30,9 +34,11 @@
       "main.mjs",
       "bridge-constants.mjs",
       "runtime.mjs",
+      "shell-env.mjs",
       "embedded-browser.mjs",
       "browser-bridge-host.mjs",
       "embedded-browser-preload.cjs",
+      "updater.mjs",
       "preload.cjs",
       "assets/**"
     ],
@@ -62,7 +68,22 @@
       {
         "from": "../shared",
         "to": "backend/shared",
-        "filter": ["**/*", "!**/.DS_Store"]
+        "filter": [
+          "**/*",
+          "!**/.DS_Store"
+        ]
+      },
+      {
+        "from": "app-update.yml",
+        "to": "app-update.yml"
+      },
+      {
+        "from": "../docs/claude-orchestrator",
+        "to": "backend/docs/claude-orchestrator",
+        "filter": [
+          "**/*",
+          "!**/.DS_Store"
+        ]
       },
       {
         "from": "../web/dist-electron",
@@ -150,6 +171,14 @@
         ]
       }
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "wskjatje",
+        "repo": "Claude-Orchestrator",
+        "releaseType": "release"
+      }
+    ],
     "asar": true,
     "mac": {
       "category": "public.app-category.developer-tools",
@@ -158,7 +187,6 @@
         "dmg",
         "zip"
       ],
-      "identity": null,
       "hardenedRuntime": false,
       "gatekeeperAssess": false
     },
@@ -181,5 +209,9 @@
   },
   "allowScripts": {
     "electron@35.7.5": true
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "ws": "^8.23.1"
   }
 }

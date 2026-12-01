@@ -51,7 +51,9 @@ export function maybeOffloadToolResult(workspaceRoot, toolName, raw) {
     fs.mkdirSync(dir, { recursive: true })
     const hash = crypto.createHash('sha1').update(text).digest('hex').slice(0, 12)
     const safeName = String(toolName || 'tool').replace(/[^\w.-]+/g, '_').slice(0, 40)
-    const file = path.join(dir, `${Date.now()}-${safeName}-${hash}.json`)
+    // 文件名只由内容决定：同一结果重新读取时打包出的文本必须完全一致，
+    // 上层才能据此判断「这次重读是在恢复已被清空的上下文」，而不是新证据。
+    const file = path.join(dir, `${safeName}-${hash}.json`)
     fs.writeFileSync(file, text, 'utf8')
     const rel = path.relative(root, file).replace(/\\/g, '/')
     const preview = text.slice(0, 1_200)

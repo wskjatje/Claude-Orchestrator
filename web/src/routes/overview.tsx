@@ -2,13 +2,14 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
-import { GitBranch, ExternalLink, Loader, Plus, RefreshCw, AlertCircle, ChevronDown, ChevronUp, BarChart3 } from "lucide-react";
+import { GitBranch, Loader, RefreshCw, AlertCircle, ChevronDown, ChevronUp, BarChart3 } from "lucide-react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { InfoHint } from "@/components/info-hint";
 import { OverviewBridgeBar } from "@/components/overview-bridge-bar";
 import { OverviewTodayKpis, buildDesktopTodayKpis } from "@/components/overview-today-kpis";
 import { UsageAnalyticsSection } from "@/components/usage-analytics-section";
 import { useUsageStats } from "@/hooks/use-usage-stats";
+import { useDesktopReady } from "@/hooks/use-desktop-ready";
 import { getDesktop, hasDesktop } from "@/lib/desktop-api";
 import { getChatSessionsCache } from "@/lib/chat-sessions-store";
 import { formatChatModelOverviewDisplay, loadChatModelPools } from "@/lib/model-catalog";
@@ -31,6 +32,7 @@ export const Route = createFileRoute("/overview")({
 
 function OverviewPage() {
   const navigate = useNavigate({ from: "/overview" });
+  const desktopReady = useDesktopReady();
   const { range: searchRange } = Route.useSearch();
   const [analyticsRange, setAnalyticsRange] = useState<UsageRangePreset>(searchRange ?? "今天");
 
@@ -42,7 +44,7 @@ function OverviewPage() {
   const [modelUsage, setModelUsage] = useState("");
   const [taskEnabled, setTaskEnabled] = useState(0);
   const [taskTotal, setTaskTotal] = useState(0);
-  const { health: graphHealth, buildGraph, openGraphHtml, buildStatusViz, openGraphStatusHtml } = useGraphifyHealth();
+  const { health: graphHealth, openGraph, openStatusGraph } = useGraphifyHealth();
   const [nodeStatusCounts, setNodeStatusCounts] = useState<{
     completed: number;
     inProgress: number;
@@ -68,7 +70,7 @@ function OverviewPage() {
 
   // 节点状态统计：仅实验区展开后拉取（不占首屏）
   useEffect(() => {
-    if (!showNodeStatusLab || !graphHealth.graphHtml) return;
+    if (!showNodeStatusLab || !graphHealth.graphJson) return;
     const api = getDesktop();
     if (!api?.nodeStatus) return;
     api
@@ -77,7 +79,7 @@ function OverviewPage() {
         if (r?.ok && r.counts) setNodeStatusCounts(r.counts);
       })
       .catch(() => {});
-  }, [showNodeStatusLab, graphHealth.graphHtml]);
+  }, [showNodeStatusLab, graphHealth.graphJson]);
 
   useGSAP(() => {
     if (showNodeStatusLab && detailRef.current) {
@@ -295,103 +297,41 @@ function OverviewPage() {
         {/* 知识图谱状态卡片 */}
         <div ref={graphCardRef} className={cn(
           "flex items-center justify-between rounded-xl border px-4 py-3 transition",
-          graphHealth.graphHtml
+          graphHealth.graphJson
             ? "border-primary/15 bg-primary-soft/10"
-            : graphHealth.graphJson
-              ? "border-primary/10 bg-primary-soft/5"
-              : "border-border/60 bg-muted/20",
+            : "border-border/60 bg-muted/20",
         )}>
           <div className="flex items-center gap-3">
-            {graphHealth.building ? (
+            {graphHealth.updating ? (
               <Loader className="h-5 w-5 animate-spin text-primary" />
             ) : (
               <GitBranch className={cn(
                 "h-5 w-5",
-                graphHealth.graphHtml ? "text-primary" : "text-muted-foreground/50",
+                graphHealth.graphJson ? "text-primary" : "text-muted-foreground/50",
               )} />
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[13px] font-medium text-foreground">
-                  {graphHealth.building
-                    ? "正在构建知识图谱"
-                    : graphHealth.graphHtml === null && graphHealth.graphJson === null
-                      ? "知识图谱"
-                      : graphHealth.graphHtml
-                        ? "知识图谱就绪"
-                        : graphHealth.graphJson
-                          ? "知识图谱（需生成查看器）"
-                          : "知识图谱未生成"}
-                </span>
-                {graphHealth.building ? (
-                  <span className="rounded-full border border-primary/20 bg-primary-soft/30 px-2 py-px text-[10px] font-medium text-primary">构建中</span>
-                ) : graphHealth.graphHtml ? (
-                  <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-px text-[10px] font-medium text-emerald-600 dark:text-emerald-400">可用</span>
-                ) : graphHealth.graphJson && !graphHealth.graphHtml ? (
-                  <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-px text-[10px] font-medium text-amber-600 dark:text-amber-400">需生成页面</span>
-                ) : graphHealth.graphJson === null && graphHealth.graphJson === null ? (
-                  <span className="h-4 w-10 animate-pulse rounded-full bg-muted" />
-                ) : null}
+                <span className="text-[13px] font-medium text-foreground">项目图谱</span>
               </div>
               <div className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
-                {graphHealth.building
-                  ? "正在后台提取代码结构并生成交互式图谱页面…"
-                  : graphHealth.cli === false
-                    ? graphHealth.buildError || "未安装 graphify（Python≥3.10）"
-                    : graphHealth.needsUpdate
-                      ? "结构索引陈旧，请更新"
-                      : graphHealth.graphHtml
-                        ? "可打开交互式图谱"
-                        : graphHealth.graphJson
-                          ? "已有 graph.json，可导出 HTML"
-                          : graphHealth.graphJson === null
-                            ? "正在检测…"
-                            : graphHealth.buildError || "尚未生成结构索引"}
+                {graphHealth.updating ? "正在后台更新代码关系"
+                  : graphHealth.needsUpdate ? "等待更新结构索引"
+                    : graphHealth.graphJson ? "保存文件后自动更新"
+                      : graphHealth.graphJson === null ? "正在读取索引状态" : "首次打开可构建结构索引"}
               </div>
-              {graphHealth.buildError && (
+              {graphHealth.error && (
                 <div className="mt-1 flex items-center gap-1 text-[11px] text-destructive">
                   <AlertCircle className="h-3 w-3" />
-                  {graphHealth.buildError}
+                  {graphHealth.error}
                 </div>
               )}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            {graphHealth.building ? (
-              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border/60 bg-muted/30 px-3 py-1.5 text-[12px] text-muted-foreground">
-                <Loader className="h-3.5 w-3.5 animate-spin" />
-                构建中…
-              </span>
-            ) : graphHealth.graphHtml ? (
-              <button
-                type="button"
-                onClick={openGraphHtml}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary-soft/40 px-3 py-1.5 text-[12px] font-medium text-primary transition hover:bg-primary-soft/60"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                打开图谱
-              </button>
-            ) : graphHealth.graphJson ? (
-              <button
-                type="button"
-                onClick={buildGraph}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-[12px] font-medium text-amber-600 transition hover:bg-amber-500/20 dark:text-amber-400"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                生成查看器
-              </button>
-            ) : graphHealth.graphJson === false ? (
-              <button
-                type="button"
-                onClick={buildGraph}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary-soft/40 px-3 py-1.5 text-[12px] font-medium text-primary transition hover:bg-primary-soft/60"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                生成知识图谱
-              </button>
-            ) : (
-              <span className="text-[11px] text-muted-foreground/60">—</span>
-            )}
+            <button type="button" onClick={openGraph} disabled={!desktopReady} className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary-soft/40 px-3 py-1.5 text-[12px] font-medium text-primary transition hover:bg-primary-soft/60 disabled:opacity-50">
+              打开图谱
+            </button>
           </div>
         </div>
 
@@ -402,7 +342,7 @@ function OverviewPage() {
           onRangeChange={handleRangeChange}
         />
 
-        {graphHealth.graphHtml ? (
+        {graphHealth.graphJson ? (
           <div className="mt-2">
             <button
               type="button"
@@ -430,7 +370,7 @@ function OverviewPage() {
                 className="mt-2 overflow-hidden rounded-lg border border-border/40 bg-muted/5 p-3"
               >
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {[
+                  {([
                     {
                       label: "已完成",
                       color: "bg-emerald-500",
@@ -459,19 +399,11 @@ function OverviewPage() {
                         nodeStatusCounts.optimizable,
                       hash: "pending",
                     },
-                  ].map((item) => (
+                  ] as const).map((item) => (
                     <button
                       key={item.hash}
                       type="button"
-                      onClick={() => {
-                        openGraphStatusHtml();
-                        setTimeout(() => {
-                          window.open(
-                            `graphify-out/graph-status.html#status=${item.hash}`,
-                            "_blank",
-                          );
-                        }, 500);
-                      }}
+                      onClick={() => openStatusGraph(item.hash)}
                       className="flex flex-col items-center gap-1 rounded-lg border border-border/30 bg-background/50 p-3 transition hover:bg-accent/20"
                     >
                       <div className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
@@ -483,13 +415,9 @@ function OverviewPage() {
                 <div className="mt-2 flex items-center justify-end">
                   <button
                     type="button"
-                    onClick={() => {
-                      buildStatusViz();
-                      openGraphStatusHtml();
-                    }}
+                    onClick={() => openStatusGraph()}
                     className="inline-flex items-center gap-1 rounded-md border border-border/40 bg-muted/20 px-2.5 py-1 text-[11px] text-muted-foreground transition hover:bg-muted/30"
                   >
-                    <ExternalLink className="h-3 w-3" />
                     打开状态图谱
                   </button>
                 </div>

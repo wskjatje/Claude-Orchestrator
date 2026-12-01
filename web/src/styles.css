@@ -17,6 +17,10 @@
   --font-mono:
     "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Mono", Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
+  /* 对话正文用系统 UI 字体（Cursor/VS Code 同源），编辑器仍用 Inter */
+  --font-chat:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   /* 默认可读字号（编辑器约 14，工作台 13–14） */
   --font-size-ui: 14px;
   --font-size-sm: 13px;
@@ -1870,16 +1874,74 @@
   }
 
   .chat-md {
-    font-family: var(--font-sans);
-    font-size: var(--font-size-ui);
-    line-height: var(--line-height-ui);
+    font-family: var(--font-chat);
+    font-size: var(--font-size-sm);
+    line-height: 1.5;
+  }
+
+  /* 对话排版不随主题变化：字号/行高只由这里的相对单位定义 */
+  .chat-md h1,
+  .chat-md h2,
+  .chat-md h3,
+  .chat-md h4 {
+    font-weight: 600;
+    color: var(--foreground);
+  }
+
+  .chat-md h1 {
+    font-size: 1.3em;
+    margin: 1.15em 0 0.5em;
+  }
+
+  .chat-md h2 {
+    font-size: 1.18em;
+    margin: 1.1em 0 0.5em;
+  }
+
+  .chat-md h3 {
+    font-size: 1.06em;
+    margin: 1em 0 0.4em;
+  }
+
+  .chat-md h4 {
+    font-size: 1em;
+    margin: 0.875em 0 0.4em;
+  }
+
+  .chat-md p {
+    margin: 0 0 0.5em;
+  }
+
+  .chat-md ul,
+  .chat-md ol {
+    margin: 0 0 0.5em;
+    padding-left: 1.35em;
+  }
+
+  .chat-md li {
+    line-height: 1.5;
+  }
+
+  .chat-md > :first-child {
+    margin-top: 0;
   }
 
   .chat-md code,
   .chat-md pre {
     font-family: var(--font-mono);
-    font-size: var(--font-size-sm);
     line-height: var(--line-height-code);
+  }
+
+  .chat-md pre {
+    font-size: var(--font-size-sm);
+  }
+
+  /* 行内代码比正文小一号，形成胶囊感（表格内沿用下方表格专用规则） */
+  .chat-md :not(pre) > code {
+    font-size: 0.9em;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: color-mix(in oklab, var(--muted) 60%, transparent);
   }
 
   /* 对话 Markdown 表：对齐 Cursor（圆角外框 + 横竖线，表头略深，单元格内代码胶囊） */
@@ -1926,7 +1988,7 @@
     border-bottom: none;
   }
 
-  .chat-md-table code {
+  .chat-md .chat-md-table code {
     border-radius: 4px;
     padding: 0 4px;
     background: color-mix(in oklab, var(--muted) 75%, transparent);
@@ -2203,15 +2265,19 @@
     transition: opacity 0.15s ease;
   }
 
-  .chat-message-meta .assistant-name {
-    font-weight: 500;
-    font-size: 12px;
-    letter-spacing: -0.01em;
-    color: color-mix(in oklab, var(--foreground) 88%, var(--muted-foreground));
+  /** 无模型名/时间/通道徽章时，复制按钮浮在气泡右上（对齐 Cursor），不占行高 */
+  .chat-message-meta--copy {
+    position: relative;
+    height: 0;
+    margin: 0;
+    justify-content: flex-end;
   }
 
-  .chat-message-meta .chat-message-time {
-    opacity: 0.42;
+  .chat-message-meta--copy .copy-text-btn {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    z-index: 2;
   }
 
   /** 复制按钮仅在消息行悬停时显示 */
@@ -2225,10 +2291,6 @@
   .chat-message-row:focus-within .copy-text-btn {
     opacity: 1;
     pointer-events: auto;
-  }
-
-  .chat-message-time {
-    font-variant-numeric: tabular-nums;
   }
 
   .chat-bubble-user {
@@ -2272,7 +2334,8 @@
     border-radius: 10px;
     border: 1px solid var(--chat-error-border);
     background-color: var(--chat-error-bg);
-    padding: 10px 12px;
+    /* 右上留给悬停复制钮，避免图标压在错误文字/卡片角上 */
+    padding: 10px 34px 10px 12px;
     color: var(--chat-error-fg);
   }
 
@@ -2280,16 +2343,276 @@
     color: inherit;
   }
 
-  /** 写盘/执行硬失败横幅：正文仍正常展示（对齐 Cursor） */
+  /** 失败信息（对齐 Cursor）：无底色卡片，标题 + 操作 chip + 弱化详情 */
   .chat-assistant-fail-banner {
-    margin: 0 0 10px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--chat-error-border);
-    background-color: var(--chat-error-bg);
-    color: var(--chat-error-fg);
-    font-size: 0.8125rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    /* 与上方工具轨迹/终端卡留出呼吸间距 */
+    margin: 8px 0 10px;
+    /* 右上留给悬停复制钮 */
+    padding: 4px 30px 4px 4px;
+    color: var(--foreground);
+    font-size: 12px;
+    line-height: 1.3;
+    letter-spacing: 0.066px;
+  }
+
+  .chat-assistant-fail-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .chat-assistant-fail-title {
+    min-width: 0;
+    font-weight: 500;
+  }
+
+  .chat-assistant-fail-text,
+  .chat-assistant-fail-hint {
+    min-width: 0;
+    opacity: 0.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /** Cursor 式操作 chip：标题行内的实心小按钮（对齐 Cursor 的 Resume / Try again） */
+  .chat-resume-chip {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 4px;
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+    font-size: 0.65rem;
+    line-height: 16px;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+  }
+
+  .chat-resume-chip:hover {
+    opacity: 0.8;
+  }
+
+  .chat-resume-chip:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
+  .chat-resume-chip-icon {
+    width: 12px;
+    height: 12px;
+    margin-right: 2px;
+  }
+
+  /** 非错误横幅场景的独立续跑按钮（横幅内已有 chip 时不渲染） */
+  .chat-resume-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    align-self: flex-start;
+    margin: 1px 0 2px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background-color: transparent;
+    color: var(--foreground);
+    font-size: 12px;
     line-height: 1.45;
+    transition:
+      background-color 0.12s ease,
+      border-color 0.12s ease;
+  }
+
+  .chat-resume-btn:hover {
+    background-color: var(--secondary);
+    border-color: color-mix(in oklab, var(--border) 60%, var(--secondary));
+  }
+
+  .chat-resume-btn:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+
+  /** Cursor 式回合状态：运行中实时计时，终态冻结真实耗时与结果。 */
+  .chat-agent-run-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 10px;
+    margin: 1px 0 8px;
+    color: color-mix(in oklab, var(--muted-foreground) 88%, var(--foreground));
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .chat-agent-run-status[data-run-state="running"] {
+    align-items: center;
+    gap: 7px;
+    margin: 2px 0 10px;
+  }
+
+  /* 对齐 Cursor 的状态 pill：点状环形加载指示（8 帧 × 175ms） */
+  .chat-agent-run-spinner {
+    position: relative;
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+    border-radius: 999px;
+    background: repeating-conic-gradient(from 0deg, var(--primary) 0 10deg, transparent 10deg 45deg);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+    animation: chat-agent-run-spin 1.4s steps(8) infinite;
+  }
+
+  @keyframes chat-agent-run-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .chat-agent-run-pulse,
+  .chat-agent-plan-pulse {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 999px;
+    background: var(--primary);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 35%, transparent);
+    animation: chat-agent-pulse 1.6s ease-out infinite;
+  }
+
+  @keyframes chat-agent-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 32%, transparent); }
+    70%, 100% { box-shadow: 0 0 0 6px transparent; }
+  }
+
+  .chat-agent-run-current {
+    min-width: 0;
+    flex: 1 1 180px;
+    color: color-mix(in oklab, var(--foreground) 88%, var(--muted-foreground));
+    font-weight: 520;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chat-agent-worked-for {
+    font-weight: 550;
+  }
+
+  .chat-agent-run-outcome {
+    color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
+  }
+
+  /* 仅失败结论标色；文件数/失败工具数保持次要灰，对齐 Cursor 的状态行 */
+  .chat-agent-run-status[data-run-state="failed"] .chat-agent-run-outcome--failed {
+    color: var(--chat-error-fg);
+  }
+
+  /** Cursor 式执行计划：当前项置顶，完整清单明确已完成/进行中/待处理。 */
+  .chat-agent-plan {
+    overflow: hidden;
+    border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+    border-radius: 9px;
+    background: color-mix(in oklab, var(--muted) 22%, transparent);
+  }
+
+  .chat-agent-plan-head {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 10px;
+    padding: 8px 10px 6px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .chat-agent-plan-head:hover {
+    background: color-mix(in oklab, var(--muted) 26%, transparent);
+  }
+
+  .chat-agent-plan[data-open="false"] .chat-agent-plan-head {
+    padding-bottom: 8px;
+  }
+
+  .chat-agent-plan-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+
+  .chat-agent-plan-count {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--muted-foreground);
+  }
+
+  .chat-agent-plan-chevron {
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+    color: var(--muted-foreground);
+    transition: transform 140ms ease;
+  }
+
+  .chat-agent-plan[data-open="true"] .chat-agent-plan-chevron {
+    transform: rotate(180deg);
+  }
+
+  .chat-agent-plan-current {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 8px 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--primary) 8%, transparent);
+    color: color-mix(in oklab, var(--primary) 78%, var(--foreground));
+    font-size: 11.5px;
+    font-weight: 520;
+  }
+
+  .chat-agent-plan-items {
+    display: flex;
+    flex-direction: column;
+    padding: 0 8px 7px;
+  }
+
+  .chat-agent-plan-item {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 5px;
+    min-height: 22px;
+    padding: 2px 3px;
+    font-size: 11.5px;
+    color: color-mix(in oklab, var(--foreground) 82%, var(--muted-foreground));
+  }
+
+  .chat-agent-plan-item[data-status="completed"] {
+    color: var(--muted-foreground);
+  }
+
+  .chat-agent-plan-item[data-status="in_progress"] {
+    color: var(--foreground);
+    font-weight: 520;
+  }
+
+  .chat-agent-plan-mark {
+    text-align: center;
+  }
+
+  .chat-agent-plan-item-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .chat-user-body {
@@ -2953,16 +3276,6 @@
     background: transparent;
   }
 
-  .chat-assistant-blocks .chat-md {
-    font-size: var(--font-size-sm);
-    line-height: 1.5;
-  }
-
-  .dark .chat-assistant-blocks .chat-md {
-    font-size: var(--font-size-ui);
-    line-height: var(--line-height-ui);
-  }
-
 
   /** 思考块（浅色 + 夜间共用基础） */
   .chat-thought-block {
@@ -3066,14 +3379,24 @@
     line-height: inherit;
   }
 
-  .chat-terminal-output-done {
+  /** 失败：对齐 Cursor —— 卡片描边向红偏移，底部一行红字给真实错误 */
+  .chat-terminal-output--fail {
+    border-color: color-mix(in oklab, var(--destructive) 40%, var(--border));
+  }
+
+  .chat-terminal-output--fail .chat-terminal-output-prompt {
+    color: var(--destructive);
+  }
+
+  .chat-terminal-output-fail {
     padding: 5px 10px 6px;
-    border-top: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+    border-top: 1px solid color-mix(in oklab, var(--destructive) 28%, var(--border));
     font-family: var(--font-mono, ui-monospace, monospace);
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    color: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--destructive);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   /** 夜间思考块 */
@@ -3102,19 +3425,6 @@
   .dark .chat-thought-toggle:disabled {
     cursor: default;
   }
-
-  .dark .chat-thought-chevron {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-    color: color-mix(in oklab, var(--muted-foreground) 85%, transparent);
-    transition: transform 0.15s ease;
-  }
-
-  .dark .chat-thought-chevron--open {
-    transform: rotate(90deg);
-  }
-
 
   .dark .chat-thought-label {
     color: color-mix(in oklab, var(--muted-foreground) 90%, var(--foreground));
@@ -3229,13 +3539,6 @@
     margin-left: 6px;
   }
 
-  .chat-tool-activity-icon {
-    width: 12px;
-    height: 12px;
-    flex-shrink: 0;
-    opacity: 0.62;
-  }
-
   .chat-tool-activity-name {
     flex-shrink: 0;
     font-weight: 500;
@@ -3261,9 +3564,77 @@
     opacity: 0.65;
   }
 
-  .chat-tool-activity-status--fail {
-    border-radius: 999px;
-    background: var(--destructive);
+  .chat-tool-activity-row--fail .chat-tool-activity-name {
+    color: var(--destructive);
+  }
+
+  .chat-tool-activity-tail {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  /** 工具返回 / 查询结果：与行同一时间线缩进，不抢正文视觉 */
+  .chat-tool-activity-output {
+    margin: 2px 0 4px 17px;
+    padding: 6px 8px;
+    max-height: 168px;
+    overflow: auto;
+    border-left: 2px solid color-mix(in oklab, var(--border) 85%, transparent);
+    border-radius: 0 5px 5px 0;
+    background: color-mix(in oklab, var(--muted) 38%, transparent);
+    color: color-mix(in oklab, var(--foreground) 82%, var(--muted-foreground));
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-tool-activity-failure {
+    min-width: 0;
+    margin: 1px 0 4px;
+  }
+
+  .chat-tool-activity-failure .chat-tool-activity-name {
+    color: var(--chat-error-fg);
+  }
+
+  .chat-tool-activity-error-summary {
+    margin: 1px 0 1px 17px;
+    color: color-mix(in oklab, var(--chat-error-fg) 88%, var(--foreground));
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  .chat-tool-activity-error-details {
+    margin: 2px 0 2px 17px;
+    color: var(--muted-foreground);
+    font-size: 10.5px;
+  }
+
+  .chat-tool-activity-error-details > summary {
+    width: fit-content;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .chat-tool-activity-error {
+    margin: 4px 0 2px;
+    padding: 6px 8px;
+    max-height: 132px;
+    overflow: auto;
+    border-left: 2px solid var(--chat-error-border);
+    border-radius: 0 5px 5px 0;
+    background: color-mix(in oklab, var(--chat-error-bg) 68%, transparent);
+    color: var(--chat-error-fg);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   /** 夜间终端输出块 */
@@ -3286,10 +3657,6 @@
     color: color-mix(in oklab, var(--foreground) 78%, var(--muted-foreground));
   }
 
-  .dark .chat-terminal-output-done {
-    color: color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground));
-  }
-
   .dark .chat-terminal-output-body {
     margin: 0;
     padding: 8px 10px;
@@ -3300,21 +3667,6 @@
   .dark .chat-terminal-output-body pre {
     font-size: inherit;
     line-height: inherit;
-  }
-
-  .dark .chat-md h1 {
-    color: color-mix(in oklab, var(--foreground) 98%, var(--info));
-    font-size: 1.2rem;
-  }
-
-  .dark .chat-md h2 {
-    color: color-mix(in oklab, var(--foreground) 96%, var(--info));
-    font-size: 1.1rem;
-  }
-
-  .dark .chat-md h3,
-  .dark .chat-md h4 {
-    color: var(--foreground);
   }
 
   .dark .chat-md pre {
@@ -3557,30 +3909,6 @@
 
   .composer-context-usage-meter__fill--warn {
     background: color-mix(in oklab, var(--warning) 78%, var(--foreground));
-  }
-
-  .chat-message-meta .chat-backend-badge {
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.12s ease;
-    border-radius: 4px;
-    padding: 1px 5px;
-    font-size: 10.5px;
-    font-weight: 500;
-    letter-spacing: 0.01em;
-    color: color-mix(in oklab, var(--muted-foreground) 92%, var(--foreground));
-    background: color-mix(in oklab, var(--muted) 45%, transparent);
-  }
-
-  .chat-message-meta .chat-backend-badge--accent {
-    color: color-mix(in oklab, var(--primary) 75%, var(--foreground));
-    background: color-mix(in oklab, var(--primary) 10%, transparent);
-  }
-
-  .chat-message-row:hover .chat-backend-badge,
-  .chat-message-row:focus-within .chat-backend-badge {
-    opacity: 1;
-    pointer-events: auto;
   }
 
   .chat-waiting-label {

@@ -9,6 +9,7 @@ import {
   DEFAULT_CLOUD_CONTEXT_TOKENS,
   DEFAULT_LOCAL_CONTEXT_TOKENS,
   LOCAL_USAGE_WINDOW_CAP,
+  PRIOR_KEEP_RECENT,
   estimateTokensFromChars,
   resolveCompactThresholds,
 } from "../../../shared/context-budget.mjs";
@@ -22,13 +23,10 @@ import {
 export type ContextUsageMsg = {
   content?: string;
   role?: string;
-  usage?: {
-    prompt_tokens?: number;
-    completion_tokens?: number;
-    total_tokens?: number;
-    /** 客户端字符粗估补全，非接口实参 */
-    estimated?: boolean;
-  };
+  modelId?: string;
+  billingSource?: string;
+  agentTurn?: { backend?: string };
+  usage?: Partial<import("@/lib/turn-usage").TurnUsage>;
   contextParts?: ContextParts | null;
 };
 
@@ -61,11 +59,22 @@ export type ContextUsageSnapshot = {
 /** 自尾向前取最近一次有效 usage 片段；旧会话无落盘时按末轮字符粗估回填展示 */
 export function latestUsageFromHistory(
   history: ContextUsageMsg[] | null | undefined,
-): { prompt: number | null; completion: number | null; estimated: boolean } {
-  const list = history || [];
+  modelId?: string,
+): { prompt: number | null; completion: number | null; estimated: boolean; window?: number; isLocal?: boolean } {
+  const list = (history || []).slice(-PRIOR_KEEP_RECENT);
   for (let i = list.length - 1; i >= 0; i--) {
-    const u = list[i]?.usage;
-    if (!u) continue;
+    const message = list[i];
+    if (message.role !== "assistant") continue;
+    if (modelId && modelId !== "auto" && message.modelId && message.modelId !== modelId) break;
+    const u = message.usage;
+    if (!u) break;
+    const isLocal = message.billingSource === "local" ? true : message.billingSource === "cloud" ? false : undefined;
+    if (u.context) {
+      return { prompt: u.context.promptTokens, completion: u.context.completionTokens,
+        window: u.context.windowTokens, isLocal, estimated: u.estimated === true };
+    }
+    // 旧 Host 回合只保存跨调用累计值，按当前模型实际可见的近尾估算。
+    if (u.scope === "turn" || message.agentTurn?.backend === "host") break;
     const prompt =
       typeof u.prompt_tokens === "number" && Number.isFinite(u.prompt_tokens) && u.prompt_tokens > 0
         ? Math.floor(u.prompt_tokens)
@@ -77,7 +86,7 @@ export function latestUsageFromHistory(
         ? Math.floor(u.completion_tokens)
         : null;
     if (prompt != null || completion != null) {
-      return { prompt, completion, estimated: u.estimated === true };
+      return { prompt, completion, isLocal, estimated: u.estimated === true };
     }
   }
   // 展示层回填：不写盘，仅让明细出现「最近输入/输出」
@@ -111,37 +120,37 @@ export function estimateContextUsage(
     contextLength?: number | null;
     isLocal?: boolean;
     prevSuggest?: boolean;
+    modelId?: string;
   },
 ): ContextUsageSnapshot {
-  const chars = estimateMessagesChars(history || []);
+  const chars = estimateMessagesChars((history || []).slice(-PRIOR_KEEP_RECENT));
   const estimated = estimateTokensFromChars(chars);
-  const lastUsage = latestUsageFromHistory(history);
+  const lastUsage = latestUsageFromHistory(history, opts?.modelId);
   const fromUsage = lastUsage.prompt;
-  // 实参优先；本地改 history 后粗估更大时抬一点，避免条「假空」
-  // 但实参明显大于粗估×3 时仍信实参（真窗口用量）
   let tokens: number;
   let source: "usage" | "estimate";
   if (fromUsage != null && !lastUsage.estimated) {
     source = "usage";
-    tokens = Math.max(fromUsage, Math.floor(estimated * 0.5));
+    tokens = fromUsage + (lastUsage.completion || 0);
   } else if (fromUsage != null) {
     // 有分项粗估行，但计量仍标「字符粗估」
     source = "estimate";
-    tokens = Math.max(fromUsage, Math.floor(estimated * 0.5));
+    tokens = Math.max(estimated, fromUsage + (lastUsage.completion || 0));
   } else {
     source = "estimate";
     tokens = estimated;
   }
-  let contextLength = opts?.contextLength;
+  let contextLength = lastUsage.window ?? opts?.contextLength;
+  const isLocal = lastUsage.isLocal ?? opts?.isLocal;
   let windowSource: "catalog" | "fallback" = "catalog";
   // 云端无缓存时勿落到本地小窗；缓存异常偏小（<32k）且非本地时改用云端默认
-  if (!opts?.isLocal) {
+  if (!lastUsage.window && !isLocal) {
     const cl = Number(contextLength);
     if (!Number.isFinite(cl) || cl < 32_768) {
       contextLength = DEFAULT_CLOUD_CONTEXT_TOKENS;
       windowSource = "fallback";
     }
-  } else {
+  } else if (!lastUsage.window) {
     // 本窗：强制本地分母。缺探测 → 默认小窗+估算；云侧大窗误绑 → 改回本地默认（不算估算噪声）
     const cl = Number(contextLength);
     if (!Number.isFinite(cl) || cl < 1024) {
@@ -154,7 +163,7 @@ export function estimateContextUsage(
   }
   const th = resolveCompactThresholds({
     contextLength,
-    isLocal: opts?.isLocal,
+    isLocal,
   });
   const ratio = tokens / Math.max(1, th.windowTokens);
   const percent = Math.min(100, Math.round(ratio * 100));
@@ -162,7 +171,7 @@ export function estimateContextUsage(
     opts?.prevSuggest === true
       ? ratio >= CONTEXT_SUMMARIZE_HINT_CLEAR_RATIO
       : ratio >= CONTEXT_SUMMARIZE_HINT_RATIO;
-  const windowKind: "local" | "cloud" = opts?.isLocal ? "local" : "cloud";
+  const windowKind: "local" | "cloud" = isLocal ? "local" : "cloud";
   return {
     chars,
     tokens,

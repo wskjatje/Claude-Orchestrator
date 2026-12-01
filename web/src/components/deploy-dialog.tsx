@@ -96,6 +96,7 @@ export function DeployDialog({
   const [logs, setLogs] = useState<LogLine[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
+  const [packaged, setPackaged] = useState(false);
   const busy = phase === "checking" || phase === "installing";
   const logsEndRef = useRef<HTMLDivElement>(null);
 
@@ -122,8 +123,11 @@ export function DeployDialog({
     try {
       const r = await api.envDeployCheck();
       setChecks(r.checks || []);
+      setPackaged(Boolean(r.packaged));
       setPhase("done");
-      if (!r.ok) {
+      if (r.packaged) {
+        setSummary(r.message || "当前为打包版，运行时依赖已随应用内置，无需部署检查。");
+      } else if (!r.ok) {
         setSummary(`发现 ${r.summary.error} 项问题，${r.summary.warn} 项警告`);
       } else {
         setSummary(r.summary.warn > 0 ? `全部通过（${r.summary.warn} 项警告）` : "全部通过，环境就绪");
@@ -176,6 +180,7 @@ export function DeployDialog({
       setLogs([]);
       setError(null);
       setSummary(null);
+      setPackaged(false);
     }
   }, [open]);
 
@@ -190,7 +195,9 @@ export function DeployDialog({
             部署到本地
           </DialogTitle>
           <DialogDescription>
-            自动检查项目环境依赖，确保可以正常使用。需要依赖完整才能运行 Web UI 和桌面端。
+            {packaged
+              ? "打包版已内置运行依赖，无需部署检查；直接继续即可。"
+              : "自动检查项目环境依赖，确保可以正常使用。需要依赖完整才能运行 Web UI 和桌面端。"}
           </DialogDescription>
         </DialogHeader>
 

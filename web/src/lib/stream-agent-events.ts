@@ -2,12 +2,20 @@
 
 export type StreamAgentEvent = {
   type: "thinking" | "tool" | "text";
+  callId?: string;
+  tool?: string;
   name?: string;
   arg?: string;
   status?: "running" | "ok" | "fail";
   path?: string;
   /** Bash/run_command 等工具 stdout/stderr（截断后）；无则回显「（无输出）」 */
   output?: string;
+  /** todo_write 成功后的真实任务快照，用于运行中展示当前项与剩余项。 */
+  todos?: Array<{
+    id: string;
+    title: string;
+    status: "pending" | "in_progress" | "completed";
+  }>;
 };
 
 const BEGIN = "<<<stream-events>>>";

@@ -34,12 +34,12 @@ function statusLabel(
   source?: ChatFileEdit["source"],
   summaryOnly?: boolean,
 ): string {
-  if (summaryOnly && status === "pending") return "生成中";
-  if (status === "pending") return "待应用";
-  if (status === "rejected") return "已拒绝";
-  if (status === "applied") return "已写入";
-  // CLI/工具行在 plan 下未必真写盘，勿标「已写入」
-  if (source === "cli") return "已提议";
+  if (summaryOnly && status === "pending") return "Generating";
+  if (status === "pending") return "Pending";
+  if (status === "rejected") return "Rejected";
+  if (status === "applied") return "Applied";
+  // CLI/工具行在 plan 下未必真写盘，勿标 Applied
+  if (source === "cli") return "Proposed";
   return "";
 }
 
@@ -176,11 +176,15 @@ function EditActionBar({
     Boolean(actions.onBuildFromPlan) &&
     isPlanDocumentPath(edit.path) &&
     status === "applied";
+  const canOpenApplied =
+    Boolean(actions.onOpen) &&
+    edit.operation !== "delete" &&
+    !(edit.operation === "move" && edit.isNewFile !== true);
 
   if (status === "applied" && (actions.onOpen || actions.onRevert || showBuild)) {
     return (
       <div className="flex flex-wrap items-center gap-1 border-t border-border/50 px-2 py-1.5">
-        {actions.onOpen ? (
+        {canOpenApplied ? (
           <button
             type="button"
             disabled={busy}

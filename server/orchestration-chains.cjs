@@ -2,8 +2,9 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
+const { randomUUID } = require('node:crypto')
 
-const PROJECT_DATA_DIR = path.join(__dirname, '..', '.claudecode')
+const { projectDataDir: PROJECT_DATA_DIR } = require('./project-data-path.cjs')
 const LEGACY_DATA_DIR = path.join(require('node:os').homedir(), '.claude-workbench')
 
 function orchestrationChainPath() {
@@ -25,31 +26,72 @@ function ensureProjectDataDir() {
   fs.mkdirSync(PROJECT_DATA_DIR, { recursive: true })
 }
 
+function writeJson(file, value) {
+  const pending = `${file}.${randomUUID()}.tmp`
+  try {
+    fs.writeFileSync(pending, JSON.stringify(value, null, 2), 'utf8')
+    fs.renameSync(pending, file)
+  } finally {
+    if (fs.existsSync(pending)) fs.rmSync(pending, { force: true })
+  }
+}
+
 function normalizeState(raw) {
   const state = raw && typeof raw === 'object' ? raw : {}
   const steps = Array.isArray(state.steps) ? state.steps : []
+  const usedIds = new Set(steps.map((step) => String(step?.taskId ?? '').trim()).filter(Boolean))
+  const normalizedSteps = steps
+    .map((s, index) => {
+      let taskId = String(s?.taskId ?? '').trim()
+      if (!taskId) {
+        taskId = `step-${index + 1}`
+        while (usedIds.has(taskId)) taskId += '-'
+        usedIds.add(taskId)
+      }
+      const execution = s?.execution
+      return {
+        agentName: String(s?.agentName ?? '').trim(),
+        taskId,
+        instruction: String(s?.instruction ?? '').trim(),
+        skills: Array.isArray(s?.skills) ? s.skills.map(String).map(s => s.trim()).filter(Boolean) : [],
+        mcps: Array.isArray(s?.mcps) ? s.mcps.map(String).map(s => s.trim()).filter(Boolean) : [],
+        ...(Array.isArray(s?.depends_on) ? { depends_on: [...new Set(s.depends_on.map(String).map(s => s.trim()).filter(Boolean))] } : {}),
+        ...(s?.runRequestId ? { runRequestId: String(s.runRequestId) } : {}),
+        ...(s?.acceptanceRequestId ? { acceptanceRequestId: String(s.acceptanceRequestId) } : {}),
+        ...(execution && ['passed', 'failed'].includes(execution.status)
+          ? { execution: {
+              status: execution.status,
+              evidence: String(execution.evidence || ''),
+              artifacts: Array.isArray(execution.artifacts) ? execution.artifacts.map(String) : [],
+              ...(execution.phase === 'acceptance' ? { phase: 'acceptance' } : {}),
+              ...(execution.stopReason ? { stopReason: execution.stopReason } : {}),
+            } }
+          : {}),
+      }
+    })
+    .filter((s) => s.agentName && s.instruction)
   return {
     status: typeof state.status === 'string' ? state.status : 'idle',
     currentIndex: Number.isFinite(state.currentIndex) ? state.currentIndex : 0,
-    steps: steps
-      .map((s) => ({
-        agentName: String(s?.agentName ?? '').trim(),
-        taskId: String(s?.taskId ?? '').trim(),
-        instruction: String(s?.instruction ?? '').trim(),
-        skills: Array.isArray(s?.skills)
-          ? s.skills.map((x) => String(x ?? '').trim()).filter(Boolean)
-          : [],
-        mcps: Array.isArray(s?.mcps)
-          ? s.mcps.map((x) => String(x ?? '').trim()).filter(Boolean)
-          : [],
-      }))
-      .filter((s) => s.agentName && s.instruction),
+    ...(state.runSessionId ? { runSessionId: String(state.runSessionId) } : {}),
+    ...(state.runWorkspace ? { runWorkspace: String(state.runWorkspace) } : {}),
+    steps: normalizedSteps,
   }
 }
 
 function normalizeChainCategory(value) {
   if (value === 'single' || value === 'pipeline') return value
   return 'custom'
+}
+
+function chainDefinition(state) {
+  const definition = normalizeState({ steps: state?.steps })
+  for (const step of definition.steps) {
+    delete step.execution
+    delete step.runRequestId
+    delete step.acceptanceRequestId
+  }
+  return definition
 }
 
 function summarizeChain(record) {
@@ -95,7 +137,7 @@ function saveIndexRaw(index) {
   ensureProjectDataDir()
   const p = orchestrationChainsIndexPath()
   fs.mkdirSync(path.dirname(p), { recursive: true })
-  fs.writeFileSync(p, JSON.stringify(index, null, 2), 'utf8')
+  writeJson(p, index)
 }
 
 function chainFilePath(id) {
@@ -115,13 +157,13 @@ function loadChainRecord(id) {
 function saveChainRecord(record) {
   ensureProjectDataDir()
   fs.mkdirSync(orchestrationChainsDir(), { recursive: true })
-  fs.writeFileSync(chainFilePath(record.id), JSON.stringify(record, null, 2), 'utf8')
+  writeJson(chainFilePath(record.id), record)
 }
 
 function writeActiveChainFile(state) {
   const { primary } = orchestrationChainPath()
   fs.mkdirSync(path.dirname(primary), { recursive: true })
-  fs.writeFileSync(primary, JSON.stringify(normalizeState(state), null, 2), 'utf8')
+  writeJson(primary, normalizeState(state))
 }
 
 function newChainId() {
@@ -193,7 +235,7 @@ function createOrchestrationChain(payload) {
   const name = String(payload?.name ?? '').trim()
   if (!name) return { ok: false, error: '请填写任务链名称', chain: null }
 
-  const state = normalizeState(payload?.state)
+  const state = chainDefinition(payload?.state)
   if (!state.steps.length) return { ok: false, error: '至少需要一个有效步骤', chain: null }
 
   const id = newChainId()
@@ -226,7 +268,9 @@ function updateOrchestrationChain(id, payload) {
   if (payload?.description != null) record.description = String(payload.description).trim()
   if (payload?.enabled != null) record.enabled = Boolean(payload.enabled)
   if (payload?.state != null) {
-    record.state = normalizeState(payload.state)
+    const definition = chainDefinition(payload.state)
+    if (!definition.steps.length) return { ok: false, error: '至少需要一个有效步骤', chain: null }
+    record.state = definition
     if (!payload?.preserveOfficialSync) record.userModified = true
   }
   record.updatedAt = new Date().toISOString()
@@ -283,18 +327,17 @@ function getActiveOrchestrationChainId() {
 
 function syncOrchestrationChainState(state) {
   const normalized = normalizeState(state)
-  writeActiveChainFile(normalized)
-  const activeId = loadIndexRaw().activeChainId
-  if (!activeId) return
-  const record = loadChainRecord(activeId)
-  if (!record) return
-  record.state = normalized
-  record.updatedAt = new Date().toISOString()
-  saveChainRecord(record)
   const index = loadIndexRaw()
-  const i = index.chains.findIndex((c) => c.id === activeId)
-  if (i >= 0) index.chains[i] = summarizeChain(record)
-  saveIndexRaw(index)
+  const record = index.activeChainId && loadChainRecord(index.activeChainId)
+  if (record) {
+    record.state = normalized
+    record.updatedAt = new Date().toISOString()
+    saveChainRecord(record)
+    const i = index.chains.findIndex((c) => c.id === index.activeChainId)
+    if (i >= 0) index.chains[i] = summarizeChain(record)
+    saveIndexRaw(index)
+  }
+  writeActiveChainFile(normalized)
 }
 
 function toggleOrchestrationChainEnabled(id, enabled) {
@@ -312,11 +355,7 @@ function ensureOfficialGenericChains(items) {
     const templateId = String(item?.templateId ?? '').trim()
     if (!templateId) continue
     const id = `official-${templateId}`
-    const state = normalizeState({
-      status: 'idle',
-      currentIndex: 0,
-      steps: item?.steps,
-    })
+    const state = chainDefinition(item)
     if (!state.steps.length) continue
 
     let record = loadChainRecord(id)
@@ -351,7 +390,10 @@ function ensureOfficialGenericChains(items) {
       record.category = normalizeChainCategory(item?.category ?? record.category)
       record.templateId = templateId
       record.enabled = record.enabled !== false
-      record.state = state
+      if (record.state?.status === 'idle' && JSON.stringify(chainDefinition(record.state)) !== JSON.stringify(state)) {
+        record.state = state
+        if (index.activeChainId === id) writeActiveChainFile(state)
+      }
       record.updatedAt = now
     }
 
@@ -449,6 +491,7 @@ function importOrchestrationChainRecords(records, opts = {}) {
 }
 
 module.exports = {
+  normalizeState,
   listOrchestrationChains,
   getOrchestrationChain,
   createOrchestrationChain,

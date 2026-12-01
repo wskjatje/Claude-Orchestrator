@@ -206,12 +206,15 @@ try {
     maxTurns: 10,
     requestId: 'fixture-cross-file-rename-closure',
   })
+  // 已写入的文件保留，必要验证不可用时任务处于待继续状态。
   assert.equal(
     renamedTransaction.ok,
-    true,
+    false,
     `${renamedTransaction.error}\n${JSON.stringify(renamedTransaction.toolTrace, null, 2)}`,
   )
-  assert.equal(renamedTransaction.verified, true)
+  assert.equal(renamedTransaction.verified, false)
+  assert.equal(renamedTransaction.errorType, 'verification-unavailable')
+  assert.equal(renamedTransaction.retryable, true)
   assert.deepEqual([...renamedTransaction.writtenPaths].sort(), [
     'src/index.js', 'src/queue.js', 'src/worker.js',
   ])
@@ -221,10 +224,8 @@ try {
   )
   assert.ok(
     renamedTransaction.toolTrace.some((item) =>
-      (item.detail === 'auto-static-fallback' && item.ok) ||
-      (item.transaction === true && item.ok && /静态诊断/.test(String(item.output || ''))),
-    ),
-    'a project without a test command must fall back to static diagnostics',
+      item.tool === 'run_tests' && item.transaction && !item.ok && item.exitCode == null),
+    'missing verification must not fabricate a passing process exit code',
   )
   for (const rel of ['src/queue.js', 'src/worker.js', 'src/index.js']) {
     const content = fs.readFileSync(path.join(workspace, rel), 'utf8')
@@ -242,33 +243,34 @@ try {
     }
     if (!String(url).endsWith('/api/chat')) throw new Error(`Unexpected URL: ${url}`)
     chatCall += 1
-    if (chatCall === 1) return toolReply('write_file', {
+    if (chatCall === 1) return toolReply('read_file', { path: 'src/greeting.js' }, 'read-source')
+    if (chatCall === 2) return toolReply('write_file', {
       path: 'src/greeting.js', content: "export function greeting(name) { return `broken, ${name}` }\n",
     }, 'write-broken')
-    if (chatCall === 2) return toolReply('write_file', {
+    if (chatCall === 3) return toolReply('read_file', { path: 'test.js' }, 'read-test')
+    if (chatCall === 4) return toolReply('write_file', {
       path: 'test.js', content: `${testOriginal}// transaction touched\n`,
     }, 'write-related-test')
     return toolReply('run_tests', {}, `failed-test-${chatCall}`)
   }
 
-  const rolledBack = await runHostAgentLoop({
+  const retained = await runHostAgentLoop({
     model: 'fixture-tools:latest',
     userLine: '修改问候语并确保测试通过。',
     allowWrites: true,
     autoApplyWrites: true,
     interactionMode: 'agent',
     maxTurns: 10,
-    requestId: 'fixture-verification-rollback',
+    requestId: 'fixture-verification-retained',
   })
-  assert.equal(rolledBack.ok, false)
-  assert.equal(rolledBack.rolledBack, true)
-  assert.deepEqual(
-    [...rolledBack.rolledBackPaths].sort(),
-    ['src/greeting.js', 'test.js'],
-  )
-  assert.equal(fs.readFileSync(path.join(workspace, 'src/greeting.js'), 'utf8'), sourceOriginal)
-  assert.equal(fs.readFileSync(path.join(workspace, 'test.js'), 'utf8'), testOriginal)
-  assert.match(String(rolledBack.error), /连续 3 次验证失败/)
+  assert.equal(retained.ok, false)
+  assert.equal(retained.verified, false)
+  assert.deepEqual([...retained.writtenPaths].sort(), ['src/greeting.js', 'test.js'])
+  assert.equal(retained.filePatches.length, 2)
+  assert.ok(retained.checkpointId, 'failed verification must keep the undo checkpoint')
+  assert.match(fs.readFileSync(path.join(workspace, 'src/greeting.js'), 'utf8'), /broken/)
+  assert.equal(fs.readFileSync(path.join(workspace, 'test.js'), 'utf8'), `${testOriginal}// transaction touched\n`)
+  assert.match(String(retained.error), /连续 3 次验证失败/)
 
   resetFixture()
   chatCall = 0

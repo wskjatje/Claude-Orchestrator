@@ -3,9 +3,21 @@
  * 由 Chat 页注册处理器；Edit 卡点击后复用现有 write 意图 + Agent 工具环。
  */
 
-type PlanBuildHandler = (path: string) => void;
+import type { AgentProposal, AgentExecutionProgress } from "@/lib/agent-turn-meta";
+
+type PlanBuildHandler = (target: string | AgentProposal) => void;
+type TaskResumeHandler = (requestId: string, originalMode?: AgentExecutionProgress["interactionMode"]) => void;
 
 let handler: PlanBuildHandler | null = null;
+let resumeHandler: TaskResumeHandler | null = null;
+
+export function setTaskResumeHandler(next: TaskResumeHandler | null) {
+  resumeHandler = next;
+}
+
+export function requestTaskResume(requestId: string, originalMode?: AgentExecutionProgress["interactionMode"]) {
+  resumeHandler?.(requestId, originalMode);
+}
 
 export function setPlanBuildHandler(next: PlanBuildHandler | null) {
   handler = next;
@@ -21,6 +33,10 @@ export function requestPlanBuild(path: string) {
     return;
   }
   handler(p);
+}
+
+export function requestSavedPlanBuild(proposal: AgentProposal) {
+  handler?.(proposal);
 }
 
 /** 是否像方案/计划 Markdown（对齐 Cursor Plan 产物旁 Build） */

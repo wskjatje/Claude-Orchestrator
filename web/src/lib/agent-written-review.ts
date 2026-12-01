@@ -6,9 +6,10 @@ import { trackComposerCanvasPlan } from "@/lib/workbench-composer-turn-footer";
 export type AgentWrittenReviewState = {
   paths: string[];
   open: boolean;
+  checkpoints: Array<{ id: string; paths: string[] }>;
 };
 
-let state: AgentWrittenReviewState = { paths: [], open: false };
+let state: AgentWrittenReviewState = { paths: [], open: false, checkpoints: [] };
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -35,11 +36,19 @@ function normalizePaths(paths: string[]): string[] {
 /**
  * 记录 Agent 已写路径供 Composer `> N Files` 条，不自动打开 Review（对齐 Cursor）。
  */
-export function trackAgentWrittenPaths(paths: string[]) {
+export function trackAgentWrittenPaths(paths: string[], checkpointId?: string) {
   const next = normalizePaths(paths);
   if (!next.length) return;
   const merged = normalizePaths([...state.paths, ...next]);
-  state = { paths: merged, open: state.open };
+  const id = String(checkpointId || "").trim();
+  const checkpoints = [...state.checkpoints];
+  if (id) {
+    const index = checkpoints.findIndex((item) => item.id === id);
+    const entry = { id, paths: next };
+    if (index >= 0) checkpoints[index] = entry;
+    else checkpoints.push(entry);
+  }
+  state = { paths: merged, open: state.open, checkpoints };
   emit();
   const planPath = next.find((p) => isPlanDocumentPath(p));
   if (planPath) trackComposerCanvasPlan(planPath);
@@ -48,7 +57,7 @@ export function trackAgentWrittenPaths(paths: string[]) {
 /** 打开写盘后聚合审查（最多 40 路径） */
 export function openAgentWrittenReview(paths: string[]) {
   const next = normalizePaths(paths);
-  state = { paths: next, open: next.length > 0 };
+  state = { ...state, paths: next, open: next.length > 0 };
   emit();
 }
 
@@ -58,6 +67,6 @@ export function closeAgentWrittenReview() {
 }
 
 export function clearAgentWrittenReview() {
-  state = { paths: [], open: false };
+  state = { paths: [], open: false, checkpoints: [] };
   emit();
 }

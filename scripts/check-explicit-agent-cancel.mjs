@@ -32,8 +32,10 @@ assert.match(busyGuard, /return \{ ok: false, error \}/, 'auto-run must report t
 
 const chatSend = read('web/src/hooks/use-chat-send.ts')
 const abortCalls = [...chatSend.matchAll(/hostAgentAbort\(([^\n]+)\)/g)]
-assert.equal(abortCalls.length, 1, 'Host cancellation has exactly one UI call site')
-assert.match(abortCalls[0][1], /source:\s*["']user-stop["']/, 'UI cancellation carries explicit user provenance')
+assert.ok(abortCalls.length >= 1, 'Host cancellation has an explicit UI call site')
+for (const call of abortCalls) {
+  assert.match(call[1], /source:\s*["']user-stop["']/, 'every UI cancellation carries explicit user provenance')
+}
 
 const handlers = read('server/handlers.mjs')
 const abortHandlerStart = handlers.indexOf('"host-agent:abort"')

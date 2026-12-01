@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
+import { ChatAssistantContent } from "@/components/chat-assistant-content";
+import type { AgentTurnMeta } from "@/lib/agent-turn-meta";
 import {
   Bot, Search, Plus, FolderOpen, Hash,
   Brain, Wrench, Sparkles as SparkIcon, Play, X, RefreshCw, Save,
@@ -144,10 +146,9 @@ function AgentsPage() {
     error: string | null;
     hint: string | null;
   } | null>(null);
-  const [tryRun, setTryRun] = useState<{ open: boolean; prompt: string; output: string; running: boolean }>({
+  const [tryRun, setTryRun] = useState<{ open: boolean; prompt: string; output: string; running: boolean; agentTurn?: AgentTurnMeta; error?: string }>({
     open: false, prompt: "", output: "", running: false,
   });
-  const [orchInvokeHint, setOrchInvokeHint] = useState<string>("");
   const [modelPools, setModelPools] = useState<ModelCatalogPools>({ cloudModels: [], localModels: [] });
   const [editorLoading, setEditorLoading] = useState(false);
   const [skillsSyncing, setSkillsSyncing] = useState(false);
@@ -444,15 +445,6 @@ function AgentsPage() {
 
   const openTryAgentDrawer = useCallback(() => {
     setTryRun({ open: true, prompt: "", output: "", running: false });
-    const api = getDesktop();
-    void api?.getChatSettings?.().then((s) => {
-      const local = s.orchestrationMode === "local-mcp";
-      setOrchInvokeHint(
-        local
-          ? "编排：本地 MCP — 为该 Agent 注入 ~/.claude/agents 规则后走本机 Ollama（与对话里选同一模型）。"
-          : "编排：请改用本机模型（本地 MCP）。Claude CLI 已移除，不再走 claude -p。",
-      );
-    });
   }, []);
 
   useEffect(() => {
@@ -754,9 +746,6 @@ function AgentsPage() {
               <div>
                 <div className="text-[14px] font-semibold text-foreground">单次调用 · {active.name}</div>
                 <div className="font-mono text-[11px] text-muted-foreground">global://{routingStemForInvoke(active)}</div>
-                {orchInvokeHint ? (
-                  <div className="mt-1 max-w-full text-[11px] leading-snug text-muted-foreground">{orchInvokeHint}</div>
-                ) : null}
               </div>
               <button onClick={() => setTryRun(t => ({ ...t, open: false }))} className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
                 <X className="h-3.5 w-3.5" />
@@ -780,16 +769,17 @@ function AgentsPage() {
                   className="w-full resize-none rounded-lg border border-border bg-surface p-3 text-[12.5px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
               </div>
-              {tryRun.output && (
+              {(tryRun.output || tryRun.error || tryRun.agentTurn) && (
                 <div>
                   <label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">输出</label>
-                  <pre className="max-h-72 overflow-auto rounded-lg border border-border bg-code-bg p-3 font-mono text-[12px] leading-relaxed text-foreground">{tryRun.output}</pre>
+                  {tryRun.error ? <p role="alert" className="mb-2 text-sm text-destructive">{tryRun.error}</p> : null}
+                  <ChatAssistantContent content={tryRun.output} agentTurn={tryRun.agentTurn} />
                 </div>
               )}
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
               <button
-                onClick={() => setTryRun(t => ({ ...t, output: "", prompt: "" }))}
+                onClick={() => setTryRun(t => ({ ...t, output: "", prompt: "", agentTurn: undefined, error: undefined }))}
                 className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[12.5px] text-foreground hover:bg-secondary"
               >清空</button>
               <button
@@ -806,79 +796,24 @@ function AgentsPage() {
                     if (!api || !active?.markdownFile) return;
                     const prompt = tryRun.prompt.trim();
                     const stem = routingStemForInvoke(active);
-                    setTryRun((t) => ({ ...t, running: true, output: "" }));
+                    setTryRun((t) => ({ ...t, running: true, output: "", agentTurn: undefined, error: undefined }));
                     try {
-                      const settings = await api.getChatSettings();
-                      const local = settings.orchestrationMode === "local-mcp";
-                      if (!local) {
-                        if (typeof api.claudeCodeRunChainStep !== "function") {
-                          setTryRun((t) => ({
-                            ...t,
-                            running: false,
-                            output: "未找到 claudeCodeRunChainStep：请重启到最新桌面端，或在「设置」改用本地 MCP 编排。",
-                          }));
-                          return;
-                        }
-                        const r = await api.claudeCodeRunChainStep({
-                          step: {
-                            agentName: stem,
-                            instruction: prompt,
-                            taskId: `agents-ui-${Date.now()}`,
-                          },
-                        });
-                        setTryRun((t) => ({
-                          ...t,
-                          running: false,
-                          output: r.ok
-                            ? (r.output ?? "").trim() || "（无正文输出）"
-                            : `失败：${r.error ?? "未知错误"}`,
-                        }));
-                        return;
-                      }
-                      if (typeof api.localOrchestrationPrompt !== "function") {
-                        setTryRun((t) => ({
-                          ...t,
-                          running: false,
-                          output: "未找到 localOrchestrationPrompt：请重启桌面端。",
-                        }));
-                        return;
-                      }
-                      const modelId =
-                        settings.localOllamaModel?.trim() ||
-                        settings.preferredLocalModel?.trim() ||
-                        settings.chatEnabledLocalModels?.[0]?.trim() ||
-                        (settings.model?.trim() && settings.model !== "auto"
-                          ? settings.model.trim()
-                          : "");
-                      if (!modelId) {
-                        setTryRun((t) => ({
-                          ...t,
-                          running: false,
-                          output: "请先在「设置 → 模型与连接」配置本地模型后再试跑。",
-                        }));
-                        return;
-                      }
-                      const r = await api.localOrchestrationPrompt({
-                        priorMessages: [],
-                        userLine: prompt,
-                        orchestratorModel: modelId,
-                        agentBasenameOverride: `${stem}.md`,
+                      if (!api.claudeCodeRunChainStep) throw new Error("工作区执行接口不可用");
+                      const result = await api.claudeCodeRunChainStep({
+                        step: { agentName: stem, instruction: prompt },
                       });
-                      const hint =
-                        r.orchestrationHints?.filter(Boolean).join("\n") ?? "";
                       setTryRun((t) => ({
                         ...t,
                         running: false,
-                        output: r.ok
-                          ? `${r.content ?? ""}${hint ? `\n\n---\n${hint}` : ""}`.trim() ||
-                            "（无正文）"
-                          : `失败：${r.error ?? "未知错误"}`,
+                        output: result.output || "",
+                        agentTurn: result.agentTurn,
+                        error: result.ok ? undefined : result.error || "执行未完成",
                       }));
                     } catch (e) {
                       setTryRun((t) => ({
                         ...t,
                         running: false,
-                        output: `异常：${e instanceof Error ? e.message : String(e)}`,
+                        error: e instanceof Error ? e.message : String(e),
                       }));
                     }
                   })();

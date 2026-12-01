@@ -30,6 +30,7 @@ function sharedBrowserWebPreferences() {
  * @property {import('electron').WebContentsView} view
  * @property {boolean} userVisible
  * @property {boolean} laidOut
+ * @property {number} [zoomFactor]
  */
 
 /**
@@ -38,6 +39,7 @@ function sharedBrowserWebPreferences() {
  * @property {import('electron').BrowserWindow} window
  * @property {boolean} userVisible
  * @property {boolean} laidOut
+ * @property {number} [zoomFactor]
  */
 
 /** @typedef {InWindowEntry | OverlayEntry} BrowserViewEntry */
@@ -81,9 +83,25 @@ export class EmbeddedBrowserManager {
   }
 
   /** @param {BrowserViewEntry} entry */
+  #nudgeRepaint(entry) {
+    if (entry.kind !== 'in-window') return
+    const wc = entry.view.webContents
+    if (!wc || wc.isDestroyed()) return
+    try {
+      wc.invalidate?.()
+    } catch {
+      /* ignore */
+    }
+  }
+
   #applyVisible(entry) {
     if (entry.kind === 'in-window') {
-      entry.view.setVisible(entry.userVisible && entry.laidOut)
+      const show = entry.userVisible && entry.laidOut
+      const was = entry.view.getVisible?.() ?? entry.lastVisible ?? false
+      entry.view.setVisible(show)
+      entry.lastVisible = show
+      // 从隐藏切回可见时 Chromium 可能沿用旧帧（窗口最大化后「白屏/需刷新」），主动补一帧。
+      if (show && !was) this.#nudgeRepaint(entry)
       return
     }
     if (entry.userVisible && entry.laidOut) {
@@ -91,6 +109,34 @@ export class EmbeddedBrowserManager {
     } else if (!entry.window.isDestroyed()) {
       entry.window.hide()
     }
+  }
+
+  /** @param {BrowserViewEntry} entry */
+  #storedZoom(entry) {
+    return Number.isFinite(entry?.zoomFactor) ? entry.zoomFactor : 1
+  }
+
+  /** @param {BrowserViewEntry} entry @param {number} zoom */
+  #applyZoom(entry, zoom) {
+    const wc = entry.kind === 'in-window' ? entry.view.webContents : entry.window.webContents
+    if (!wc || wc.isDestroyed?.()) return
+    try {
+      wc.setZoomFactor(zoom)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /**
+   * Chromium 会按 host 记住上次页面缩放（persist 分区还会跨重启保存），
+   * 用户此前在内嵌视图里按过 Cmd/Ctrl +/- 就会让整个页面被放大。
+   * 每次导航完成后统一回到工作台记录的缩放值，保证默认 100% 可预期。
+   * @param {string} tabId
+   */
+  #reapplyZoom(tabId) {
+    const entry = this.#entry(tabId)
+    if (!entry) return
+    this.#applyZoom(entry, this.#storedZoom(entry))
   }
 
   /** @param {string} tabId @param {string} channel @param {object} payload */
@@ -128,6 +174,8 @@ export class EmbeddedBrowserManager {
       this.#emit(tabId, 'embedded-browser:navigated', { url })
     })
     wc.on('dom-ready', () => {
+      // 导航提交后 Chromium 会恢复该 host 的历史缩放：统一回到工作台记录值
+      this.#reapplyZoom(tabId)
       this.#emit(tabId, 'embedded-browser:dom-ready', {})
     })
     wc.on('page-title-updated', (_ev, title) => {
@@ -168,7 +216,7 @@ export class EmbeddedBrowserManager {
     })
 
     /** @type {InWindowEntry} */
-    const entry = { kind: 'in-window', view, userVisible: false, laidOut: false }
+    const entry = { kind: 'in-window', view, userVisible: false, laidOut: false, zoomFactor: 1 }
     this.#views.set(id, entry)
     this.#wireEvents(id, view.webContents)
 
@@ -198,7 +246,7 @@ export class EmbeddedBrowserManager {
     })
 
     /** @type {OverlayEntry} */
-    const entry = { kind: 'overlay', window: overlay, userVisible: false, laidOut: false }
+    const entry = { kind: 'overlay', window: overlay, userVisible: false, laidOut: false, zoomFactor: 1 }
     this.#views.set(id, entry)
     this.#wireEvents(id, overlay.webContents)
 
@@ -243,22 +291,24 @@ export class EmbeddedBrowserManager {
       entry.laidOut = false
       return
     }
-    if (entry.kind === 'in-window') {
-      entry.view.setBounds({
-        x: Math.round(bounds.x),
-        y: Math.round(bounds.y),
-        width,
-        height,
-      })
-    } else if (!entry.window.isDestroyed()) {
-      entry.window.setBounds({
-        x: Math.round(bounds.x),
-        y: Math.round(bounds.y),
-        width,
-        height,
-      })
+    const next = {
+      x: Math.round(bounds.x),
+      y: Math.round(bounds.y),
+      width,
+      height,
     }
+    const resized =
+      entry.lastW !== next.width || entry.lastH !== next.height
+    if (entry.kind === 'in-window') {
+      entry.view.setBounds(next)
+    } else if (!entry.window.isDestroyed()) {
+      entry.window.setBounds(next)
+    }
+    entry.lastW = next.width
+    entry.lastH = next.height
     entry.laidOut = true
+    // 尺寸变化后强制一次重绘：避免 Chromium 保留旧尺寸画面，需要手动刷新才铺满。
+    if (resized && entry.kind === 'in-window') this.#nudgeRepaint(entry)
   }
 
   /** @param {string} tabId @param {{ bounds?: BrowserBounds, visible?: boolean, zoomFactor?: number, coordinateSpace?: 'screen' | 'window' }} layout */
@@ -281,12 +331,8 @@ export class EmbeddedBrowserManager {
 
     if (layout.zoomFactor != null && Number.isFinite(layout.zoomFactor)) {
       const zoom = Math.min(3, Math.max(0.25, Number(layout.zoomFactor)))
-      const wc = entry.kind === 'in-window' ? entry.view.webContents : entry.window.webContents
-      try {
-        wc.setZoomFactor(zoom)
-      } catch {
-        /* ignore */
-      }
+      entry.zoomFactor = zoom
+      this.#applyZoom(entry, zoom)
     }
 
     if (layout.visible !== undefined) {
@@ -492,6 +538,49 @@ export class EmbeddedBrowserManager {
 
   destroyAll() {
     for (const tabId of [...this.#views.keys()]) this.destroy(tabId)
+  }
+}
+
+/**
+ * 主窗尺寸变化（含 macOS 最大化/全屏）后，通知渲染进程重算内嵌视图 bounds。
+ * 渲染进程自身的 resize 事件在窗口动画/最大化时可能晚到或丢失，这里兜底补一次。
+ * @param {import('electron').BrowserWindow} win
+ * @returns {() => void} 解绑
+ */
+export function wireEmbeddedBrowserRelayout(win) {
+  if (!win || win.isDestroyed?.()) return () => {}
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let timer = null
+  const ping = () => {
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = null
+      if (!win || win.isDestroyed()) return
+      try {
+        win.webContents.send('embedded-browser:relayout', {})
+      } catch {
+        /* ignore */
+      }
+    }, 40)
+  }
+  const events = [
+    'resize',
+    'maximize',
+    'unmaximize',
+    'restore',
+    'enter-full-screen',
+    'leave-full-screen',
+  ]
+  for (const ev of events) win.on(ev, ping)
+  return () => {
+    if (timer) clearTimeout(timer)
+    for (const ev of events) {
+      try {
+        win.removeListener(ev, ping)
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }
 

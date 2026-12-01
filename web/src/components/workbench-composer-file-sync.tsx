@@ -21,34 +21,52 @@ import {
 } from "@/lib/recent-written-paths";
 import { takeWorkspaceWriteCheckpoint } from "@/lib/workspace-write-checkpoint";
 
-async function undoWrittenPathsOnDisk(paths: string[]): Promise<number> {
+async function undoWrittenPathsOnDisk(
+  paths: string[],
+  checkpoints: Array<{ id: string; paths: string[] }> = [],
+): Promise<number> {
   const api = getDesktop();
   if (!api) return 0;
-  let ok = 0;
-  for (const path of paths) {
+  const restored = new Set<string>();
+  if (api.workspaceRestoreAgentCheckpoint) {
+    for (const checkpoint of [...checkpoints].reverse()) {
+      const selected = checkpoint.paths.filter((path) => paths.includes(path));
+      if (!selected.length) continue;
+      try {
+        const result = await api.workspaceRestoreAgentCheckpoint({
+          id: checkpoint.id,
+          paths: selected,
+        });
+        for (const path of result.restored || []) restored.add(path);
+      } catch {
+        // 精确检查点失败的路径继续尝试本地快照；不得把失败当成功。
+      }
+    }
+  }
+  for (const path of paths.filter((item) => !restored.has(item))) {
     const snap = takeWorkspaceWriteCheckpoint(path);
     try {
       if (snap !== undefined && api.workspaceApplyWriteFence) {
         if (snap === "") {
           if (api.workspaceGitDiscardFile) {
             const d = await api.workspaceGitDiscardFile({ path });
-            if (d.ok) ok += 1;
+            if (d.ok) restored.add(path);
           }
         } else {
           const r = await api.workspaceApplyWriteFence([{ path, content: snap }]);
-          if (r?.written?.length) ok += 1;
+          if (r?.written?.length) restored.add(path);
         }
         continue;
       }
       if (api.workspaceGitDiscardFile) {
         const d = await api.workspaceGitDiscardFile({ path });
-        if (d.ok) ok += 1;
+        if (d.ok) restored.add(path);
       }
     } catch {
       /* 单文件失败继续 */
     }
   }
-  return ok;
+  return restored.size;
 }
 
 /** 合并 dirty 标签 + 待确认写入 + Agent 已写路径，供 Composer 文件条真实计数 */
@@ -130,7 +148,7 @@ export function WorkbenchComposerFileSync() {
           }
           // 3) 已写盘 → 检查点/git 还原（对齐 Cursor Undo All）
           if (diskPaths.length) {
-            const n = await undoWrittenPathsOnDisk(diskPaths);
+            const n = await undoWrittenPathsOnDisk(diskPaths, written.checkpoints);
             clearAgentWrittenReview();
             clearRecentlyWrittenPaths();
             void ws.refreshFiles?.();
@@ -155,7 +173,7 @@ export function WorkbenchComposerFileSync() {
       },
     });
     return () => setComposerFileBarState({ count: 0, paths: [], undoAll: null, review: null });
-  }, [allPaths, pending, pendingPaths, writtenPaths, recentPaths, ws]);
+  }, [allPaths, pending, pendingPaths, written, writtenPaths, recentPaths, ws]);
 
   return null;
 }

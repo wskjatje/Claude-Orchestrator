@@ -1,3 +1,4 @@
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { OverviewSection } from "@/components/overview-ui";
@@ -16,15 +17,41 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { HELP_SECTION_DESC, PAGE_DESC } from "@/lib/ui-copy";
+import { getDesktop, hasDesktopRuntime } from "@/lib/desktop-api";
 import { openExternalUrl } from "@/lib/open-external";
+import type { UpdateStatus } from "@/types/desktop";
 
 export const Route = createFileRoute("/help")({
   head: () => ({ meta: [{ title: "帮助与链接 · Claude Orchestrator" }] }),
   component: HelpPage,
 });
 
-/** 与 desktop/package.json 的 version 对齐 */
-const APP_VERSION = "0.4.2";
+/** 构建时由 vite.config 从 desktop/package.json 注入；Electron 内优先展示主进程返回的版本 */
+const FALLBACK_APP_VERSION = String(import.meta.env.VITE_APP_VERSION || "0.0.0");
+
+/** 把更新状态翻译成一行可读说明（与 desktop/updater.mjs 的状态机一一对应） */
+function describeUpdateStatus(status: UpdateStatus | null, desktopReady: boolean): string {
+  if (!desktopReady) return "仅在桌面应用中可用";
+  if (!status) return "点击检查更新";
+  switch (status.state) {
+    case "checking":
+      return "正在检查更新…";
+    case "available":
+      return `发现新版本${status.version ? ` v${status.version}` : ""}，正在下载`;
+    case "downloading":
+      return `正在下载更新 ${Math.round(status.progress?.percent ?? 0)}%`;
+    case "downloaded":
+      return `${status.version ? `v${status.version} ` : ""}已下载，点击重启安装`;
+    case "up-to-date":
+      return "已是最新版本";
+    case "error":
+      return `检查更新失败：${status.error || "网络或更新源不可用"}`;
+    case "disabled":
+      return status.disabledReason === "dev" ? "开发模式不检查更新" : "当前环境未启用自动更新";
+    default:
+      return "点击检查更新";
+  }
+}
 
 type CardItem = {
   label: string;
@@ -150,7 +177,7 @@ const aboutGroups: CardGroup[] = [
     title: "版本与运行时",
     icon: Server,
     items: [
-      { label: "应用版本", value: APP_VERSION, desc: "当前桌面包版本" },
+      { label: "应用版本", value: FALLBACK_APP_VERSION, desc: "当前桌面包版本" },
       { label: "Claude CLI", value: "≥ 1.0", desc: "建议保持最新版" },
       {
         label: "本机服务",
@@ -244,6 +271,55 @@ const guideGroups: CardGroup[] = [
 ];
 
 function HelpPage() {
+  const desktopReady = hasDesktopRuntime();
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+
+  useEffect(() => {
+    if (!desktopReady) return;
+    const api = getDesktop();
+    let alive = true;
+    void api
+      ?.getUpdateStatus?.()
+      .then((status) => {
+        if (alive) setUpdateStatus(status);
+      })
+      .catch(() => {
+        /* 主进程未就绪时静默，保留「点击检查更新」 */
+      });
+    const unsubscribe = api?.onUpdateStatus?.((status) => setUpdateStatus(status));
+    return () => {
+      alive = false;
+      unsubscribe?.();
+    };
+  }, [desktopReady]);
+
+  const aboutGroupsWithUpdate = useMemo<CardGroup[]>(() => {
+    const currentVersion = updateStatus?.currentVersion || FALLBACK_APP_VERSION;
+    const updateDesc = describeUpdateStatus(updateStatus, desktopReady);
+    const updateAction =
+      desktopReady && updateStatus?.state === "downloaded"
+        ? () => {
+            void getDesktop()?.installUpdate?.();
+          }
+        : desktopReady
+          ? () => {
+              void getDesktop()?.checkForUpdates?.({ manual: true });
+            }
+          : undefined;
+    return aboutGroups.map((group) => {
+      if (group.title !== "版本与运行时") return group;
+      const rest = group.items.filter((item) => item.label !== "应用版本");
+      return {
+        ...group,
+        items: [
+          { label: "应用版本", value: currentVersion, desc: "当前桌面包版本" },
+          { label: "检查更新", desc: updateDesc, onClick: updateAction },
+          ...rest,
+        ],
+      };
+    });
+  }, [desktopReady, updateStatus]);
+
   return (
     <AppShell>
       <PageHeader title="帮助与链接" description={PAGE_DESC.help} />
@@ -266,7 +342,7 @@ function HelpPage() {
         </OverviewSection>
 
         <OverviewSection title="关于本应用" description={HELP_SECTION_DESC.about}>
-          <CardGroupGrid groups={aboutGroups} />
+          <CardGroupGrid groups={aboutGroupsWithUpdate} />
         </OverviewSection>
       </div>
     </AppShell>

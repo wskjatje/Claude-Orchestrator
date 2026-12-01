@@ -4,10 +4,7 @@ import { stripLargeAssistantArtifacts } from "@/lib/assistant-reply";
 import { trimTerminalDisplay } from "@/lib/chat-terminal-paste";
 import { formatDomElementContext, type PendingDomElement } from "@/lib/dom-element-meta";
 import {
-  AUTO_MODEL_ID,
   chatSettingsPreservePayload,
-  isAutoModelSelection,
-  normalizeChatModelSelection,
 } from "@/lib/model-catalog";
 import { type PriorTurn, type UserImageAttachment } from "@/lib/ollama-messages";
 import { parseAgentCommand } from "@/lib/parse-agent-command";
@@ -41,10 +38,21 @@ export function toastIfLocalOrchestrationHints(_res: unknown) {
   // 不再弹出 info 提示
 }
 
+export type ParallelRunState = {
+  id: string;
+  config: import("@/components/parallel-dispatch-dialog").ParallelDispatchConfig;
+  workspacePath?: string;
+  status: "running" | "succeeded" | "partial" | "failed";
+};
+
 export type DiskMsg = {
   role: "user" | "assistant";
   content: string;
   ts?: number;
+  /** Host Agent 持久化运行标识；页面重载后据此恢复真实终态。 */
+  agentRequestId?: string;
+  chainRun?: true;
+  parallelRun?: ParallelRunState;
   /** 系统标记等（如 /summarize 提示） */
   name?: string;
   attachments?: UserImageAttachment[];
@@ -92,6 +100,7 @@ export type ChatSession = {
   modelId: string;
   /** 界面完整对话（/summarize 后仍保留全文） */
   history: DiskMsg[];
+  historyRevision?: number;
   /** 发给模型的 prior 基线；有则发送优先用它 */
   modelHistory?: DiskMsg[] | null;
   /** modelHistory 摘要核心条数 */
@@ -100,6 +109,18 @@ export type ChatSession = {
   /** Claude Code CLI --resume / --session-id */
   claudeSessionId?: string | null;
 };
+
+export function createHistoryRewrite(session: ChatSession, keepUntil: number) {
+  return {
+    sessionId: session.id,
+    baseRevision: session.historyRevision ?? 0,
+    baseLength: session.history.length,
+    baseLastTs: session.history.at(-1)?.ts ?? null,
+    keepUntil,
+  };
+}
+
+export type ChatHistoryRewrite = ReturnType<typeof createHistoryRewrite>;
 
 export function needsCheckpointConfirm(sess: ChatSession | undefined, historyIndex: number): boolean {
   if (!sess) return false;
@@ -133,12 +154,13 @@ export function mergeSessionsPreferLongerHistory(
       merged.push(d);
       continue;
     }
-    const keepLocal =
+    const keepLocal = (l.historyRevision ?? 0) === (d.historyRevision ?? 0) && (
       l.history.length > d.history.length ||
       Boolean(sendingById[l.id]) ||
       countUserMessages(l.history) > countUserMessages(d.history) ||
       (l.history.length === d.history.length &&
-        lastUserMessageTs(l.history) >= lastUserMessageTs(d.history));
+        lastUserMessageTs(l.history) >= lastUserMessageTs(d.history))
+    );
     merged.push(
       keepLocal
         ? {
@@ -164,6 +186,10 @@ export type Msg = {
   role: "user" | "assistant";
   name?: string;
   time?: string;
+  /** 运行中起点，用于 Cursor 式实时耗时。 */
+  startedAtMs?: number;
+  /** 已完成回合的真实耗时。 */
+  latencyMs?: number;
   content: string;
   attachments?: UserImageAttachment[];
   terminalSnippets?: TerminalSelectionPayload[];
@@ -293,6 +319,7 @@ export function diskToDisplay(list: DiskMsg[], modelLabel: string): Msg[] {
       content,
       name: assistantBubbleName(m, modelLabel),
       time: m.ts ? new Date(m.ts).toLocaleString() : undefined,
+      latencyMs: typeof m.latencyMs === "number" ? m.latencyMs : undefined,
       historyIndex,
       requestError: m.requestError === true ? true : undefined,
       requestErrorDetail:
@@ -400,23 +427,6 @@ export function buildComposerUserLine(
   return parts.join("\n\n");
 }
 
-/**
- * 从聊天已启用的云+本地合并池校验会话 modelId。
- * 模型归属由发送前 resolveModelForExecution 解析，切换通道不再清除另一池的手选模型。
- * Auto / inherit 保留为 auto 哨兵值。
- */
-export function pickOrchestratorModel(raw: string | undefined, pool: string[], mode: OrchMode): string {
-  const t = normalizeChatModelSelection(raw);
-  if (isAutoModelSelection(t)) return AUTO_MODEL_ID;
-  const list = pool.filter(Boolean);
-  if (t && list.includes(t)) return t;
-  // 仅云通道保留 Claude CLI 别名（可不在启用池）
-  if (mode === "claude-code" && /^(sonnet|opus|haiku|claude-)/i.test(t)) return t;
-  // 已移除的模型落到当前聊天池首；有效的云/本地手选模型均保持不变。
-  if (list.length) return list[0]!;
-  return AUTO_MODEL_ID;
-}
-
 export function extractPreviewUrlFromText(text: string): string | null {
   const t = String(text || "");
   const m = t.match(/\bhttps?:\/\/[^\s)]+/i);
@@ -455,8 +465,17 @@ export function softenHistoricLocalModelError(raw: string): string {
  * 将已归一化的 RPC 失败映射为聊天区文案。
  * 禁止把真桥接离线 / 未知网络错误软化成「生成已停止」（禁兜底）。
  */
-export function formatAssistantFailure(res: { aborted?: boolean; error?: string | null }): string {
+export function formatAssistantFailure(res: { aborted?: boolean; error?: string | null; errorType?: string }): string {
   const err = String(res.error || "").trim();
+  if (res.errorType === "no-progress" || res.errorType === "mcp-outcome-unknown") return `执行已暂停 · ${err}`;
+  if (
+    res.errorType === "verification-unavailable" ||
+    res.errorType === "model-timeout" ||
+    res.errorType === "tool-turn-limit" ||
+    /verification-unavailable|测试环境的 Python 无法执行|请修复该虚拟环境|No module named pytest|尚未运行可用的验证命令/i.test(err)
+  ) {
+    return enrichAgentFailureHint(err, res.errorType);
+  }
   if (/无法连接本机服务/i.test(err)) {
     return "无法连接本机服务。请确认应用已启动后重试。";
   }
@@ -470,8 +489,8 @@ export function formatAssistantFailure(res: { aborted?: boolean; error?: string 
   ) {
     return "（生成已停止）";
   }
-  if (/Agent 工具环|工具环不可用|Host：|ensureCli|Ollama|不支持 tools|本地 MCP 编排/i.test(err)) {
-    return enrichAgentFailureHint(err);
+  if (/Agent 工具环|工具环不可用|Host：|ensureCli|Ollama|不支持 tools|本地 MCP 编排|达到工具轮次上限|没有新的执行证据/i.test(err)) {
+    return enrichAgentFailureHint(err, res.errorType);
   }
   return `请求失败：${err || "未知错误"}`;
 }

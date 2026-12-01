@@ -238,6 +238,7 @@ export function TerminalSessionsView({
         if (ok) recordBackgroundTerminalRun(sessionId, command);
         return ok;
       },
+      interruptActive: () => focusedHandle()?.interrupt() ?? false,
       echoAgentRun: (command, output, ok) => {
         const bound = getLiveExecTerminalSessionId();
         const sessionId =

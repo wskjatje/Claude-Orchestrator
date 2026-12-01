@@ -12,9 +12,30 @@ const bridgeConstantsUrl = pathToFileURL(
 ).href
 const bridgeConstantsPromise = import(bridgeConstantsUrl)
 
+/** 打包版运行时端口由主进程动态选择（避开 dev 服务占用），必须在页面脚本前同步取回 */
+function readRuntimePorts() {
+  try {
+    const raw = ipcRenderer.sendSync('workbench:runtime-ports')
+    if (!raw || typeof raw !== 'object') return null
+    const httpPort = Number(raw.httpPort)
+    const uiPort = Number(raw.uiPort)
+    const wsPort = Number(raw.wsPort)
+    if (!(httpPort > 0 && uiPort > 0 && wsPort > 0)) return null
+    return { httpPort, uiPort, wsPort }
+  } catch {
+    return null
+  }
+}
+
+const RUNTIME_PORTS = readRuntimePorts()
+
 let WS_URL = null
 async function getWsUrl() {
   if (WS_URL) return WS_URL
+  if (RUNTIME_PORTS) {
+    WS_URL = `ws://127.0.0.1:${RUNTIME_PORTS.wsPort}`
+    return WS_URL
+  }
   const bc = await bridgeConstantsPromise
   WS_URL = bc.getBridgeWsUrl()
   return WS_URL
@@ -24,6 +45,10 @@ let rpcBaseCache = null
 
 async function getRpcBase() {
   if (rpcBaseCache) return rpcBaseCache
+  if (RUNTIME_PORTS) {
+    rpcBaseCache = `http://127.0.0.1:${RUNTIME_PORTS.uiPort}/api/rpc`
+    return rpcBaseCache
+  }
   const bc = await bridgeConstantsPromise
   rpcBaseCache = bc.getUiProxyRpcUrl()
   return rpcBaseCache
@@ -117,6 +142,8 @@ const desktop = {
   workspaceStopPreview: () => rpc('workspace:stopPreview'),
   workspaceGetPreviewStatus: () => rpc('workspace:getPreviewStatus'),
   workspaceDetectRunPlan: (payload) => rpc('workspace:detectRunPlan', payload),
+  workspacePickLandingUrl: (payload) => rpc('workspace:pickLandingUrl', payload),
+  workspaceOpenApiSummary: (payload) => rpc('workspace:openApiSummary', payload),
   workspaceGetExecutionSnapshot: () => rpc('workspace:getExecutionSnapshot'),
   readWorkspaceTextFile: (relPath) => rpc('workspace:readTextFile', relPath),
   workspaceLintFiles: (relPaths, mode) => rpc('workspace:lintFiles', relPaths, mode),
@@ -136,13 +163,18 @@ const desktop = {
   workspaceGraphifyQuery: (payload) => rpc('workspace:graphifyQuery', payload),
   graphifyStatus: () => rpc('workspace:graphifyStatus'),
   graphifyUpdateFiles: (payload) => rpc('workspace:graphifyUpdateFiles', payload || {}),
+  graphifyPreview: (payload) => rpc('workspace:graphifyPreview', payload || {}),
+  graphifyLabels: (payload) => rpc('workspace:graphifyLabels', payload || {}),
   workspaceCodeIndexBuild: (payload) => rpc('workspace:codeIndexBuild', payload || {}),
   workspaceCodeIndexSearch: (payload) => rpc('workspace:codeIndexSearch', payload),
   workspaceCodeIndexStatus: () => rpc('workspace:codeIndexStatus'),
   workspaceCodeIndexUpdateFiles: (payload) => rpc('workspace:codeIndexUpdateFiles', payload || {}),
   workspaceCodeIndexEnsureHybrid: (payload) => rpc('workspace:codeIndexEnsureHybrid', payload || {}),
   hostAgentPrompt: (payload) => rpc('host-agent:prompt', payload),
+  hostAgentClassifyIntent: (payload) => rpc('host-agent:classifyIntent', payload),
   hostAgentAbort: (request) => rpc('host-agent:abort', request),
+  hostAgentStatus: (request) => rpc('host-agent:status', request),
+  hostAgentResolveContinuation: (request) => rpc('host-agent:resolveContinuation', request),
   workspaceAbortRunCommand: (runId) =>
     rpc('workspace:abortRunCommand', runId ? { runId } : {}),
   claudeCodeEnsureCli: () => rpc('claude-code:ensureCli'),
@@ -169,9 +201,11 @@ const desktop = {
   workspaceGetGitDiffVsBase: (payload) => rpc('workspace:getGitDiffVsBase', payload ?? {}),
   workspaceGitCommit: (payload) => rpc('workspace:gitCommit', payload),
   workspaceGitDiscardFile: (payload) => rpc('workspace:gitDiscardFile', payload),
+  workspaceRestoreAgentCheckpoint: (payload) => rpc('workspace:restoreAgentCheckpoint', payload),
   workspaceGitRemoteSync: (payload) => rpc('workspace:gitRemoteSync', payload),
   onWorkspaceChanged: (fn) => onEvent('workspace:changed', fn),
   onWorkspaceRulesChanged: (fn) => onEvent('workspace:rules-changed', fn),
+  onGraphifyChanged: (fn) => onEvent('workspace:graphify-changed', fn),
   getCrossAgentContext: (opts) => rpc('memory:getCrossAgentContextText', opts || {}),
   getChatSettings: () => rpc('chat-settings:get'),
   saveChatSettings: (body) => rpc('chat-settings:save', body),
@@ -304,11 +338,22 @@ const desktop = {
   onOrchestrationChainStatus: (fn) => onEvent('orchestration:chain-status', fn),
   getOpenclawGatewayToken: () => Promise.resolve({ ok: false, error: '未配置', token: undefined }),
   fileStat: (relPath) => rpc('workspace:fileStat', relPath),
-  buildGraph: () => rpc('workspace:buildGraph'),
+  buildGraph: (payload) => rpc('workspace:buildGraph', payload),
   buildStatusViz: () => rpc('workspace:buildStatusViz'),
   nodeStatus: () => rpc('workspace:nodeStatus'),
   graphDecomposeAndExecute: (payload) => rpc('graph:decomposeAndExecute', payload),
   logout: () => rpc('reset:logout'),
+
+  // 自动更新：打包版由主进程负责检查/下载/安装；开发或未配置时返回 disabled 状态
+  checkForUpdates: (opts) => ipcRenderer.invoke('updater:check', opts || {}),
+  getUpdateStatus: () => ipcRenderer.invoke('updater:get-status'),
+  installUpdate: () => ipcRenderer.invoke('updater:install'),
+  openUpdateReleases: () => ipcRenderer.invoke('updater:open-releases'),
+  onUpdateStatus: (fn) => {
+    const handler = (_event, status) => fn(status)
+    ipcRenderer.on('updater:status', handler)
+    return () => ipcRenderer.removeListener('updater:status', handler)
+  },
 
   envDeployCheck: () => rpc('env:deployCheck'),
   envDeployInstall: () => rpc('env:deployInstall'),
@@ -338,10 +383,15 @@ const embeddedBrowser = {
   onLoadingState: (fn) => onEmbeddedBrowserEvent('embedded-browser:loading-state', fn),
   onLoadFailed: (fn) => onEmbeddedBrowserEvent('embedded-browser:load-failed', fn),
   onTitleUpdated: (fn) => onEmbeddedBrowserEvent('embedded-browser:title-updated', fn),
+  onRelayout: (fn) => onEmbeddedBrowserEvent('embedded-browser:relayout', fn),
   onElementPicked: (fn) => onEmbeddedBrowserEvent('embedded-browser:element-picked', fn),
 }
 
 contextBridge.exposeInMainWorld('__ELECTRON_DESKTOP__', true)
+if (RUNTIME_PORTS) {
+  // 前端（bridge-connection-error / 工作台端口注册表）据此使用实际端口
+  contextBridge.exposeInMainWorld('__WORKBENCH_RUNTIME_PORTS__', RUNTIME_PORTS)
+}
 contextBridge.exposeInMainWorld('desktop', desktop)
 contextBridge.exposeInMainWorld('embeddedBrowser', embeddedBrowser)
 connectBridgeEvents()

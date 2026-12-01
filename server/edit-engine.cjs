@@ -208,7 +208,7 @@ function rollbackTextEdits(options) {
         continue
       }
       if (snapshot.isNewFile) {
-        fs.rmSync(abs)
+        fs.rmSync(abs, { force: true })
       } else {
         const temp = path.join(path.dirname(abs), `.${path.basename(abs)}.${randomUUID()}.rollback.tmp`)
         fs.writeFileSync(temp, String(snapshot.before ?? ''), 'utf8')

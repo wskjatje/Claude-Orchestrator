@@ -65,6 +65,15 @@ function collectMachOBinaries(appPath) {
   return signables
 }
 
+/**
+ * 已用 Developer ID 签名的应用不能再用 ad-hoc 覆盖：
+ * 自动更新（Squirrel.Mac）依赖这套签名，重签会破坏后续安装校验。
+ */
+function hasDeveloperIdSignature(appPath) {
+  const r = spawnSync('codesign', ['-dv', '--verbose=2', appPath], { encoding: 'utf8' })
+  return /Authority=Developer ID Application/.test(`${r.stderr || ''}${r.stdout || ''}`)
+}
+
 const apps = findApps(RELEASE)
 if (apps.length === 0) {
   console.warn('[adhoc-sign] 未找到 release 中的 .app，跳过')
@@ -73,6 +82,10 @@ if (apps.length === 0) {
 
 for (const app of apps) {
   console.log(`\n[adhoc-sign] ${app}`)
+  if (hasDeveloperIdSignature(app)) {
+    console.log('[adhoc-sign] 已由 Developer ID 签名，跳过 ad-hoc 重签（自动更新需要保留该签名）')
+    continue
+  }
   for (const bin of collectMachOBinaries(app)) {
     run('codesign', ['--force', '--sign', '-', bin], { allowFail: true })
   }

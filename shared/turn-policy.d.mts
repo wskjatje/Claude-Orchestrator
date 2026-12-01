@@ -9,6 +9,8 @@ export type TurnPolicy = {
   forceDirectChat: boolean;
   autoApplyWrites: boolean;
   requireAppliedWrite: boolean;
+  resumePendingAgentWork: boolean;
+  modelDriven: boolean;
   contextLevel: "none" | "slim-product" | "agent-full";
   systemConstraint: string;
 };
@@ -18,11 +20,20 @@ export function suggestPlanDocumentRelPath(displayLine: string): string;
 export function isReadOnlyUserIntent(displayLine: string): boolean;
 export function classifyTurnIntent(displayLine: string): TurnIntent;
 export function isExplicitToolInvocation(displayLine: string): boolean;
+export function isBareContinuation(displayLine: string): boolean;
+export function isContinuationUserIntent(displayLine: string): boolean;
 export function resolveTurnPolicy(input: {
   displayLine: string;
   interactionMode: InteractionMode;
   isGeneralTurn?: boolean;
   isNamedAgent?: boolean;
+  hasPendingAgentWork?: boolean;
+  pendingAgentIntent?: TurnIntent;
+  pendingAgentRequiresWrite?: boolean;
+  semanticIntent?: TurnIntent;
+  semanticContinuation?: boolean;
+  semanticToolInvocation?: boolean;
+  modelDriven?: boolean;
 }): TurnPolicy;
 export function effectiveWriteMode(
   policy:

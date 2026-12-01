@@ -163,10 +163,9 @@ ok(
   '本地编排入口校验 Ollama tags',
 )
 
-const mcpHint = fs.readFileSync(path.join(root, 'web/src/lib/mcp-health-hint.ts'), 'utf8')
-ok(/assertMcpHealthForTurn/.test(mcpHint), 'MCP 硬闸存在')
-ok(/MCP_HEALTH_SNAPSHOT_UNAVAILABLE_MESSAGE/.test(mcpHint), 'MCP 快照异常硬失败文案')
-ok(!/catch\s*\{\s*return\s*\{\s*ok:\s*true/.test(mcpHint), 'MCP catch 不静默 ok')
+const hostLoop = fs.readFileSync(path.join(root, 'server/host-agent-loop.mjs'), 'utf8')
+ok(/mcpScope\.required\.filter/.test(hostLoop), '按本轮 MCP 依赖检查真实工具')
+ok(/hasRequiredMcpEvidence/.test(hostLoop), '显式 MCP 请求以成功的工具调用作为证据')
 
 const send = fs.readFileSync(path.join(root, 'web/src/hooks/use-chat-send.ts'), 'utf8')
 ok(/不会自动改用 Host 或直聊/.test(send), 'CLI 失败禁 Host/直聊 文案')
@@ -225,6 +224,33 @@ ok(/已禁止 stub 占位成功/.test(bridge), 'workflow stub 禁假成功')
 
 const toolUi = fs.readFileSync(path.join(root, 'web/src/components/chat-tool-activity.tsx'), 'utf8')
 ok(/label: "Edited"/.test(toolUi) && /label: "Ran"/.test(toolUi), '时间线 Edited/Ran 标签')
+ok(
+  /agentTraceToolLabel/.test(toolUi) && /read_file\|list_dir\|code_search/.test(toolUi),
+  'Host 原始工具名（delete_file/todo_write/read_file）收敛到 Cursor 词汇',
+)
+
+const planUi = fs.readFileSync(path.join(root, 'web/src/components/chat-assistant-content.tsx'), 'utf8')
+ok(
+  planUi.includes('data-open={open ? "true" : "false"}') &&
+    planUi.includes('manualOpen ?? (Boolean(running) && Boolean(current))') &&
+    planUi.includes('aria-expanded={open}'),
+  '执行计划默认收起（对齐 Cursor），仅推进中自动展开',
+)
+ok(!planUi.includes('chat-agent-plan-item-status'), '计划项不重复堆状态文字，只保留 ✓/●/○')
+
+const failUi = fs.readFileSync(path.join(root, 'web/src/components/chat-message-bubble.tsx'), 'utf8')
+ok(
+  failUi.includes('splitAgentFailureForDisplay') &&
+    failUi.includes('chat-resume-chip') &&
+    failUi.includes('resumeActionInline') &&
+    failUi.includes('stripSyntheticFailureSummary'),
+  '失败信息对齐 Cursor：类型→标题、标题行内实心续跑 chip、正文不重复进度摘要',
+)
+ok(!failUi.includes('chat-assistant-fail-icon'), '失败信息不再使用红色卡片图标样式')
+ok(
+  failUi.indexOf('<ChatAssistantContent') < failUi.indexOf('chat-assistant-fail-banner'),
+  '错误块位于回合内容之后（对齐 Cursor）',
+)
 
 const compress = fs.readFileSync(path.join(root, 'web/src/lib/compress-agent-display.ts'), 'utf8')
 ok(/normalizeStreamEventName/.test(compress), 'streamEvents 规范名')
@@ -642,6 +668,22 @@ ok(/throw new Error\(`CSS 变量/.test(terminalTheme), 'terminal 缺 CSS 变量�
 const workbenchFonts = fs.readFileSync(path.join(root, 'web/src/lib/workbench-fonts.ts'), 'utf8')
 ok(/WORKBENCH_CODE_FONT_SIZE_PX/.test(workbenchFonts), 'code 字号常量单源')
 ok(/缺少 CSS token --font-size-code/.test(workbenchFonts), '缺 --font-size-code 抛错')
+ok(
+  /readWorkbenchTerminalFontSizePx/.test(workbenchFonts) &&
+    /WORKBENCH_TERMINAL_FONT_SIZE_MACOS_PX\s*=\s*12/.test(workbenchFonts) &&
+    /WORKBENCH_TERMINAL_FONT_SIZE_DEFAULT_PX\s*=\s*14/.test(workbenchFonts),
+  '终端字号按 VS Code 平台默认（macOS 12 / 其他 14）',
+)
+ok(
+  /WORKBENCH_TERMINAL_LINE_HEIGHT\s*=\s*1\b/.test(workbenchFonts),
+  '终端行高默认 1（对齐 terminal.integrated.lineHeight）',
+)
+ok(
+  /readWorkbenchTerminalFontSizePx\(\)/.test(
+    fs.readFileSync(path.join(root, 'web/src/components/workspace-terminal.tsx'), 'utf8'),
+  ),
+  '终端使用独立字号，不沿用编辑器 14px',
+)
 const monoCss = (fileEditCss.match(/--font-mono:\s*([^;]+);/) || [])[1] || ''
 ok(
   workbenchFonts.includes(monoCss.replace(/\s+/g, ' ').trim().slice(0, 40)) ||

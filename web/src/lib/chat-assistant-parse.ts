@@ -7,14 +7,14 @@ export type AssistantBlock =
   | { kind: "markdown"; body: string };
 
 const TOOL_NAMES =
-  "Read|Glob|Grep|Edit|Write|MultiEdit|Bash|WebFetch|WebSearch|Explored|Search|Diagnostics|code_search|read_file|write_file|search_replace|run_command|run_tests|get_diagnostics|git_status";
+  "Read|List|Todo|Move|Delete|Glob|Grep|Edit|Edited|Write|MultiEdit|Bash|WebFetch|WebSearch|Explored|Search|Diagnostics|code_search|read_file|list_dir|todo_write|write_file|search_replace|run_command|run_tests|get_diagnostics|git_status";
 
 /** `⋯ Read · path` / `Read path` / `Edit src/a.ts` */
 const TOOL_LINE = new RegExp(
   `^(?:⋯\\s+)?(${TOOL_NAMES})(?:\\s*[·•]\\s*|\\s+)(.+?)(?:\\s*[✓×✔✖…]*)?$`,
   "i",
 );
-const TOOL_LINE_BARE = new RegExp(`^(?:⋯\\s+)?(${TOOL_NAMES})\\s*$`, "i");
+const TOOL_LINE_BARE = new RegExp(`^(?:⋯\\s+)?(${TOOL_NAMES})(?:\\.{3}|…)?\\s*$`, "i");
 
 const THOUGHT_HEAD =
   /^(?:#{1,3}\s*)?(?:Thought(?:\s+for\s+[\d.]+s)?|Thinking(?:\s+for\s+[\d.]+s)?|Reasoning|思考(?:\s+[\d.]+秒)?|思考中)\s*$/i;
@@ -28,6 +28,8 @@ function normalizeToolName(rawName: string): string {
     Search: "Search",
     code_search: "Search",
     read_file: "Read",
+    list_dir: "List",
+    todo_write: "Todo",
     write_file: "Write",
     search_replace: "Edit",
     run_command: "Bash",
@@ -52,7 +54,7 @@ function tryToolLine(line: string): AssistantBlock | null {
   const name = normalizeToolName(m[1]!);
   let arg = m[2]?.trim().replace(/^[`'"]|[`'"]$/g, "").replace(/[…]+$/, "") || "";
   if (/^[✓✗✔✖]+$/.test(arg)) arg = "";
-  const status: "ok" | "fail" = /[✗✖]/.test(t) ? "fail" : "ok";
+  const status = /[✗✖]/.test(t) ? "fail" : /(?:\.{3}|…)\s*$/.test(t) ? "running" : "ok";
   return arg
     ? { kind: "tool", name, arg, status }
     : { kind: "tool", name, status };
@@ -67,7 +69,8 @@ function tryTerminalBlock(lines: string[], start: number): { block: AssistantBlo
   if (!/^【终端/.test(head) && !/^```(?:bash|sh|shell|zsh|terminal)/i.test(head)) return null;
 
   if (/^【终端/.test(head)) {
-    const bodyLines = [head];
+    // 抬头已作为标题展示，正文从下一行开始，避免重复
+    const bodyLines: string[] = [];
     let i = start + 1;
     while (
       i < lines.length &&
@@ -78,12 +81,14 @@ function tryTerminalBlock(lines: string[], start: number): { block: AssistantBlo
       bodyLines.push(lines[i]!);
       i++;
     }
+    // 标题只留实际命令（对齐 Cursor 的 `>_ <command>`），去掉「终端」前缀
+    const title = head
+      .replace(/^【|】$/g, "")
+      .replace(/^终端\s*/, "")
+      .slice(0, 48)
+      .trim();
     return {
-      block: {
-        kind: "terminal",
-        title: head.replace(/^【|】$/g, "").slice(0, 48) || "终端",
-        body: bodyLines.join("\n"),
-      },
+      block: { kind: "terminal", title: title || "Terminal", body: bodyLines.join("\n") },
       next: i,
     };
   }
@@ -92,7 +97,7 @@ function tryTerminalBlock(lines: string[], start: number): { block: AssistantBlo
   if (fenceEnd === -1) return null;
   const body = lines.slice(start + 1, fenceEnd).join("\n");
   return {
-    block: { kind: "terminal", title: "终端", body },
+    block: { kind: "terminal", title: "Terminal", body },
     next: fenceEnd + 1,
   };
 }

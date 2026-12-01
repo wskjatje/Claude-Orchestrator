@@ -10,12 +10,15 @@ export function CopyTextButton({
   copiedLabel = "已复制",
   className,
   size = "sm",
+  /** 仅图标（对齐 Cursor 的消息角落复制钮） */
+  iconOnly = false,
 }: {
   text: string;
   label?: string;
   copiedLabel?: string;
   className?: string;
   size?: "sm" | "xs";
+  iconOnly?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -29,7 +32,11 @@ export function CopyTextButton({
   };
 
   const iconClass = size === "xs" ? "h-3 w-3" : "h-3.5 w-3.5";
-  const padClass = size === "xs" ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-1 text-[11px]";
+  const padClass = iconOnly
+    ? "p-1"
+    : size === "xs"
+      ? "px-1.5 py-0.5 text-[10px]"
+      : "px-2 py-1 text-[11px]";
 
   return (
     <button
@@ -46,12 +53,12 @@ export function CopyTextButton({
       {copied ? (
         <>
           <Check className={iconClass} />
-          <span>{copiedLabel}</span>
+          {iconOnly ? null : <span>{copiedLabel}</span>}
         </>
       ) : (
         <>
           <Copy className={iconClass} />
-          <span>{label}</span>
+          {iconOnly ? null : <span>{label}</span>}
         </>
       )}
     </button>

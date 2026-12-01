@@ -3,6 +3,7 @@ import {
   getWorkbenchUiPort,
   getWorkbenchWsPort,
 } from "@/lib/bridge-connection-error";
+import { extractBusyPorts } from "@/lib/port-busy";
 
 export type ForwardedPort = {
   id: string;
@@ -48,6 +49,19 @@ function buildKnownPorts(): Omit<ForwardedPort, "id">[] {
 const ports = new Map<number, ForwardedPort>();
 const listeners = new Set<() => void>();
 
+/** 终端里出现的「端口已被占用」提示（框架自己报的端口），供运行流程复用已启动实例。 */
+export type BusyPortHit = { port: number; at: number };
+const busyPortHits: BusyPortHit[] = [];
+const BUSY_HITS_CAP = 64;
+
+function workbenchOwnPorts(): number[] {
+  return [getWorkbenchUiPort(), getWorkbenchHttpPort(), getWorkbenchWsPort()];
+}
+
+export function getBusyPortHits(): ReadonlyArray<BusyPortHit> {
+  return busyPortHits;
+}
+
 let portsSnapshot: ForwardedPort[] = rebuildPortsSnapshot();
 
 function rebuildPortsSnapshot(): ForwardedPort[] {
@@ -81,6 +95,15 @@ export function initKnownPorts() {
 
 export function scanTextForPorts(text: string, source = "auto") {
   if (!text) return;
+  // 先记下「端口被占用」提示：它不产生可打开地址，但运行流程要靠它决定复用还是报错。
+  const busy = extractBusyPorts(text).filter((p) => !workbenchOwnPorts().includes(p));
+  if (busy.length > 0) {
+    const now = Date.now();
+    for (const port of busy) busyPortHits.push({ port, at: now });
+    if (busyPortHits.length > BUSY_HITS_CAP) {
+      busyPortHits.splice(0, busyPortHits.length - BUSY_HITS_CAP);
+    }
+  }
   let m: RegExpExecArray | null;
   PORT_URL_RE.lastIndex = 0;
   while ((m = PORT_URL_RE.exec(text))) {

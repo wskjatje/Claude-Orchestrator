@@ -14,27 +14,98 @@ const sdkClientDir = path.join(
 const { Client } = require(path.join(sdkClientDir, 'index.js'))
 const { StdioClientTransport } = require(path.join(sdkClientDir, 'stdio.js'))
 
+function listChildDirs(parent) {
+  try {
+    return fs
+      .readdirSync(parent, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() || entry.isSymbolicLink())
+      .map((entry) => entry.name)
+  } catch {
+    return []
+  }
+}
+
+/** 版本目录按字典序倒排，较新的工具链优先 */
+function versionBinDirs(parent, suffixSegments) {
+  return listChildDirs(parent)
+    .sort()
+    .reverse()
+    .map((name) => path.join(parent, name, ...suffixSegments))
+}
+
 /**
- * 将常见 node 目录 prepend 到 PATH（目录存在才加入）。
- * 与 local-mcp-orchestrator.js 中 augmentSearchPath 保持一致。
+ * 通用发现：包管理器 / 工具链常见的 bin 目录（只返回真实存在的目录）。
+ * 打包应用从 GUI 启动时 PATH 很短，MCP 配置里的 `node` 需要靠这些目录解析。
+ * @returns {string[]}
+ */
+export function discoverToolDirs() {
+  const home = process.env.HOME || os.homedir() || ''
+  /** @type {string[]} */
+  const candidates = []
+  if (process.platform === 'win32') {
+    const programFiles = process.env.ProgramFiles || 'C:\\Program Files'
+    const localAppData = process.env.LOCALAPPDATA || ''
+    const appData = process.env.APPDATA || ''
+    candidates.push(
+      path.join(programFiles, 'nodejs'),
+      localAppData ? path.join(localAppData, 'Programs', 'nodejs') : '',
+      appData ? path.join(appData, 'npm') : '',
+      home ? path.join(home, '.volta', 'bin') : '',
+      home ? path.join(home, '.cargo', 'bin') : '',
+      home ? path.join(home, '.local', 'bin') : '',
+    )
+  } else if (home) {
+    candidates.push(
+      '/opt/homebrew/bin',
+      '/opt/homebrew/sbin',
+      '/usr/local/bin',
+      '/opt/local/bin',
+      '/usr/bin',
+      '/bin',
+      '/sbin',
+      path.join(home, '.local', 'bin'),
+      path.join(home, '.cargo', 'bin'),
+      path.join(home, '.volta', 'bin'),
+      path.join(home, '.asdf', 'shims'),
+      path.join(home, '.local', 'share', 'mise', 'shims'),
+      path.join(home, '.nodenv', 'shims'),
+      path.join(home, '.bun', 'bin'),
+    )
+    // ~/.local/<tool>/bin（例如 Node 解压安装到 ~/.local/node）
+    for (const name of listChildDirs(path.join(home, '.local'))) {
+      candidates.push(path.join(home, '.local', name, 'bin'))
+    }
+    // nvm / fnm / nodenv
+    candidates.push(
+      ...versionBinDirs(path.join(home, '.nvm', 'versions', 'node'), ['bin']),
+      ...versionBinDirs(path.join(home, '.fnm', 'node-versions'), ['installation', 'bin']),
+      ...versionBinDirs(
+        path.join(home, 'Library', 'Application Support', 'fnm', 'node-versions'),
+        ['installation', 'bin'],
+      ),
+      ...versionBinDirs(path.join(home, '.nodenv', 'versions'), ['bin']),
+    )
+  }
+  const existing = []
+  for (const dir of candidates) {
+    if (!dir) continue
+    try {
+      if (fs.statSync(dir).isDirectory()) existing.push(dir)
+    } catch {
+      /* ignore */
+    }
+  }
+  return existing
+}
+
+/**
+ * 将常见 node / 工具链目录 prepend 到 PATH（目录存在才加入）。
+ * 不依赖进程启动方式：健康检查可能运行在 PATH 很短的 GUI 子进程里。
  * @param {Record<string, string>} env
  */
 function augmentSearchPath(env) {
   const sep = process.platform === 'win32' ? ';' : ':'
-  const extraDirs =
-    process.platform === 'win32'
-      ? [
-          path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs'),
-        ].filter(Boolean)
-      : [
-          '/opt/homebrew/bin',
-          '/usr/local/bin',
-          '/usr/bin',
-          '/bin',
-          '/sbin',
-          path.join(process.env.HOME || '', '.local', 'bin'),
-          path.join(process.env.HOME || '', '.cargo', 'bin'),
-        ]
+  const extraDirs = discoverToolDirs()
   const cur = env.PATH || env.Path || ''
   const parts = String(cur)
     .split(sep)
@@ -208,10 +279,17 @@ async function probeStdioWithSdk(command, args, envExtra = {}, timeoutMs = 20000
           ? stderrJoined.slice(-320)
           : stderrJoined.slice(0, 320)
     let hint = ''
+    const missingNode =
+      /spawn node ENOENT|env: node: No such file or directory|node: command not found/i.test(
+        `${msg} ${stderrText}`,
+      )
     const usesBundledLocal =
       /tools\/mcp-(?:npx|fetch|sqlite)\b/.test(cmdLine) ||
       /mcp-server-(?:filesystem|memory|sequential-thinking|puppeteer|fetch|sqlite)\b/.test(cmdLine)
-    if (/@modelcontextprotocol\/server-fetch/i.test(cmdLine)) {
+    if (missingNode) {
+      hint =
+        '（MCP 子进程找不到 node：打包版会继承登录 shell 的 PATH；若仍失败，请确认 node 安装在 shell 可用的位置，或在 MCP 配置里改用 node 的绝对路径）'
+    } else if (/@modelcontextprotocol\/server-fetch/i.test(cmdLine)) {
       hint =
         '（npm 上无 @modelcontextprotocol/server-fetch；请改用仓库本地包：npm run mcp:ensure 后指向 tools/mcp-fetch/.venv/bin/mcp-server-fetch）'
     } else if (usesBundledLocal && /ENOENT|not found|spawn /i.test(msg)) {

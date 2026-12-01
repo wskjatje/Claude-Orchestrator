@@ -17,11 +17,24 @@ const DENY = new Set([
   '__pycache__',
   '.venv',
   'venv',
+  // 工具自身的运行时数据与生成索引，不是用户项目文件：
+  // 实测 ComfyUI 的 .claudecode 有近 8 万个文件，会把整棵树的预算吃光。
+  '.claudecode',
+  'graphify-out',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  // 依赖/浏览器/包缓存（tools/mcp-* 的 .uv-cache 单个就有 1500+ 文件）
+  '.uv-cache',
+  '.playwright-browsers',
+  '.playwright',
 ])
 
 function skipName(name, kind) {
   if (name === '.DS_Store') return true
   if (DENY.has(name)) return true
+  // macOS .app 是打包产物（内部成千上万文件），不是可编辑的源码目录。
+  if (kind === 'dir' && /\.app$/i.test(name)) return true
   return false
 }
 
@@ -72,44 +85,67 @@ function normalizeGitPath(raw) {
   return p.replace(/\/+$/, '')
 }
 
+const PANEL_TREE_MAX_NODES = 4000
+const PANEL_TREE_MAX_CHILDREN = 500
+const PANEL_TREE_MAX_DEPTH = 8
+
+/**
+ * 资源管理器文件树。
+ *
+ * 按广度优先展开：预算必须优先保证「同一层所有条目可见」，否则一个超大目录
+ * （旧实现里 ComfyUI 的 .claudecode）会耗尽预算，根目录只剩下排在前面的隐藏目录。
+ * 超出预算时返回 truncated=true，由 UI 明确告知「列表已截断」，而不是静默显示半棵树。
+ *
+ * @returns {{ tree: Array<{name:string,type:'dir'|'file',ext?:string,children?:any[]}>, truncated: boolean }}
+ */
 export function buildPanelTree(absRoot) {
-  const budget = { n: 0, max: 2500 }
-  const maxDepth = 8
-  function walk(absDir, depth) {
-    if (budget.n >= budget.max || depth > maxDepth) return []
+  const rootNode = { name: '', type: 'dir', children: [] }
+  /** @type {Array<{ abs: string, node: any, depth: number }>} */
+  const queue = [{ abs: absRoot, node: rootNode, depth: 0 }]
+  let count = 0
+  let truncated = false
+
+  while (queue.length) {
+    const { abs, node, depth } = queue.shift()
+    if (depth > PANEL_TREE_MAX_DEPTH) {
+      truncated = true
+      continue
+    }
     let ents = []
     try {
-      ents = fs.readdirSync(absDir, { withFileTypes: true })
+      ents = fs.readdirSync(abs, { withFileTypes: true })
     } catch {
-      return []
+      continue
     }
     ents.sort((a, b) => {
       if (a.isDirectory() && !b.isDirectory()) return -1
       if (!a.isDirectory() && b.isDirectory()) return 1
       return a.name.localeCompare(b.name, 'en')
     })
-    const nodes = []
+    const children = []
     for (const ent of ents) {
-      if (budget.n >= budget.max) break
+      if (count >= PANEL_TREE_MAX_NODES || children.length >= PANEL_TREE_MAX_CHILDREN) {
+        truncated = true
+        break
+      }
       const name = ent.name
       if (ent.isDirectory()) {
         if (skipName(name, 'dir')) continue
-        budget.n++
-        nodes.push({
-          name,
-          type: 'dir',
-          children: walk(path.join(absDir, name), depth + 1),
-        })
+        const child = { name, type: 'dir', children: [] }
+        children.push(child)
+        count++
+        queue.push({ abs: path.join(abs, name), node: child, depth: depth + 1 })
       } else if (ent.isFile()) {
         if (skipName(name, 'file')) continue
-        budget.n++
         const ext = path.extname(name).replace(/^\./, '') || undefined
-        nodes.push({ name, type: 'file', ext })
+        children.push({ name, type: 'file', ext })
+        count++
       }
     }
-    return nodes
+    node.children = children
   }
-  return walk(absRoot, 0)
+
+  return { tree: rootNode.children, truncated }
 }
 
 /** @returns {Set<string>} 相对工作区根的路径（正斜杠） */
@@ -120,16 +156,17 @@ export function gitChangedPaths(absRoot) {
 export function listPanelTree() {
   const workspaceDir = loadWorkspace()
   if (!workspaceDir) {
-    return { ok: false, error: '未选择工作区', root: null, tree: [], gitStatus: [], gitChanged: [] }
+    return { ok: false, error: '未选择工作区', root: null, tree: [], truncated: false, gitStatus: [], gitChanged: [] }
   }
   if (!fs.existsSync(workspaceDir)) {
-    return { ok: false, error: '工作区路径不存在', root: workspaceDir, tree: [], gitStatus: [], gitChanged: [] }
+    return { ok: false, error: '工作区路径不存在', root: workspaceDir, tree: [], truncated: false, gitStatus: [], gitChanged: [] }
   }
   const root = path.resolve(workspaceDir)
   const status = gitStatusMap(root)
   const gitStatus = [...status.entries()].map(([p, letter]) => ({ path: p, letter }))
   const gitChanged = [...status.keys()]
-  return { ok: true, root, tree: buildPanelTree(root), gitStatus, gitChanged, error: null }
+  const { tree, truncated } = buildPanelTree(root)
+  return { ok: true, root, tree, truncated, gitStatus, gitChanged, error: null }
 }
 
 /** 完整文件名（双扩展名等） */

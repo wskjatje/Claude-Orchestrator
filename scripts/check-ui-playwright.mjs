@@ -284,25 +284,40 @@ async function assertStickyWhenAway(page) {
   }
 
   // 与产品一致：粘性钉的是「当前活跃轮」提问离顶，不是任意一轮离屏。
-  // 多档滚动 + 等 RAF/hook 同步；浅滚动内容则 SKIP，避免误报失败。
+  // 固定比例之外，再按每轮提问底边反推 scrollTop：助手回复很短时，
+  // 「提问刚滚出视口但下一轮尚未到顶」的有效窗口可能只有几十像素，
+  // 粗档位会整段跳过（曾导致误报失败），几何候选可精确命中该窗口。
   const sticky = page.locator('[data-testid="chat-sticky-user-header"]')
-  const steps = [0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95]
-  let result = { ok: false, reason: 'no-sticky', max: 0, scrollTop: 0, ratio: 0 }
-  for (const ratio of steps) {
-    const geom = await scroll.evaluate((el, r) => {
-      const max = Math.max(0, el.scrollHeight - el.clientHeight)
-      const users = [...el.querySelectorAll('.chat-turn-user')]
-      if (users.length < 2 || max < 40) {
-        return { ok: false, reason: 'not-enough-scroll', max, users: users.length }
-      }
-      el.scrollTop = Math.floor(max * r)
-      el.dispatchEvent(new Event('scroll'))
-      return { ok: true, scrollTop: el.scrollTop, max, ratio: r }
-    }, ratio)
-    if (!geom.ok) {
-      console.log(`check-ui-playwright: sticky SKIP (${geom.reason})`)
-      return
+  const maxScroll = await scroll.evaluate((el) =>
+    Math.max(0, el.scrollHeight - el.clientHeight),
+  )
+  const userCount = await page.locator('.chat-turn-user').count()
+  if (userCount < 2 || maxScroll < 40) {
+    console.log('check-ui-playwright: sticky SKIP (not-enough-scroll)')
+    return
+  }
+  const steps = await scroll.evaluate((el) => {
+    const max = Math.max(0, el.scrollHeight - el.clientHeight)
+    const rootTop = el.getBoundingClientRect().top + 16
+    const positions = [0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95].map((r) =>
+      Math.floor(max * r),
+    )
+    for (const userEl of el.querySelectorAll('.chat-turn-user')) {
+      const rect = userEl.getBoundingClientRect()
+      // 让该提问底边刚好越过锚点上方 3px（SKIP 展示阈值内的最小滚动）
+      const target = Math.round(el.scrollTop + (rect.bottom - (rootTop - 3)))
+      if (target >= 0 && target <= max) positions.push(target)
     }
+    return [...new Set(positions)].sort((a, b) => a - b)
+  })
+  let result = { ok: false, reason: 'no-sticky', max: maxScroll, scrollTop: 0 }
+  for (const target of steps) {
+    const geom = await scroll.evaluate((el, top) => {
+      const max = Math.max(0, el.scrollHeight - el.clientHeight)
+      el.scrollTop = top
+      el.dispatchEvent(new Event('scroll'))
+      return { ok: true, scrollTop: el.scrollTop, max }
+    }, target)
     result = { ...geom, ok: false, reason: 'no-sticky' }
     await page.waitForTimeout(280)
     if ((await sticky.count()) >= 1) {
@@ -319,7 +334,7 @@ async function assertStickyWhenAway(page) {
       return
     }
     throw new Error(
-      `sticky 应在活跃轮提问出视口时出现（tried ratios, last scrollTop=${result.scrollTop}/${result.max}），但未找到 [data-testid=chat-sticky-user-header]`,
+      `sticky 应在活跃轮提问出视口时出现（tried scrolls, last scrollTop=${result.scrollTop}/${result.max}），但未找到 [data-testid=chat-sticky-user-header]`,
     )
   }
   const text = ((await sticky.first().innerText()) || '').trim()

@@ -5,6 +5,7 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... } }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import fs from "node:fs";
 import { createLogger } from "vite";
 import {
   getBridgeWsUrl,
@@ -19,6 +20,10 @@ const workbenchHttpPort = getWorkbenchHttpPort();
 const workbenchUiPort = getWorkbenchUiPort();
 const workbenchWsPort = getWorkbenchWsPort();
 const bridgeWsUrl = getBridgeWsUrl();
+/** 版本号唯一来源：desktop/package.json（与安装包、自动更新一致） */
+const appVersion = JSON.parse(
+  fs.readFileSync(new URL("../desktop/package.json", import.meta.url), "utf8"),
+).version;
 const browserProxyUiPath = BROWSER_PROXY_UI_PATH;
 const viteLogger = createLogger();
 const bridgeProxyErrorRe = /http proxy error:\s*\/(rpc|health)/i;
@@ -77,6 +82,7 @@ export default defineConfig({
         String(workbenchWsPort),
       ),
       "import.meta.env.VITE_BRIDGE_WS_URL": JSON.stringify(bridgeWsUrl),
+      "import.meta.env.VITE_APP_VERSION": JSON.stringify(String(appVersion)),
     },
     build: {
       outDir: "dist-electron",

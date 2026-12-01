@@ -6,6 +6,10 @@ export type DiskMsg = {
   role: "user" | "assistant";
   content: string;
   ts?: number;
+  /** Host Agent 持久化运行标识；页面重载后据此恢复真实终态。 */
+  agentRequestId?: string;
+  chainRun?: true;
+  parallelRun?: import("@/lib/chat-send-helpers").ParallelRunState;
   name?: string;
   attachments?: unknown[];
   terminalSnippets?: unknown[];
@@ -32,31 +36,7 @@ export type DiskMsg = {
   localChannel?: "direct" | "orch";
   suppressFileEdits?: boolean;
   /** Agent 过程轨迹等（与 index DiskMsg.agentTurn 对齐） */
-  agentTurn?: {
-    writtenPaths?: string[];
-    filePatches?: {
-      path: string;
-      before?: string;
-      after?: string;
-      isNewFile?: boolean;
-    }[];
-    verified?: boolean;
-    todos?: {
-      id: string;
-      title: string;
-      status: "pending" | "in_progress" | "completed";
-    }[];
-    backend?: "cli" | "host" | "local";
-    mcpUsed?: boolean;
-    streamEvents?: Array<{
-      type: "thinking" | "tool" | "text";
-      name?: string;
-      arg?: string;
-      status?: "running" | "ok" | "fail";
-      path?: string;
-    }>;
-    summary?: string;
-  };
+  agentTurn?: import("@/lib/agent-turn-meta").AgentTurnMeta;
 };
 
 export type ChatSession = {
@@ -65,6 +45,7 @@ export type ChatSession = {
   modelId: string;
   /** 界面完整对话（/summarize 后仍保留全文） */
   history: DiskMsg[];
+  historyRevision?: number;
   /**
    * 发给模型的 prior 基线（摘要+近尾）。有值时发送用它，不用全量 history。
    * 编辑旧消息截断时清空。

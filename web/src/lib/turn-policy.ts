@@ -14,6 +14,8 @@ export type TurnPolicy = {
   forceDirectChat: boolean;
   autoApplyWrites: boolean;
   requireAppliedWrite: boolean;
+  resumePendingAgentWork: boolean;
+  modelDriven: boolean;
   contextLevel: "none" | "slim-product" | "agent-full";
   systemConstraint: string;
 };
@@ -27,6 +29,8 @@ export {
   isReadOnlyUserIntent,
   classifyTurnIntent,
   isExplicitToolInvocation,
+  isContinuationUserIntent,
+  isBareContinuation,
   resolveTurnPolicy,
   effectiveWriteMode,
   cliPermissionModeFromWriteMode,

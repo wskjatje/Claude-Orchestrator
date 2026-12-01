@@ -7,6 +7,9 @@ export type TurnUsage = {
   prompt_tokens: number;
   completion_tokens: number;
   total_tokens: number;
+  scope?: "turn";
+  /** 最近一次模型请求，独立于整次任务的累计计费量。 */
+  context?: { promptTokens: number; completionTokens: number; windowTokens?: number };
   /** true=字符粗估，明细计量应显示「字符粗估」而非「接口用量」 */
   estimated?: boolean;
 };
@@ -30,10 +33,21 @@ export function normalizeApiUsage(raw: unknown): TurnUsage | null {
   if (prompt <= 0 && completion <= 0) return null;
   const total =
     floorPos(u.total_tokens) || prompt + completion;
+  const context = u.context && typeof u.context === "object" ? u.context as Record<string, unknown> : null;
+  const contextPrompt = floorPos(context?.promptTokens);
+  const contextWindow = floorPos(context?.windowTokens);
   return {
     prompt_tokens: prompt,
     completion_tokens: completion,
     total_tokens: total,
+    ...(u.scope === "turn" ? { scope: "turn" as const } : {}),
+    ...(contextPrompt ? {
+      context: {
+        promptTokens: contextPrompt,
+        completionTokens: floorPos(context?.completionTokens),
+        ...(contextWindow ? { windowTokens: contextWindow } : {}),
+      },
+    } : {}),
   };
 }
 

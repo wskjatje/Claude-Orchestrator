@@ -22,6 +22,8 @@
  * @property {boolean} forceDirectChat
  * @property {boolean} autoApplyWrites
  * @property {boolean} requireAppliedWrite
+ * @property {boolean} resumePendingAgentWork
+ * @property {boolean} modelDriven
  * @property {'none'|'slim-product'|'agent-full'} contextLevel
  * @property {string} systemConstraint
  */
@@ -33,6 +35,25 @@ const MUTATION_SPEECH_ACT_RE =
 /** 明确要求在 Agent 中运行项目命令；可能产生构建产物，但不一定需要文件编辑工具。 */
 const EXECUTION_SPEECH_ACT_RE =
   /(?:运行|执行|跑)(?:一下)?(?:现有|项目|仓库|工作区|指定)?[^。；;\n]{0,32}?(?:build|test|测试|构建|脚本|命令|lint|typecheck|pytest|npm|pnpm|yarn|bun|cargo|go\s+test)/i
+
+/**
+ * 指代上轮工作的续作言语行为。它只表示“继续”的语言行为，是否真的续跑必须同时
+ * 由调用方提供持久化的未完成 Agent 状态，不能单靠关键词创建或猜测任务。
+ */
+export function isBareContinuation(displayLine) {
+  const line = String(displayLine || '').trim().replace(/[。！？.!?]+$/, '').trim()
+  return /^(?:(?:请|帮我)\s*)?(?:继续|接着|恢复|往下)(?:\s*(?:执行|处理|完成|推进))?(?:\s*(?:(?:刚才|上次|原来|当前|未完成的|剩余的)?(?:任务|工作)))?$|^(?:continue|resume|proceed)(?:\s+(?:the\s+)?(?:task|work|run))?$/i.test(line)
+}
+
+const CONTINUATION_SPEECH_ACT_RE =
+  /(?:^(?:请|帮我)?\s*(?:继续|接着|恢复|往下)(?:\s*(?:执行|处理|完成|推进|修改|修复|实现|优化|做|未完成|剩余|以上|前面|刚才|任务|工作|改动)|\s*$)|(?:继续|接着|恢复|往下).{0,36}(?:未完成|剩余|任务|工作|执行|处理|完成|推进|修改|修复|实现|优化|改动)|\b(?:continue|resume|proceed|carry\s+on)\b.{0,48}\b(?:task|work|implementation|changes?)\b)/i
+
+export function isContinuationUserIntent(displayLine) {
+  const s = String(displayLine || '').trim()
+  if (!s || /^(?:为什么|为何|怎么|如何|是否|能否|可否|why|how|can\b)/i.test(s)) return false
+  if (/^(?:继续|接着)\s*(?:说说|解释|说明|介绍|聊|回答)/.test(s)) return false
+  return CONTINUATION_SPEECH_ACT_RE.test(s)
+}
 
 /**
  * 用户明确要求调用 MCP/工具（含本机 memory 服务器）。
@@ -143,16 +164,32 @@ export function classifyTurnIntent(displayLine) {
  *   interactionMode: InteractionMode
  *   isGeneralTurn?: boolean
  *   isNamedAgent?: boolean
+ *   hasPendingAgentWork?: boolean
+ *   semanticIntent?: TurnIntent
+ *   semanticContinuation?: boolean
+ *   semanticToolInvocation?: boolean
+ *   modelDriven?: boolean
  * }} input
  * @returns {TurnPolicy}
  */
 export function resolveTurnPolicy(input) {
   const interactionMode = input.interactionMode || 'ask'
-  const intent = classifyTurnIntent(input.displayLine)
-  const isGeneral = Boolean(input.isGeneralTurn) || !input.isNamedAgent
   const line = String(input.displayLine || '')
+  const modelDriven = input.modelDriven === true
+  const semanticIntent = ['readonly', 'write', 'chat'].includes(input.semanticIntent)
+    ? input.semanticIntent
+    : null
+  const resumePendingAgentWork =
+    Boolean(input.hasPendingAgentWork) &&
+    (input.semanticContinuation === true ||
+      (input.semanticContinuation == null && isContinuationUserIntent(line)))
+  const intent = resumePendingAgentWork
+    ? input.pendingAgentIntent || 'write'
+    : semanticIntent || classifyTurnIntent(line)
+  const isGeneral = Boolean(input.isGeneralTurn) || !input.isNamedAgent
   const explicitToolCall =
-    isExplicitToolInvocation(line) && interactionMode !== 'ask'
+    input.semanticToolInvocation === true ||
+    (input.semanticToolInvocation == null && isExplicitToolInvocation(line))
   const explicitPlanDoc = isPlanDocumentRequest(line)
   // 咨询类优先只读；显式「写一份方案/落到 docs」仍可开方案文档写盘
   const advisoryAsk =
@@ -169,28 +206,33 @@ export function resolveTurnPolicy(input) {
     '',
   )
   const requireAppliedWrite =
-    intent === 'write' && MUTATION_SPEECH_ACT_RE.test(mutationProbe)
+    (resumePendingAgentWork && intent === 'write' && input.pendingAgentRequiresWrite !== false) ||
+    (intent === 'write' && MUTATION_SPEECH_ACT_RE.test(mutationProbe))
 
   // 不问改就不写：变更言语 或 显式方案文档；Ask / 咨询禁写
-  const allowWrites =
-    (intent === 'write' || planArtifact) &&
-    (interactionMode === 'agent' || interactionMode === 'plan')
+  const allowWrites = modelDriven
+    ? (interactionMode === 'agent' && (intent === 'write' || planArtifact)) ||
+      (interactionMode === 'plan' && (intent !== 'readonly' || planArtifact))
+    : (intent === 'write' || planArtifact) &&
+      (interactionMode === 'agent' || interactionMode === 'plan')
   const autoApplyWrites = allowWrites && interactionMode === 'agent'
   const readOnly = !allowWrites
 
-  // 直聊：Ask、或非写盘且未明确要工具。显式方案文档 / 变更 / 点名调用工具 → 进工具环
-  const forceDirectChat =
-    interactionMode === 'ask' ||
-    (!allowWrites &&
-      !explicitToolCall &&
-      (intent === 'readonly' || (isGeneral && intent !== 'write')))
-  const allowTools =
-    !forceDirectChat &&
-    (interactionMode === 'agent' || interactionMode === 'plan' || Boolean(input.isNamedAgent))
+  // Ask 可以显式调用只读工具；写权限仍由模式和意图决定。
+  const forceDirectChat = modelDriven
+    ? false
+    : (interactionMode === 'ask' && !explicitToolCall) ||
+      (!allowWrites &&
+        !explicitToolCall &&
+        (intent === 'readonly' || (isGeneral && intent !== 'write')))
+  const allowTools = modelDriven
+    ? true
+    : !forceDirectChat &&
+      (explicitToolCall || interactionMode === 'agent' || interactionMode === 'plan' || Boolean(input.isNamedAgent))
 
   /** @type {TurnPolicy['contextLevel']} */
   let contextLevel = 'none'
-  if (input.isNamedAgent && allowWrites) contextLevel = 'agent-full'
+  if (modelDriven || resumePendingAgentWork || (input.isNamedAgent && allowWrites)) contextLevel = 'agent-full'
   else if (
     shouldInjectProjectBootstrap(input.displayLine) ||
     intent === 'readonly' ||
@@ -201,7 +243,33 @@ export function resolveTurnPolicy(input) {
   }
 
   let systemConstraint = ''
-  if (planArtifact) {
+  if (modelDriven && resumePendingAgentWork && interactionMode === 'agent') {
+    systemConstraint =
+      '【模型主导·续作】结合完整会话与【上轮 Agent】状态理解用户当前目标。' +
+      '若用户在继续上轮工作，从未完成项继续；若用户已转向新任务，以新任务为准，不得被旧 Todo 劫持。' +
+      '需要修改时完成全部相关文件并验证；只在用户要说明时直接回答。禁止按关键词替用户决定目标。'
+  } else if (modelDriven && interactionMode === 'agent' && readOnly) {
+    systemConstraint =
+      '【模型主导·只读评估】结合完整会话和工作区证据回答当前问题。' +
+      '可搜索和读取真实文件。按问题需要给出发现和对应路径，区分已核实的事实与建议；本轮没有工作区写入权限。'
+  } else if (modelDriven && interactionMode === 'agent') {
+    systemConstraint =
+      '【模型主导·Agent】直接根据完整会话、当前输入、项目规则和真实工作区理解用户最终目标，' +
+      '禁止把单句关键词或预分类标签当作用户意图。可直接回答，也可自行搜索、读取、编辑和运行命令。' +
+      '只有用户语义上要求实施、修复、创建、删除、运行或继续任务时才执行相应操作；' +
+      '若用户只是在询问、解释或评估，只回答或读取证据，禁止修改文件。' +
+      '存在多项交付时先建立 Todo，全部完成并验证后再结束。'
+  } else if (modelDriven && interactionMode === 'plan') {
+    systemConstraint =
+      '【模型主导·Plan】结合完整会话理解目标，主动搜索和读取工作区，必要时提出最少的关键澄清，' +
+      '然后给出可审阅的实施计划。Plan 阶段不得改业务源码或执行破坏性命令；用户 Build/切换 Agent 后再实施。' +
+      '禁止按关键词套固定方案，计划必须引用真实仓库证据。'
+  } else if (modelDriven && interactionMode === 'ask') {
+    systemConstraint =
+      '【模型主导·Ask】结合完整会话理解用户真正的问题；可自行搜索、读取文件和查看只读状态以取得证据，' +
+      '但禁止修改、创建、删除或移动文件，也禁止执行会改变工作区的命令。' +
+      '直接回答当前问题，禁止按关键词套模板。'
+  } else if (planArtifact) {
     const suggestedPath = suggestPlanDocumentRelPath(input.displayLine)
     systemConstraint =
       '【回合策略·方案文档】对齐 Cursor Plan：优先用 write_file 将完整方案写入工作区 Markdown；' +
@@ -224,6 +292,12 @@ export function resolveTurnPolicy(input) {
       '若问「做什么/是什么」可简述产品；若问「怎么优化/如何改进/怎么用/还有哪些可以优化」，按上式短答。' +
       '禁止 ## 1/## 2 分节、禁止 - **加粗小标题**： 嵌套、禁止长开场与「三个维度」百科体、禁止 LaTeX、禁止编造未读路径。' +
       '禁止文末推销下一步、征求确认或要求用户切模式。'
+  } else if (resumePendingAgentWork && interactionMode === 'agent') {
+    systemConstraint =
+      '【回合策略·续作】当前请求已匹配到会话中持久化的未完成 Agent 状态。' +
+      '必须依据【上轮 Agent】中的进行中/待处理项继续执行，不得重新猜测任务、不得转为直聊或要求用户手动操作。' +
+      '先核对上轮已写文件与当前磁盘，再从进行中项继续；完成后更新 todo_write 并执行真实验证。' +
+      '若工作区已被外部修改导致无法安全续作，明确报告冲突并停止写入，禁止覆盖或伪造完成。'
   } else if (
     intent === 'write' &&
     interactionMode === 'agent' &&
@@ -263,6 +337,8 @@ export function resolveTurnPolicy(input) {
     forceDirectChat,
     autoApplyWrites,
     requireAppliedWrite,
+    resumePendingAgentWork,
+    modelDriven,
     contextLevel,
     systemConstraint,
   }

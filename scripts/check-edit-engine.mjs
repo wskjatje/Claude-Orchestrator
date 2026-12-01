@@ -14,6 +14,7 @@ const {
 const {
   captureWorkspaceCheckpoint,
   finalizeWorkspaceCheckpoint,
+  finalizeTargetedWorkspaceCheckpoint,
   restoreWorkspaceCheckpoint,
   saveWorkspaceCheckpoint,
   loadWorkspaceCheckpoint,
@@ -70,6 +71,20 @@ try {
   assert.equal(protectedRollback.failed.length, 1)
   assert.equal(fs.readFileSync(path.join(root, 'src/a.txt'), 'utf8'), 'user-change')
 
+  const targeted = finalizeTargetedWorkspaceCheckpoint({
+    workspaceRoot: root,
+    id: 'targeted-turn',
+    snapshots: new Map([['src/a.txt', {
+      before: 'one',
+      isNewFile: false,
+      originalMode: 0o644,
+      lastWrittenFingerprint: contentFingerprint('agent'),
+    }]]),
+  })
+  assert.equal(targeted.ok, true)
+  assert.deepEqual(targeted.changes.map((change) => change.path), ['src/a.txt'])
+  assert.equal(targeted.changes[0].before.content.toString('utf8'), 'one')
+
   assert.equal(resolveSafeWorkspacePath(root, '../outside.txt'), null)
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'claudecode-edit-outside-'))
   fs.symlinkSync(outside, path.join(root, 'linked'))
@@ -93,6 +108,19 @@ try {
   assert.deepEqual(commandRollback.failed, [])
   assert.equal(fs.readFileSync(path.join(commandRoot, 'tracked.txt'), 'utf8'), 'before')
   assert.equal(fs.existsSync(path.join(commandRoot, 'created.txt')), false)
+
+  fs.writeFileSync(path.join(commandRoot, 'pair-a.txt'), 'before-a')
+  fs.writeFileSync(path.join(commandRoot, 'pair-b.txt'), 'before-b')
+  const pairCheckpoint = captureWorkspaceCheckpoint({ workspaceRoot: commandRoot, id: 'pair-turn' })
+  fs.writeFileSync(path.join(commandRoot, 'pair-a.txt'), 'agent-a')
+  fs.writeFileSync(path.join(commandRoot, 'pair-b.txt'), 'agent-b')
+  const pairFinalized = finalizeWorkspaceCheckpoint(pairCheckpoint)
+  fs.writeFileSync(path.join(commandRoot, 'pair-b.txt'), 'user-b')
+  const pairRestore = restoreWorkspaceCheckpoint(pairFinalized)
+  assert.equal(pairRestore.restored.length, 0)
+  assert.equal(pairRestore.failed.length, 1)
+  assert.equal(fs.readFileSync(path.join(commandRoot, 'pair-a.txt'), 'utf8'), 'agent-a')
+  assert.equal(fs.readFileSync(path.join(commandRoot, 'pair-b.txt'), 'utf8'), 'user-b')
   fs.rmSync(commandRoot, { recursive: true, force: true })
   fs.rmSync(checkpointData, { recursive: true, force: true })
 
@@ -105,7 +133,8 @@ try {
   assert.match(workspaceWriter, /require\('\.\/edit-engine\.cjs'\)/)
   assert.match(hostLoop, /require\('\.\/edit-engine\.cjs'\)/)
   assert.match(orchestrator, /MCP_DIRECT_WRITE_BLOCKED/)
-  assert.match(hostLoop, /captureWorkspaceCheckpoint/)
+  assert.doesNotMatch(hostLoop, /captureWorkspaceCheckpoint/)
+  assert.match(hostLoop, /finalizeTargetedWorkspaceCheckpoint/)
   assert.match(hostLoop, /persistTurnCheckpoint/)
 
   console.log('check-edit-engine: ok')

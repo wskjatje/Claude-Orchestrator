@@ -161,12 +161,6 @@ assert(
   'historic local model 404 bubbles are softened',
 )
 assert(
-  /lastSuccessfulOllamaTags/.test(
-    fs.readFileSync(path.join(root, 'server/handlers.mjs'), 'utf8'),
-  ),
-  'getModelPools persists lastSuccessfulOllamaTags when live tags reachable',
-)
-assert(
   !/ollamaTagsFromCache/.test(
     fs.readFileSync(path.join(root, 'server/cloud-providers.cjs'), 'utf8'),
   ),
@@ -222,12 +216,8 @@ assert(
 const pkgJson = fs.readFileSync(path.join(root, 'package.json'), 'utf8')
 assert(/check:ui-playwright/.test(pkgJson), 'dev-gates includes ui-playwright')
 assert(/check:ui-playwright:ci/.test(pkgJson), 'ci playwright script with CHECK_UI_PLAYWRIGHT')
-assert(
-  /chatModelPoolCombined/.test(
-    fs.readFileSync(path.join(root, 'web/src/routes/index.tsx'), 'utf8'),
-  ),
-  'index preserves manual selections from the combined cloud/local pool',
-)
+const modelPickerRoute = fs.readFileSync(path.join(root, 'web/src/routes/index.tsx'), 'utf8')
+assert(!/pickOrchestratorModel|迁回 Auto/.test(modelPickerRoute), 'refresh never changes pinned session selection')
 assert(
   /const listCloud = cloudModels/.test(
     fs.readFileSync(path.join(root, 'web/src/components/chat-model-selector.tsx'), 'utf8'),
@@ -264,12 +254,7 @@ assert(
   ),
   'CI probes Vite with node fetch (playwright image may lack curl)',
 )
-assert(
-  /unified|活跃会话与 settings\.model/.test(
-    fs.readFileSync(path.join(root, 'web/src/routes/index.tsx'), 'utf8'),
-  ),
-  'hydrate unifies active session model with settings',
-)
+assert(/modelId: normalizeChatModelSelection\(settings\.model\)/.test(modelPickerRoute), 'new chats inherit the configured default')
 assert(
   /dev-gates\.yml/.test(
     fs.readFileSync(path.join(root, '.github/workflows/dev-gates.yml'), 'utf8'),
@@ -701,18 +686,10 @@ assert(
   ),
   'getModelPools returns installed-only local models',
 )
-assert(
-  /pruneLocalModelsAgainstInstalled/.test(
-    fs.readFileSync(path.join(root, 'server/handlers.mjs'), 'utf8'),
-  ),
-  'getModelPools persists prune of uninstalled local models',
-)
-assert(
-  /function pruneLocalModelsAgainstInstalled/.test(
-    fs.readFileSync(path.join(root, 'server/cloud-providers.cjs'), 'utf8'),
-  ),
-  'cloud-providers pruneLocalModelsAgainstInstalled helper',
-)
+const modelPoolsHandler = fs.readFileSync(path.join(root, 'server/handlers.mjs'), 'utf8')
+  .split('"cloud-providers:getModelPools"')[1].split('"cloud-providers:upsertProvider"')[0]
+assert(/persistMigrations: false/.test(modelPoolsHandler), 'model discovery reads settings without persisting migrations')
+assert(!/saveChatSettings|pruneLocalModelsAgainstInstalled/.test(modelPoolsHandler), 'model discovery never mutates saved models')
 assert(
   /resolveInstalledOllamaTag|LOCAL_MODEL_NOT_INSTALLED_ERROR/.test(
     fs.readFileSync(path.join(root, 'server/cad-bridge.cjs'), 'utf8'),
@@ -742,8 +719,8 @@ assert(/toolWrittenPaths: writeMode === 'agent'/.test(cadBridge), 'local orch re
 assert(/sessionWritten/.test(cadBridge), 'tracking writer records agent writes')
 
 const chain = fs.readFileSync(path.join(root, 'server/cad-bridge.cjs'), 'utf8')
-assert(!/Manual 模式/.test(chain), 'chain hint: no Manual')
-assert(/Plan 模式/.test(chain), 'chain hint: Plan')
+assert(!/CHAIN_REPLY_HINT/.test(chain), 'chain uses shared execution policy')
+assert(/autoApplyWrites: !validating && policy.autoApplyWrites/.test(chain), 'chain honors Plan approval')
 
 if (process.exitCode) {
   console.error('\ncheck-shared-parity: FAILED')

@@ -10,6 +10,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { getWorkbenchHttpPort, getWorkbenchUiPort, getWorkbenchWsPort } from './bridge-constants.mjs'
+import { PROJECT_DATA_DIR } from '../server/paths.mjs'
+import { hasOwnedActiveHostRun } from '../server/host-agent-run-store.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.join(__dirname, '..')
@@ -225,6 +227,14 @@ function startBridgeWatchdog() {
       bridgeUnhealthyStreak++
       // 容忍短暂重启窗口（含 stopBridge + bind retry）
       if (bridgeUnhealthyStreak < 6) return
+      const bridgePid = bridgeProcess?.pid
+      if (bridgePid && hasOwnedActiveHostRun(PROJECT_DATA_DIR, bridgePid)) {
+        console.warn(
+          `[dev] Bridge ${bridgeUnhealthyStreak * 2}s 未回应，但 PID ${bridgePid} 仍持有运行中的 Host Agent 任务；保留进程并继续监测。`,
+        )
+        bridgeUnhealthyStreak = 0
+        return
+      }
       console.warn(
         `[dev] Bridge ${bridgeUnhealthyStreak * 2}s 无响应，正在重启（可能因代码热更新或进程崩溃）…`,
       )

@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import {
-  AgentModelPicker,
   buildAutoLeadingOption,
   ChatEnabledModelPicker,
 } from "@/components/chat-enabled-model-picker";
@@ -17,6 +16,7 @@ type Props = {
   orchMode: OrchMode;
   cloudModels: string[];
   localModels: string[];
+  localModelError?: string;
   modelValue: string;
   onModelPick: (pick: ModelPick) => void;
   modelFallback: string;
@@ -27,6 +27,7 @@ export function ChatModelSelector({
   orchMode,
   cloudModels,
   localModels,
+  localModelError,
   modelValue,
   onModelPick,
   modelFallback,
@@ -54,6 +55,7 @@ export function ChatModelSelector({
       side="top"
       cloudModels={listCloud}
       localModels={listLocal}
+      localModelError={localModelError}
       value={resolvedValue}
       disabled={disabled}
       leadingOptions={leadingOptions}

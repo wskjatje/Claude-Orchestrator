@@ -151,12 +151,13 @@ export async function ensureCodeIndexHybrid(opts = {}) {
     }
   }
 
-  const built = await buildCodeIndex({ embed: true, embedModel: model })
+  const built = await buildCodeIndex({ embed: true, embedModel: model, ollamaBase: base })
   if (!built.ok) {
     return { ok: false, hybrid: false, error: built.error || '索引构建失败', ollamaStarted: serve.started }
   }
   return {
-    ok: true,
+    ok: built.hybrid === true,
+    error: built.hybrid ? null : '索引未生成向量，请检查工作区内容与嵌入服务',
     hybrid: Boolean(built.hybrid),
     chunkCount: built.chunkCount,
     fileCount: built.fileCount,

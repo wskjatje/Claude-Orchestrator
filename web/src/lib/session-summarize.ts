@@ -160,7 +160,7 @@ function isRealApiUsage(u: unknown): boolean {
 
 /**
  * 占用环优先用 modelHistory（窗内内容），但 summarize 后旧尾可能缺 usage / contextParts。
- * 从全量 history 回填最近一次接口用量与实测分桶到 prior 末条助手。
+ * 仅从原会话中同一条消息回填用量。压缩前的统计不能代表压缩后的窗口。
  */
 export function hydrateContextHistoryUsage<T extends CompactableMsg>(
   priorBase: T[] | null | undefined,
@@ -170,38 +170,23 @@ export function hydrateContextHistoryUsage<T extends CompactableMsg>(
   const full = Array.isArray(fullHistory) ? fullHistory : [];
   if (!base.length) return full.slice();
 
-  let donorUsage: unknown = null;
-  if (!base.some((m) => isRealApiUsage(m.usage))) {
-    for (let i = full.length - 1; i >= 0; i--) {
-      if (isRealApiUsage(full[i]?.usage)) {
-        donorUsage = full[i]!.usage;
-        break;
-      }
-    }
-  }
-
-  let donorParts: unknown = null;
-  if (!base.some((m) => hasMeasuredContextParts(m.contextParts))) {
-    for (let i = full.length - 1; i >= 0; i--) {
-      if (hasMeasuredContextParts(full[i]?.contextParts)) {
-        donorParts = full[i]!.contextParts;
-        break;
-      }
-    }
-  }
-
-  if (!donorUsage && !donorParts) return base;
-
-  const out = base.map((m) => ({ ...m }));
-  for (let i = out.length - 1; i >= 0; i--) {
-    if (out[i]?.role !== "assistant") continue;
-    out[i] = {
-      ...out[i]!,
-      ...(donorUsage ? { usage: donorUsage } : {}),
-      ...(donorParts ? { contextParts: donorParts } : {}),
-    } as T;
-    break;
-  }
+  const index = base.map(({ role }) => role).lastIndexOf("assistant");
+  const recent = base[index];
+  if (!recent?.ts || base === full) return base;
+  const donor = [...full].reverse().find((m) =>
+    m.role === "assistant" && m.ts === recent.ts && m.content === recent.content,
+  );
+  if (!donor) return base;
+  const donorUsage = !isRealApiUsage(recent.usage) && isRealApiUsage(donor.usage) ? donor.usage : undefined;
+  const donorParts = !hasMeasuredContextParts(recent.contextParts) && hasMeasuredContextParts(donor.contextParts)
+    ? donor.contextParts : undefined;
+  const out = base.slice();
+  out[index] = {
+    ...recent,
+    ...(donorUsage ? { usage: donorUsage } : {}),
+    ...(donorParts ? { contextParts: donorParts } : {}),
+    ...(donor.agentTurn && !recent.agentTurn ? { agentTurn: donor.agentTurn } : {}),
+  };
   return out;
 }
 

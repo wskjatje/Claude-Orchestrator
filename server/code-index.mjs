@@ -9,6 +9,9 @@ import crypto from 'node:crypto'
 import { loadChatSettings, loadWorkspace } from './store.mjs'
 
 const INDEX_DIR = '.claudecode/code-index'
+const INDEX_EMBEDDING_LIMIT = 800
+const SEARCH_CANDIDATE_LIMIT = 200
+const RANK_FUSION_K = 60
 const CHUNK_LINES = 40
 const CHUNK_OVERLAP = 8
 const MAX_FILE_BYTES = 256 * 1024
@@ -26,10 +29,13 @@ const SKIP_DIRS = new Set([
 /**
  * @returns {{ ok: boolean, root?: string, indexDir?: string, error?: string }}
  */
-function resolveIndexRoot() {
+function resolveIndexRoot(expectedWorkspace) {
   const workspaceDir = loadWorkspace()
   if (!workspaceDir) return { ok: false, error: '未选择工作区' }
   const root = path.resolve(workspaceDir)
+  if (expectedWorkspace && path.resolve(expectedWorkspace) !== root) {
+    return { ok: false, error: '任务工作区已切换。' }
+  }
   const indexDir = path.join(root, INDEX_DIR)
   return { ok: true, root, indexDir }
 }
@@ -139,7 +145,7 @@ function cosine(a, b) {
   return dot / (Math.sqrt(na) * Math.sqrt(nb))
 }
 
-async function embedTexts(ollamaBase, model, texts) {
+async function embedTexts(ollamaBase, model, texts, timeoutMs = 20_000) {
   const base = String(ollamaBase || 'http://127.0.0.1:11434').replace(/\/$/, '')
   /** @type {number[][]} */
   const vectors = []
@@ -149,7 +155,7 @@ async function embedTexts(ollamaBase, model, texts) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, prompt: text.slice(0, 6000) }),
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(timeoutMs),
       })
       if (!res.ok) {
         vectors.push([])
@@ -167,10 +173,10 @@ async function embedTexts(ollamaBase, model, texts) {
 
 /**
  * 构建/增量更新索引。
- * @param {{ embed?: boolean, embedModel?: string }} [opts]
+ * @param {{ embed?: boolean, embedModel?: string, expectedWorkspace?: string }} [opts]
  */
 export async function buildCodeIndex(opts = {}) {
-  const resolved = resolveIndexRoot()
+  const resolved = resolveIndexRoot(opts.expectedWorkspace)
   if (!resolved.ok) return { ok: false, error: resolved.error }
   const { root, indexDir } = resolved
   fs.mkdirSync(indexDir, { recursive: true })
@@ -193,7 +199,7 @@ export async function buildCodeIndex(opts = {}) {
 
   const bm25 = buildBm25(chunks)
   const settings = loadChatSettings()
-  const ollamaBase = settings?.ollamaBase || 'http://127.0.0.1:11434'
+  const ollamaBase = opts.ollamaBase || settings?.ollamaBase || 'http://127.0.0.1:11434'
   const embedModel = opts.embedModel || settings?.codeIndexEmbedModel || 'nomic-embed-text'
   const wantEmbed = opts.embed !== false
 
@@ -203,8 +209,9 @@ export async function buildCodeIndex(opts = {}) {
   if (wantEmbed && chunks.length) {
     // 分批，避免打爆本地 Ollama
     const batch = 8
-    for (let i = 0; i < Math.min(chunks.length, 800); i += batch) {
-      const slice = chunks.slice(i, i + batch)
+    const supported = chunks.slice(0, INDEX_EMBEDDING_LIMIT)
+    for (let i = 0; i < supported.length; i += batch) {
+      const slice = supported.slice(i, i + batch)
       const vecs = await embedTexts(
         ollamaBase,
         embedModel,
@@ -223,6 +230,7 @@ export async function buildCodeIndex(opts = {}) {
     version: 1,
     builtAt: Date.now(),
     chunkCount: chunks.length,
+    vectorCount: Object.keys(vectors).length,
     fileCount: absFiles.length,
     embedModel: embedOk ? embedModel : null,
     ollamaBase: embedOk ? ollamaBase : null,
@@ -258,6 +266,7 @@ export async function buildCodeIndex(opts = {}) {
     ok: true,
     chunkCount: chunks.length,
     fileCount: absFiles.length,
+    vectorCount: manifest.vectorCount,
     hybrid: embedOk,
     embedModel: embedOk ? embedModel : null,
   }
@@ -274,7 +283,7 @@ export async function updateCodeIndexForFiles(relPaths) {
   const paths = [...new Set((relPaths || []).map((p) => String(p || '').replace(/\\/g, '/')).filter(Boolean))]
   if (!paths.length) return { ok: true, updated: 0 }
 
-  let packed = loadIndex(indexDir)
+  let packed = await loadIndex(indexDir)
   if (!packed) {
     return buildCodeIndex({ embed: true })
   }
@@ -283,10 +292,6 @@ export async function updateCodeIndexForFiles(relPaths) {
   let chunks = packed.chunks.filter((c) => !remove.has(c.relPath))
   /** @type {Record<string, number[]>} */
   const vectors = { ...packed.vectors }
-  for (const id of Object.keys(vectors)) {
-    const pref = `${paths.find((p) => id.startsWith(p.replace(/[^a-zA-Z0-9]+/g, '_'))) || ''}`
-    void pref
-  }
   for (const id of Object.keys(vectors)) {
     const chunk = packed.chunks.find((c) => c.id === id)
     if (chunk && remove.has(chunk.relPath)) delete vectors[id]
@@ -313,7 +318,6 @@ export async function updateCodeIndexForFiles(relPaths) {
 
   const settings = loadChatSettings()
   const wantEmbed = Boolean(packed.manifest?.hybrid)
-  let embedOk = wantEmbed
   if (wantEmbed && fresh.length) {
     const ollamaBase = packed.manifest?.ollamaBase || settings?.ollamaBase || 'http://127.0.0.1:11434'
     const embedModel = packed.manifest?.embedModel || settings?.codeIndexEmbedModel || 'nomic-embed-text'
@@ -327,16 +331,20 @@ export async function updateCodeIndexForFiles(relPaths) {
       )
       for (let j = 0; j < slice.length; j++) {
         if (vecs[j]?.length) vectors[slice[j].id] = vecs[j]
-        else embedOk = embedOk && Boolean(vectors[slice[j].id])
       }
     }
   }
 
+  const liveIds = new Set(chunks.map(chunk => chunk.id))
+  for (const id of Object.keys(vectors)) {
+    if (!liveIds.has(id)) delete vectors[id]
+  }
   const manifest = {
     ...(packed.manifest || {}),
     version: 1,
     builtAt: Date.now(),
     chunkCount: chunks.length,
+    vectorCount: Object.keys(vectors).length,
     updatedPaths: paths,
     hybrid: Boolean(wantEmbed && Object.keys(vectors).length),
   }
@@ -377,12 +385,36 @@ export async function updateCodeIndexForFiles(relPaths) {
   return { ok: true, updated: paths.length, chunkCount: chunks.length, hybrid: manifest.hybrid }
 }
 
-function loadIndex(indexDir) {
+/**
+ * 索引文件按 mtime+size 缓存：每次检索都重新解析 38MB JSON 会长时间阻塞事件循环。
+ * @type {Map<string, { sig: string, packed: any }>}
+ */
+const indexCache = new Map()
+
+async function fileStamp(file) {
+  try {
+    const st = await fs.promises.stat(file)
+    return `${Math.round(st.mtimeMs)}:${st.size}`
+  } catch {
+    return ''
+  }
+}
+
+async function loadIndex(indexDir) {
   const chunksPath = path.join(indexDir, 'chunks.json')
   const bm25Path = path.join(indexDir, 'bm25.json')
-  if (!fs.existsSync(chunksPath) || !fs.existsSync(bm25Path)) return null
-  const chunks = JSON.parse(fs.readFileSync(chunksPath, 'utf8'))
-  const bm25Raw = JSON.parse(fs.readFileSync(bm25Path, 'utf8'))
+  const vp = path.join(indexDir, 'vectors.json')
+  const mp = path.join(indexDir, 'manifest.json')
+  const [chunksStamp, bm25Stamp, vectorStamp, manifestStamp] = await Promise.all([
+    fileStamp(chunksPath), fileStamp(bm25Path), fileStamp(vp), fileStamp(mp),
+  ])
+  if (!chunksStamp || !bm25Stamp) return null
+  const sig = [chunksStamp, bm25Stamp, vectorStamp, manifestStamp].join('|')
+  const cached = indexCache.get(indexDir)
+  if (cached?.sig === sig) return cached.packed
+
+  const chunks = JSON.parse(await fs.promises.readFile(chunksPath, 'utf8'))
+  const bm25Raw = JSON.parse(await fs.promises.readFile(bm25Path, 'utf8'))
   const bm25 = {
     N: bm25Raw.N,
     avgLen: bm25Raw.avgLen,
@@ -397,35 +429,36 @@ function loadIndex(indexDir) {
   }
   /** @type {Record<string, number[]>} */
   let vectors = {}
-  const vp = path.join(indexDir, 'vectors.json')
-  if (fs.existsSync(vp)) {
+  if (vectorStamp) {
     try {
-      vectors = JSON.parse(fs.readFileSync(vp, 'utf8'))
+      vectors = JSON.parse(await fs.promises.readFile(vp, 'utf8'))
     } catch {
       vectors = {}
     }
   }
-  const manifest = fs.existsSync(path.join(indexDir, 'manifest.json'))
-    ? JSON.parse(fs.readFileSync(path.join(indexDir, 'manifest.json'), 'utf8'))
+  const manifest = manifestStamp
+    ? JSON.parse(await fs.promises.readFile(mp, 'utf8'))
     : {}
-  return { chunks, bm25, vectors, manifest }
+  const packed = { chunks, bm25, vectors, manifest }
+  indexCache.set(indexDir, { sig, packed })
+  return packed
 }
 
 /**
- * @param {{ query?: string, maxResults?: number, boostPaths?: string[] }} body
+ * @param {{ query?: string, maxResults?: number, boostPaths?: string[], expectedWorkspace?: string }} body
  */
 export async function searchCodeIndex(body) {
-  const resolved = resolveIndexRoot()
+  const resolved = resolveIndexRoot(body?.expectedWorkspace)
   if (!resolved.ok) return { ok: false, hits: [], error: resolved.error }
   const { indexDir } = resolved
   const query = String(body?.query || '').trim()
   if (query.length < 2) return { ok: false, hits: [], error: '检索词过短' }
 
-  let packed = loadIndex(indexDir)
+  let packed = await loadIndex(indexDir)
   if (!packed) {
-    const built = await buildCodeIndex({ embed: true })
+    const built = await buildCodeIndex({ embed: true, expectedWorkspace: resolved.root })
     if (!built.ok) return { ok: false, hits: [], error: built.error || '索引构建失败' }
-    packed = loadIndex(indexDir)
+    packed = await loadIndex(indexDir)
   }
   if (!packed) return { ok: false, hits: [], error: '索引不可用' }
 
@@ -435,7 +468,7 @@ export async function searchCodeIndex(body) {
   const byId = new Map(chunks.map((c) => [c.id, c]))
 
   /** @type {{ id: string, score: number }[]} */
-  const scored = []
+  let scored = []
   for (const doc of bm25.docs) {
     let score = bm25Score(bm25, qTokens, doc)
     const chunk = byId.get(doc.id)
@@ -446,19 +479,33 @@ export async function searchCodeIndex(body) {
   }
   scored.sort((a, b) => b.score - a.score)
 
-  // hybrid：query embedding
-  if (manifest?.hybrid && Object.keys(vectors).length) {
+  const vectorEntries = Object.entries(vectors).filter(([id, vector]) => byId.has(id) && vector?.length)
+  let searchMode = 'keyword'
+  let embeddingUnavailable = false
+  if (manifest?.hybrid && vectorEntries.length) {
     const settings = loadChatSettings()
     const ollamaBase = manifest.ollamaBase || settings?.ollamaBase || 'http://127.0.0.1:11434'
     const model = manifest.embedModel || 'nomic-embed-text'
     const [qVec] = await embedTexts(ollamaBase, model, [query])
-    if (qVec?.length) {
-      for (const s of scored.slice(0, 200)) {
-        const v = vectors[s.id]
-        if (!v?.length) continue
-        s.score = s.score * 0.55 + cosine(qVec, v) * 12
+    const comparable = qVec?.length
+      ? vectorEntries.filter(([, vector]) => vector.length === qVec.length)
+      : []
+    if (comparable.length) {
+      searchMode = 'hybrid'
+      const semantic = comparable
+        .map(([id, vector]) => ({ id, score: cosine(qVec, vector) }))
+        .filter(hit => hit.score > 0)
+        .sort((a, b) => b.score - a.score)
+      const ranks = new Map()
+      for (const candidates of [scored, semantic]) {
+        candidates.slice(0, SEARCH_CANDIDATE_LIMIT).forEach(({ id }, rank) => {
+          ranks.set(id, (ranks.get(id) || 0) + 1 / (RANK_FUSION_K + rank + 1))
+        })
       }
+      scored = [...ranks].map(([id, score]) => ({ id, score }))
       scored.sort((a, b) => b.score - a.score)
+    } else {
+      embeddingUnavailable = true
     }
   }
 
@@ -485,7 +532,10 @@ export async function searchCodeIndex(body) {
   return {
     ok: true,
     hits,
-    hybrid: Boolean(manifest?.hybrid),
+    hybrid: searchMode === 'hybrid',
+    searchMode,
+    embeddingUnavailable,
+    vectorCount: vectorEntries.length,
     chunkCount: chunks.length,
   }
 }
@@ -495,11 +545,32 @@ export function codeIndexStatus() {
   if (!resolved.ok) return { ok: false, error: resolved.error }
   const { indexDir } = resolved
   const mp = path.join(indexDir, 'manifest.json')
-  if (!fs.existsSync(mp)) return { ok: true, ready: false }
+  if (![mp, path.join(indexDir, 'chunks.json'), path.join(indexDir, 'bm25.json')].every(p => fs.existsSync(p))) {
+    return { ok: true, ready: false }
+  }
   try {
     const manifest = JSON.parse(fs.readFileSync(mp, 'utf8'))
-    return { ok: true, ready: true, ...manifest }
+    let vectorCount = Number(manifest.vectorCount) || 0
+    const vectorsPath = path.join(indexDir, 'vectors.json')
+    if (!fs.existsSync(vectorsPath)) vectorCount = 0
+    else if (manifest.hybrid && manifest.vectorCount == null) {
+      const vectors = JSON.parse(fs.readFileSync(vectorsPath, 'utf8'))
+      vectorCount = Object.values(vectors).filter(v => Array.isArray(v) && v.length > 0).length
+    }
+    return { ok: true, ready: true, ...manifest, vectorCount, hybrid: manifest.hybrid === true && vectorCount > 0 }
   } catch {
     return { ok: true, ready: false }
+  }
+}
+
+export async function codeIndexRuntimeStatus() {
+  const status = codeIndexStatus()
+  if (!status.ready) return status
+  if (!status.hybrid) return { ...status, searchMode: 'keyword' }
+  const [vector] = await embedTexts(status.ollamaBase, status.embedModel, ['code index health'], 3_000)
+  return {
+    ...status,
+    searchMode: vector?.length ? 'hybrid' : 'keyword',
+    embeddingUnavailable: !vector?.length,
   }
 }

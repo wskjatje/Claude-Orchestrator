@@ -79,6 +79,10 @@ export async function runOrchestrationChainInBackground(opts?: ChainRunOptions) 
       toast.error(started.error || "启动任务链失败");
       return;
     }
+    if (started.completed) {
+      toast.info("任务链已完成，没有剩余步骤。");
+      return;
+    }
     setChainRunningFromServer(true);
     toast.success("任务链已在服务端后台执行，切换页签不会中断。");
   } catch (e) {

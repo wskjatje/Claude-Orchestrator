@@ -21,13 +21,15 @@ export function ComposerOrchHint({
   const mcpWarn = summary.ready && summary.total > 0 && summary.okCount < summary.total;
   const mcpDead = summary.ready && summary.total > 0 && summary.okCount === 0;
   const mcpLabel =
-    !summary.ready || summary.total === 0 ? "MCP" : `${summary.okCount}/${summary.total}`;
+    !summary.ready || summary.total === 0 ? "MCP" : `MCP ${summary.okCount}/${summary.total}`;
   const mcpTitle = [
-    "MCP 服务器健康（非本轮工具）",
+    "MCP 连接检查",
     isLocal ? "编排：本地 MCP" : null,
     !summary.ready || summary.total === 0
       ? "未探测到服务器 · 打开通讯页配置"
       : `就绪 ${summary.okCount}/${summary.total}`,
+    summary.checkedAt ? `最近检查 ${new Date(summary.checkedAt).toLocaleString()}` : null,
+    `最近实调成功 ${summary.toolSuccessCount} 个服务`,
   ]
     .filter(Boolean)
     .join(" · ");

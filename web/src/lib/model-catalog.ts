@@ -5,6 +5,7 @@ import { chatEnabledPoolHint, shortModelPickerLabel } from "@/lib/model-picker-e
 export type ModelCatalogPools = {
   cloudModels: string[];
   localModels: string[];
+  localModelError?: string;
 };
 
 export const AUTO_MODEL_ID = "auto";
@@ -354,11 +355,12 @@ export async function loadConfiguredModelPools(
   let pools: ModelCatalogPools | null = null;
   if (typeof api.cloudProvidersGetModelPools === "function") {
     try {
-      const r = await api.cloudProvidersGetModelPools();
+      const r = await readModelPools(api);
       if (r.ok && r.configured) {
-        pools = {
+        return {
           cloudModels: chatCapableIds(r.configured.cloudModels ?? []),
           localModels: chatCapableIds(r.configured.localModels ?? []),
+          localModelError: r.localModelError,
         };
       }
     } catch {
@@ -409,6 +411,17 @@ export async function loadConfiguredModelPools(
   return intersectLocalWithLiveOllama(api, pools);
 }
 
+type ModelPoolsResponse = Awaited<ReturnType<NonNullable<DesktopApi["cloudProvidersGetModelPools"]>>>;
+const modelPoolRequests = new WeakMap<DesktopApi, Promise<ModelPoolsResponse>>();
+
+function readModelPools(api: DesktopApi) {
+  const active = modelPoolRequests.get(api);
+  if (active) return active;
+  const request = api.cloudProvidersGetModelPools!().finally(() => modelPoolRequests.delete(api));
+  modelPoolRequests.set(api, request);
+  return request;
+}
+
 async function refreshCapabilitySnapshot(
   api: NonNullable<ReturnType<typeof getDesktop>>,
 ): Promise<void> {
@@ -431,11 +444,13 @@ export async function loadChatModelPools(
   let pools: ModelCatalogPools | null = null;
   if (typeof api.cloudProvidersGetModelPools === "function") {
     try {
-      const r = await api.cloudProvidersGetModelPools();
+      const r = await readModelPools(api);
       if (r.ok && r.chat) {
-        pools = {
+        void refreshCapabilitySnapshot(api);
+        return {
           cloudModels: chatCapableIds(r.chat.cloudModels ?? []),
           localModels: chatCapableIds(r.chat.localModels ?? []),
+          localModelError: r.localModelError,
         };
       }
     } catch {

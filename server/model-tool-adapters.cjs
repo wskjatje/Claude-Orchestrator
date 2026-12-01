@@ -29,7 +29,7 @@ function appendGeminiContent(contents, role, parts) {
   else contents.push({ role, parts })
 }
 
-function toAnthropicRequest(messages, tools, toolChoice, model) {
+function toAnthropicRequest(messages, tools, toolChoice, model, options = {}) {
   const system = messages.filter((m) => m?.role === 'system').map((m) => textContent(m.content)).filter(Boolean).join('\n\n')
   const out = []
   for (const message of messages) {
@@ -60,17 +60,26 @@ function toAnthropicRequest(messages, tools, toolChoice, model) {
     }
     appendMessage(out, role, blocks.length ? blocks : [{ type: 'text', text: '' }])
   }
+  const promptCache = options?.promptCache === true
+  const cacheControl = { type: 'ephemeral' }
+  const toolDefs = tools.map((tool) => ({
+    name: tool.function.name,
+    description: tool.function.description,
+    input_schema: tool.function.parameters,
+  }))
+  // 缓存断点放在最后一个工具上：一次覆盖 system + 全部工具定义，后续轮次命中缓存。
+  if (promptCache && toolDefs.length) toolDefs[toolDefs.length - 1].cache_control = cacheControl
   return {
     model,
     max_tokens: 4096,
-    ...(system ? { system } : {}),
+    ...(system
+      ? { system: promptCache && !toolDefs.length ? [{ type: 'text', text: system, cache_control: cacheControl }] : system }
+      : {}),
     messages: out,
-    tools: tools.map((tool) => ({
-      name: tool.function.name,
-      description: tool.function.description,
-      input_schema: tool.function.parameters,
-    })),
-    tool_choice: { type: toolChoice === 'required' ? 'any' : 'auto' },
+    ...(toolDefs.length ? {
+      tools: toolDefs,
+      tool_choice: { type: toolChoice === 'required' ? 'any' : 'auto' },
+    } : {}),
     stream: true,
   }
 }
@@ -103,12 +112,14 @@ function toGeminiRequest(messages, tools, toolChoice) {
   return {
     ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
     contents,
-    tools: [{ functionDeclarations: tools.map((tool) => ({
-      name: tool.function.name,
-      description: tool.function.description,
-      parameters: tool.function.parameters,
-    })) }],
-    toolConfig: { functionCallingConfig: { mode: toolChoice === 'required' ? 'ANY' : 'AUTO' } },
+    ...(tools.length ? {
+      tools: [{ functionDeclarations: tools.map((tool) => ({
+        name: tool.function.name,
+        description: tool.function.description,
+        parameters: tool.function.parameters,
+      })) }],
+      toolConfig: { functionCallingConfig: { mode: toolChoice === 'required' ? 'ANY' : 'AUTO' } },
+    } : {}),
   }
 }
 
@@ -223,11 +234,15 @@ async function readNativeStream(response, dialect, opts = {}) {
       calls.set(key, call)
     }
   }
+  const touch = () => {
+    if (typeof opts.onStreamActivity === 'function') opts.onStreamActivity()
+  }
   try {
     let done = false
     while (!done) {
       const part = await reader.read()
       done = part.done
+      if (part.value && part.value.byteLength) touch()
       buffer += decoder.decode(part.value || new Uint8Array(), { stream: !done })
       const lines = buffer.split(/\r?\n/)
       buffer = lines.pop() || ''
@@ -235,12 +250,21 @@ async function readNativeStream(response, dialect, opts = {}) {
         const line = rawLine.trim()
         if (line.startsWith('event:')) pendingEvent = line.slice(6).trim()
         else if (line.startsWith('data:')) {
+          touch()
           processData(line.slice(5).trim(), pendingEvent)
           pendingEvent = ''
         }
       }
     }
     if (buffer.trim().startsWith('data:')) processData(buffer.trim().slice(5).trim())
+  } catch (error) {
+    const reason = opts.signal && opts.signal.aborted ? opts.signal.reason : null
+    const reasonName = String(reason && reason.name || '').toLowerCase()
+    const reasonMessage = String(reason && reason.message || reason || '').toLowerCase()
+    if (reasonName === 'timeouterror' || /timeout|timed out|超时|stream idle|connect timeout/.test(reasonMessage)) {
+      throw reason
+    }
+    throw error
   } finally {
     reader.releaseLock()
   }

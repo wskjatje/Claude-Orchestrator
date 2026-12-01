@@ -63,6 +63,7 @@ type McpRow = {
   env: Record<string, string>;
   status: string;
   last_health_at: string | null;
+  lastToolResult?: { status: "ok" | "error" | "cancelled"; at: string };
   healthError: string | null;
 };
 
@@ -165,7 +166,7 @@ function applyHealthSnapshot(
       string,
       { status?: string; error?: string | null; last_health_at?: string | null }
     >;
-  } | null,
+  } | null | undefined,
 ): McpRow[] {
   const servers = snapshot?.servers;
   if (!servers || typeof servers !== "object") return rows;
@@ -314,8 +315,9 @@ function McpPage() {
       let nextRows = mcpServersFromClaudeJson(r.data, resolvedHome);
       if (api.mcpGetHealthSnapshot) {
         const snap = await api.mcpGetHealthSnapshot();
-        if (snap.ok && snap.snapshot) {
+        if (snap.ok) {
           nextRows = applyHealthSnapshot(nextRows, snap.snapshot);
+          nextRows = nextRows.map(row => ({ ...row, lastToolResult: snap.toolResults?.[row.name] }));
         }
       }
       setRows(nextRows);
@@ -1003,9 +1005,14 @@ function McpDrawer({
 
               {active.last_health_at ? (
                 <p className="text-[11px] text-muted-foreground">
-                  最近检查：{new Date(active.last_health_at).toLocaleString()}
+                  最近连接检查：{new Date(active.last_health_at).toLocaleString()}
                 </p>
               ) : null}
+              <p className="text-[11px] text-muted-foreground">
+                {active.lastToolResult
+                  ? `最近工具调用${{ ok: "成功", error: "失败", cancelled: "已取消" }[active.lastToolResult.status]} · ${new Date(active.lastToolResult.at).toLocaleString()}`
+                  : "暂无实际工具调用记录"}
+              </p>
 
               {active.command ? (
                 <div>

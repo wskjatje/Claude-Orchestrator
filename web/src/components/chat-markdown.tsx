@@ -1,9 +1,14 @@
 import { isValidElement, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ExternalLink } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import { CopyTextButton } from "@/components/copy-text-button";
+import {
+  hasWorkbenchBrowserListener,
+  isLocalPreviewUrl,
+  openWorkbenchBrowserUrl,
+} from "@/lib/workbench-browser-open";
 
 export type ChatMarkdownVariant = "chat" | "workbench";
 
@@ -38,7 +43,7 @@ function MarkdownCodeBlock({
   const isBlock = Boolean(codeClass?.includes("language-"));
   const isDiff = Boolean(codeClass?.includes("language-diff"));
   const lineCount = text.split("\n").length;
-  const collapsible = isBlock && lineCount > 4;
+  const collapsible = isBlock && lineCount > 24;
   const [expanded, setExpanded] = useState(false);
   const workbench = variant === "workbench";
 
@@ -46,10 +51,8 @@ function MarkdownCodeBlock({
     return (
       <code
         className={cn(
-          "rounded-md font-mono text-foreground",
-          workbench
-            ? "bg-muted/55 px-1.5 py-0.5 text-[0.9em]"
-            : "bg-muted/60 px-1.5 py-0.5 text-[length:var(--font-size-sm)]",
+          "font-mono text-foreground",
+          workbench && "rounded-md bg-muted/55 px-1.5 py-0.5 text-[0.9em]",
         )}
         {...props}
       >
@@ -102,7 +105,10 @@ function MarkdownCodeBlock({
             collapsible && !expanded && "overflow-hidden",
           )}
         >
-          <code className={cn("block whitespace-pre", codeClass && !isDiff && codeClass)} {...props}>
+          <code
+            className={cn("block whitespace-pre", codeClass && !isDiff && codeClass)}
+            {...props}
+          >
             {isDiff ? diffBody : children}
           </code>
         </pre>
@@ -151,10 +157,9 @@ export function ChatMarkdown({ content, className, variant = "chat" }: ChatMarkd
           h1: ({ children }) => (
             <h1
               className={cn(
-                "font-semibold tracking-tight text-foreground first:mt-0",
-                workbench
-                  ? "mb-4 mt-0 border-b border-border/70 pb-2 text-[1.625rem] leading-snug"
-                  : "mb-2 mt-4 text-[1.05rem]",
+                "font-semibold text-foreground first:mt-0",
+                workbench &&
+                  "tracking-tight mb-4 mt-0 border-b border-border/70 pb-2 text-[1.625rem] leading-snug",
               )}
             >
               {children}
@@ -163,8 +168,8 @@ export function ChatMarkdown({ content, className, variant = "chat" }: ChatMarkd
           h2: ({ children }) => (
             <h2
               className={cn(
-                "font-semibold tracking-tight text-foreground first:mt-0",
-                workbench ? "mb-3 mt-7 text-[1.35rem] leading-snug" : "mb-2 mt-4 text-[1rem]",
+                "font-semibold text-foreground first:mt-0",
+                workbench && "tracking-tight mb-3 mt-7 text-[1.35rem] leading-snug",
               )}
             >
               {children}
@@ -174,7 +179,7 @@ export function ChatMarkdown({ content, className, variant = "chat" }: ChatMarkd
             <h3
               className={cn(
                 "font-semibold text-foreground first:mt-0",
-                workbench ? "mb-2 mt-5 text-[1.15rem]" : "mb-1.5 mt-3 text-[0.95rem]",
+                workbench && "mb-2 mt-5 text-[1.15rem]",
               )}
             >
               {children}
@@ -184,22 +189,20 @@ export function ChatMarkdown({ content, className, variant = "chat" }: ChatMarkd
             <h4
               className={cn(
                 "font-semibold text-foreground first:mt-0",
-                workbench ? "mb-1.5 mt-4 text-[1.05rem]" : "mb-1 mt-2.5 text-[0.9rem]",
+                workbench && "mb-1.5 mt-4 text-[1.05rem]",
               )}
             >
               {children}
             </h4>
           ),
           p: ({ children }) => (
-            <p className={cn("last:mb-0 text-foreground", workbench ? "mb-3.5" : "mb-2")}>
-              {children}
-            </p>
+            <p className={cn("last:mb-0 text-foreground", workbench && "mb-3.5")}>{children}</p>
           ),
           ul: ({ children }) => (
             <ul
               className={cn(
                 "list-disc space-y-1 pl-5 last:mb-0 text-foreground",
-                workbench ? "mb-3.5" : "mb-2",
+                workbench && "mb-3.5",
               )}
             >
               {children}
@@ -209,7 +212,7 @@ export function ChatMarkdown({ content, className, variant = "chat" }: ChatMarkd
             <ol
               className={cn(
                 "list-decimal space-y-1 pl-5 last:mb-0 text-foreground",
-                workbench ? "mb-3.5" : "mb-2",
+                workbench && "mb-3.5",
               )}
             >
               {children}
@@ -235,16 +238,34 @@ export function ChatMarkdown({ content, className, variant = "chat" }: ChatMarkd
               {children}
             </blockquote>
           ),
-          a: ({ href, children }) => (
-            <a
-              href={href}
-              className="text-primary underline underline-offset-2 hover:text-primary/80"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {children}
-            </a>
-          ),
+          a: ({ href, children }) => {
+            const url = typeof href === "string" ? href : "";
+            const localPreview = url ? isLocalPreviewUrl(url) : false;
+            const external =
+              !workbench && Boolean(url) && /^https?:\/\//i.test(url) && !localPreview;
+            return (
+              <a
+                href={href}
+                className="text-primary underline underline-offset-2 hover:text-primary/80"
+                target="_blank"
+                rel="noreferrer"
+                onClick={(event) => {
+                  // Cursor 行为：本机预览地址在工作台内嵌浏览器打开，不跳到系统浏览器
+                  if (!localPreview || !hasWorkbenchBrowserListener()) return;
+                  event.preventDefault();
+                  openWorkbenchBrowserUrl(url);
+                }}
+              >
+                {children}
+                {external ? (
+                  <ExternalLink
+                    aria-hidden
+                    className="ml-0.5 inline-block h-[0.8em] w-[0.8em] align-[-0.08em] opacity-70"
+                  />
+                ) : null}
+              </a>
+            );
+          },
           pre: ({ children }) => <>{children}</>,
           code: ({ className: codeClass, children, ...props }) => (
             <MarkdownCodeBlock codeClass={codeClass} variant={variant} {...props}>

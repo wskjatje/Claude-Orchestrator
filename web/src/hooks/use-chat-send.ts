@@ -18,12 +18,16 @@ import { expandAtMentionsInUserLine } from "@/lib/composer-at-mention";
 import { getEditorSelectionSnapshot } from "@/lib/editor-selection-snapshot";
 import { autoAcceptPendingFromAssistantReply } from "@/lib/agent-auto-accept-pending";
 import {
-  assertMcpHealthForTurn,
   toastMcpHealthIfDegraded,
 } from "@/lib/mcp-health-hint";
 import {
   formatAgentTurnMetaAppendix,
+  hasPendingAgentWork,
   lastAgentTurnMeta,
+  agentProposals,
+  findPlanExecution,
+  pendingHostRuns,
+  latestAgentWork,
   type AgentTurnMeta,
 } from "@/lib/agent-turn-meta";
 import {
@@ -100,7 +104,7 @@ import {
   buildDocsFileListHint,
   buildSlimProjectBrief,
 } from "@/lib/expand-user-line-workspace-files";
-import { resolveTurnPolicy } from "@/lib/turn-policy";
+import { classifyTurnIntent, isBareContinuation, isExplicitToolInvocation, resolveTurnPolicy } from "@/lib/turn-policy";
 import { shouldUseUnifiedAgentLoop } from "@/lib/agent-execution-route";
 import { assertAgentWriteCloseLoop } from "@/lib/turn-write-close";
 import { echoAgentRunsInWorkbenchTerminal } from "@/lib/workbench-terminal-run-bridge";
@@ -119,6 +123,7 @@ import {
   LOCAL_PROVIDER_REQUIRED_ERROR,
   LOCAL_MODEL_NOT_INSTALLED_ERROR,
   MODEL_NOT_IN_POOL_ERROR,
+  type ModelCatalogPools,
 } from "@/lib/model-catalog";
 import {
   getCachedContextLength,
@@ -141,7 +146,7 @@ import {
 import { estimateContextUsage } from "@/lib/context-usage";
 import { buildContextParts } from "@/lib/context-parts";
 import { loadProjectRulesSnippet } from "@/lib/project-rules";
-import { resolveTurnUsage } from "@/lib/turn-usage";
+import { resolveTurnUsage, type TurnUsage } from "@/lib/turn-usage";
 import {
   clearLiveExecChannel,
   setLiveExecChannel,
@@ -162,14 +167,17 @@ import {
   assistantBubbleName,
   buildComposerUserLine,
   buildPlainChatPrompt,
+  createHistoryRewrite,
   diskToDisplay,
   formatAssistantFailure,
   newLocalId,
   priorTurnsToOrchestrationMessages,
   toastIfLocalOrchestrationHints,
   toastIngestWorkspaceHint,
+  type ChatHistoryRewrite,
   type ChatSession,
   type DiskMsg,
+  type Msg,
   type OrchMode,
 } from "@/lib/chat-send-helpers";
 
@@ -182,6 +190,7 @@ export type UseChatSendArgs = {
     sessionId: string,
     patch: (session: ChatSession) => ChatSession,
     persistActiveId?: string,
+    historyRewrite?: ChatHistoryRewrite,
   ) => Promise<ChatSession[]>;
   persist: (nextSessions: ChatSession[], nextActive: string) => Promise<void>;
   clearExplicitEmptyChatSessionIf: (sessionId: string) => void;
@@ -201,6 +210,7 @@ export type UseChatSendArgs = {
     modelId?: string;
   }) => Promise<void>;
   runPmDelegationRuntime: () => Promise<void>;
+  runParallelDelegation: (config: ParallelDispatchConfig, continuation: { id: string; text: string; workspacePath?: string }) => Promise<void>;
   runOrchestrationChain: (opts?: import("@/lib/orchestration-chain-runner").ChainRunOptions) => Promise<void>;
   performBulkWriteProject: (text: string) => Promise<void>;
   runProjectPreview: (text: string) => Promise<void>;
@@ -245,7 +255,9 @@ export type UseChatSendArgs = {
   >;
   setEditHistoryIndex: Dispatch<SetStateAction<number | null>>;
   setSessions: Dispatch<SetStateAction<ChatSession[]>>;
-  setMessages: Dispatch<SetStateAction<import("@/lib/chat-send-helpers").Msg[]>>;
+  setMessages: Dispatch<SetStateAction<Msg[]>>;
+  /** 当前对话已渲染的消息（乐观回显需以此为基准并同步上下文） */
+  messagesRef?: RefObject<Msg[]>;
   setActiveStreamRequestId: Dispatch<SetStateAction<string | null>>;
   setTerminalOpen: Dispatch<SetStateAction<boolean>>;
   setParallelDialogPreset: Dispatch<SetStateAction<string[] | undefined>>;
@@ -259,6 +271,9 @@ export type UseChatSendArgs = {
     pendingDomElements?: PendingDomElement[];
     /** 省略则保留完整历史 */
     editCutoff?: number;
+    rewriteHistory?: true;
+    planId?: string;
+    resumeRequestId?: string;
   } | null>;
   editComposerRef: RefObject<{
     input: string;
@@ -291,7 +306,7 @@ export type UseChatSendArgs = {
   chainRunningRef: RefObject<boolean>;
   chainDocsInjectedRef: RefObject<boolean>;
   expandInjectedPathsRef: RefObject<string[]>;
-  configuredPoolsRef: RefObject<{ cloudModels: string[]; localModels: string[] }>;
+  configuredPoolsRef: RefObject<ModelCatalogPools>;
   /** 停止链执行（与 stopChat 共用） */
   stopChainExecution: () => void;
 };
@@ -349,10 +364,7 @@ export function useChatSend(args: UseChatSendArgs) {
       if (sessionId) chatCtx.syncSessionMessages?.(sessionId, next as any);
       return next;
     });
-    if (sessionId) {
-      chatCtx.activeRequestIdsRef.current.delete(sessionId);
-      setSessionSending?.(sessionId, false);
-    }
+    if (sessionId && !id) setSessionSending?.(sessionId, false);
     if (activeStreamRequestIdRef) activeStreamRequestIdRef.current = null;
     setActiveStreamRequestId?.(null);
     chatCtx.syncActiveStreamRequestId?.(null);
@@ -371,6 +383,7 @@ export function useChatSend(args: UseChatSendArgs) {
       appendLocalChatExchange,
       appendAgentExecEvent,
       runPmDelegationRuntime,
+      runParallelDelegation,
       runOrchestrationChain,
       performBulkWriteProject,
       runProjectPreview,
@@ -399,6 +412,7 @@ export function useChatSend(args: UseChatSendArgs) {
       setEditHistoryIndex,
       setSessions,
       setMessages,
+      messagesRef,
       setActiveStreamRequestId,
       setTerminalOpen,
       setParallelDialogPreset,
@@ -471,27 +485,23 @@ export function useChatSend(args: UseChatSendArgs) {
       setMessages((m) => [...m, { role: "assistant", content: BROWSER_MODE_CHAT_MESSAGE }]);
       return;
     }
-    // 发送前对齐读盘根与 UI：不一致则同步；无工作区则阻断
-    try {
-      const diskWs =
-        typeof api.getWorkspace === "function" ? await api.getWorkspace() : null;
-      const diskKey = workspaceSessionKey(diskWs);
-      const uiKey = workspaceSessionKey(workspacePathRef.current);
-      if (!diskKey) {
-        toast.error("请先选择工作区", {
-          description: "聊天读盘与写盘都依赖当前工作区根目录。",
-        });
-        return;
+    // 读盘根对齐不阻塞回显：冷启动 RPC 约 100ms，先在下面立刻露出用户气泡。
+    // 不一致时静默对齐，无工作区由正常发送路径在回显后阻断。
+    const workspaceCheck = (async (): Promise<{ ok: boolean; diskWs: string | null }> => {
+      try {
+        const diskWs =
+          typeof api.getWorkspace === "function" ? await api.getWorkspace() : null;
+        const diskKey = workspaceSessionKey(diskWs);
+        if (diskKey && diskKey !== workspaceSessionKey(workspacePathRef.current)) {
+          workspacePathRef.current = diskWs;
+          setWorkspacePath?.(diskWs);
+        }
+        return { ok: true, diskWs };
+      } catch {
+        /* getWorkspace 失败时仍尝试发送，由后续 RPC 报错 */
+        return { ok: false, diskWs: null };
       }
-      if (diskKey !== uiKey) {
-        workspacePathRef.current = diskWs;
-        setWorkspacePath?.(diskWs);
-        // 静默对齐工作区根，不弹 toast（扩展菜单可看索引状态）
-      }
-      // 索引冷启动 / 陈旧：不阻断、不弹框；用户可在扩展菜单手动更新
-    } catch {
-      /* getWorkspace 失败时仍尝试发送，由后续 RPC 报错 */
-    }
+    })();
     const sess = sessionsRef.current.find((s) => s.id === sendSessionId);
     if (!sess) return;
 
@@ -597,6 +607,7 @@ export function useChatSend(args: UseChatSendArgs) {
           content: chainResult.assistantText,
           ts: Date.now(),
           name: "系统",
+          ...(parseChainCommand(text).matched ? { chainRun: true as const } : {}),
         },
       ];
       const finalSessions = sessionsRef.current.map((s) =>
@@ -716,10 +727,6 @@ export function useChatSend(args: UseChatSendArgs) {
       return;
     }
 
-    const settings = await getCachedSettings(api);
-
-    resetScrollFollow();
-
     let attachmentsToSave: UserImageAttachment[] | undefined =
       activePendingImages.length > 0
         ? activePendingImages.map(({ id: _id, ...rest }) => rest)
@@ -746,6 +753,65 @@ export function useChatSend(args: UseChatSendArgs) {
     const turnSkillStems = dedupeSkillStems([...selectedSkillStems, ...atSkill.stems]);
 
     const route = resolveAgentForTurn(displayLine, localAgentBasename);
+
+    // Cursor 对齐：输入一提交就清空并回显用户气泡，不等待工作区校验/settings/意图识别/模型解析。
+    const optimisticUserMsg = { role: "user" as const, content: displayLine, name: "你" };
+    // 同步先挂一个工作态助手回合：后续校验/识别/落盘再慢，也立刻能看到「正在执行」（Cursor 的 Working 状态行）。
+    const optimisticAssistantMsg = {
+      role: "assistant" as const,
+      content: "__WAITING__",
+      startedAtMs: Date.now(),
+    };
+    setInput("");
+    setSessionSending(sendSessionId, true);
+    userStoppedRef.current = false;
+    setStopRequested(false);
+    // 回显必须同时写入三处显示源：setSessionSending 会触发上下文回同步，
+    // 只写本地 messages 会被 chatCtx 里的旧气泡覆盖（用户气泡要等落盘后才出现）。
+    let optimisticMsgs: Msg[] | null = null;
+    if (sendSessionId === activeIdRef.current) {
+      const base = messagesRef?.current ?? [];
+      optimisticMsgs = [...base, optimisticUserMsg, optimisticAssistantMsg];
+      setMessages(optimisticMsgs);
+      chatCtx.syncMessages?.(optimisticMsgs as any);
+      chatCtx.syncSessionMessages?.(sendSessionId, optimisticMsgs as any);
+    }
+    /** 前置校验失败时撤掉乐观工作态，保留用户回显，避免留下永久转圈 */
+    const dropOptimisticAssistant = () => {
+      if (!optimisticMsgs || sendSessionId !== activeIdRef.current) return;
+      const next = optimisticMsgs.filter((msg) => msg !== optimisticAssistantMsg);
+      setMessages(next);
+      chatCtx.syncMessages?.(next as any);
+      chatCtx.syncSessionMessages?.(sendSessionId, next as any);
+    };
+
+    const wsResult = await workspaceCheck;
+    if (wsResult.ok && !workspaceSessionKey(wsResult.diskWs)) {
+      setSessionSending(sendSessionId, false);
+      if (optimisticMsgs) {
+        const rolledBack = optimisticMsgs.filter(
+          (msg) => msg !== optimisticUserMsg && msg !== optimisticAssistantMsg,
+        );
+        setMessages(rolledBack);
+        chatCtx.syncMessages?.(rolledBack as any);
+        chatCtx.syncSessionMessages?.(sendSessionId, rolledBack as any);
+        setInput(text);
+      }
+      toast.error("请先选择工作区", {
+        description: "聊天读盘与写盘都依赖当前工作区根目录。",
+      });
+      return;
+    }
+    resetScrollFollow();
+
+    const settings = await getCachedSettings(api).catch((error: unknown) => {
+      // 气泡已回显，设置读取失败不能把会话卡在「发送中」。
+      setSessionSending(sendSessionId, false);
+      dropOptimisticAssistant();
+      toast.error(error instanceof Error ? error.message : "读取聊天设置失败。");
+      return null;
+    });
+    if (!settings) return;
     // 底栏「通用」/ auto / stem=__general__：普通聊天，禁止走 Agent 注入（工作区强制指令会导致模型用英文复述规范）
     const isGeneralTurn =
       route.stem === "__general__" ||
@@ -755,13 +821,106 @@ export function useChatSend(args: UseChatSendArgs) {
       !isGeneralTurn &&
       (route.source === "slash" || !isAutoAgentBasename(localAgentBasename));
     const ixModeForTurn = getWorkbenchInteractionMode();
-    const turnPolicy = resolveTurnPolicy({
+    const editCutoff =
+      presetEditCutoff !== undefined
+        ? presetEditCutoff
+        : editingFromInline
+          ? editHistoryIndexRef.current
+          : null;
+    const turnHistory = editCutoff == null ? sess.history : sess.history.slice(0, editCutoff);
+    const lastWork = latestAgentWork(turnHistory);
+    const latestWorkflow = turnHistory.slice((lastWork?.index ?? -1) + 1).reverse()
+      .find((message) => message.role === "assistant" && (message.parallelRun || message.chainRun));
+    const parallel = latestWorkflow?.parallelRun;
+    const isChainRun = latestWorkflow?.chainRun === true;
+    const hasWorkflowRun = Boolean(parallel || isChainRun);
+    const proposals = agentProposals(turnHistory);
+    const resumableRuns = pendingHostRuns(turnHistory);
+    const explicitResumeId = override?.resumeRequestId;
+    const explicitRun = explicitResumeId ? resumableRuns.find(({ id }) => id === explicitResumeId) : undefined;
+    if (explicitResumeId && !explicitRun) {
+      setSessionSending(sendSessionId, false);
+      dropOptimisticAssistant();
+      toast.message("当前会话没有这条可继续的任务。请查看原记录。");
+      return;
+    }
+    let pendingAgentTurn = explicitRun?.meta ??
+      (hasPendingAgentWork(lastWork?.meta || null) ? lastWork?.meta : undefined);
+    let pendingRequestId = explicitRun?.id ?? (pendingAgentTurn ? lastWork?.requestId : undefined);
+    let originalPrompt = pendingAgentTurn?.taskPrompt || explicitRun?.userPrompt || lastWork?.userPrompt || "";
+    let pendingAgentIntent = pendingAgentTurn?.originalIntent || classifyTurnIntent(originalPrompt);
+    let selectedPlanId = override?.planId;
+    const bareContinuation = !selectedPlanId && isBareContinuation(baseText || displayLine) &&
+      !hasFiles && !hasTerminal && !hasDom && !activePendingImages.length;
+    const plainAsk = ixModeForTurn === "ask" && isGeneralTurn && !isExplicitToolInvocation(displayLine) &&
+      !explicitResumeId && !selectedPlanId && !bareContinuation;
+    const submissionId = newLocalId();
+    const submissionTs = Date.now();
+    const submittedMessage: DiskMsg = { role: "user", content: displayLine, ts: submissionTs, agentRequestId: submissionId };
+    const needsClassification = !plainAsk && !explicitResumeId && !selectedPlanId && !bareContinuation;
+    async function appendTaskStatus(content: string, metadata: Pick<DiskMsg, "parallelRun" | "chainRun"> = {}) {
+      try {
+        const next = await patchSession(sendSessionId, (session) => ({
+          ...session,
+          history: [...session.history.filter((message) => message.agentRequestId !== submissionId),
+            submittedMessage,
+            { role: "assistant", content, ts: Date.now(), ...metadata },
+          ],
+        }));
+        const session = next.find(({ id }) => id === sendSessionId);
+        if (session && activeIdRef.current === sendSessionId) {
+          setInput("");
+          setMessages(diskToDisplay(session.history, session.modelId));
+        }
+      } catch (error) {
+        if (activeIdRef.current === sendSessionId) setInput(text);
+        toast.error(error instanceof Error ? error.message : "聊天历史未保存。");
+      } finally {
+        setSessionSending(sendSessionId, false);
+      }
+    }
+
+    if (bareContinuation && !hasWorkflowRun && !explicitResumeId && editCutoff == null) {
+      setSessionSending(sendSessionId, true);
+      try {
+        const binding = await api.hostAgentResolveContinuation?.({ sessionId: sendSessionId });
+        if (binding?.state === "resumable") {
+          const meta: AgentTurnMeta = { ...binding.run, backend: "host", status: "incomplete" };
+          pendingAgentTurn = meta;
+          pendingRequestId = meta.requestId;
+          originalPrompt = meta.taskPrompt || "";
+          pendingAgentIntent = meta.originalIntent || classifyTurnIntent(originalPrompt);
+          if (!resumableRuns.some(({ id }) => id === binding.run.requestId)) {
+            resumableRuns.unshift({ id: binding.run.requestId, meta, model: undefined, timestamp: undefined, userPrompt: originalPrompt });
+          }
+        } else {
+          await appendTaskStatus(binding?.state === "completed" ? "上一个任务已完成，没有剩余步骤。"
+            : binding?.state === "active" ? "原任务正在执行，请查看当前进度。"
+            : binding?.state === "other-workspace" ? `未完成任务在工作区 ${binding.workspace}。请切回原项目会话。`
+            : binding?.state === "other-workspaces" ? `以下工作区仍有未完成任务。请切回对应的项目会话：${binding.workspaces.join("、")}。`
+            : binding?.state === "other-session" ? "这个工作区的未完成任务在另一个会话。请回到原会话。"
+            : binding?.state === "mcp-outcome-unknown" ? "原任务的 MCP 操作结果待确认，需要先核对外部状态。"
+            : binding ? "当前会话没有未完成的任务。" : "工作台未提供任务恢复接口，请检查 Bridge 版本。");
+          return;
+        }
+      } catch (error) {
+        await appendTaskStatus(`读取任务记录失败。${error instanceof Error ? error.message : String(error)}`);
+        return;
+      }
+    }
+
+    let turnPolicy = resolveTurnPolicy({
       displayLine,
       interactionMode: ixModeForTurn,
       isGeneralTurn,
       isNamedAgent: isAgentMode,
+      hasPendingAgentWork: Boolean(pendingAgentTurn),
+      pendingAgentIntent,
+      pendingAgentRequiresWrite: pendingAgentTurn?.requiresWrite,
+      semanticContinuation: plainAsk ? false : explicitRun ? true : undefined,
+      modelDriven: !plainAsk,
     });
-    const readOnlyTurn = !turnPolicy.allowWrites;
+    let readOnlyTurn = !turnPolicy.allowWrites;
     // cmd.stem 在非 Agent 模式下使用无害的标记值 "__auto__"，确保下游代码不报错
     const cmd = isAgentMode
       ? ({ matched: true as const, stem: route.stem, body: route.body } as const)
@@ -774,18 +933,20 @@ export function useChatSend(args: UseChatSendArgs) {
 
     // 手选模型优先；Auto 时：改码偏云、问答偏本地
     const selectedRaw = sess.modelId || settings.model;
-    const routeHint =
+    const routeHintForPolicy = (policy: typeof turnPolicy) =>
       settings.modelRouteLock === "local"
-        ? "prefer-local"
+        ? "prefer-local" as const
         : settings.modelRouteLock === "cloud"
-          ? "prefer-cloud"
+          ? "prefer-cloud" as const
           : inferModelRouteHint({
-              allowWrites: turnPolicy.allowWrites,
-              forceDirectChat: turnPolicy.forceDirectChat,
-              allowTools: turnPolicy.allowTools,
-              intent: turnPolicy.intent,
+              // Cursor Auto 的分类只选择模型，不决定主 Agent 能否行动。
+              allowWrites: policy.modelDriven ? policy.intent === "write" : policy.allowWrites,
+              forceDirectChat: policy.forceDirectChat,
+              allowTools: policy.allowTools,
+              intent: policy.intent,
             });
-    const resolvedExec = resolveModelForExecution({
+    let routeHint = routeHintForPolicy(turnPolicy);
+    const resolveExecutionModel = () => resolveModelForExecution({
       selectedModel: selectedRaw,
       cloudModels: orchestratorModels,
       localModels: localOllamaTags,
@@ -798,6 +959,7 @@ export function useChatSend(args: UseChatSendArgs) {
       preferredLocalModel: settings.preferredLocalModel,
       allowAutoCrossPool: settings.modelRouteLock !== "local" && settings.modelRouteLock !== "cloud",
     });
+    let resolvedExec = resolveExecutionModel();
     if (!resolvedExec) {
       const cloudEmpty =
         !(configuredPoolsRef.current.cloudModels?.length || orchestratorModels?.length);
@@ -813,22 +975,200 @@ export function useChatSend(args: UseChatSendArgs) {
       let errMsg =
         "请先在「设置 → 模型配置」通过「添加云模型」或「配置本地模型」添加至少一个模型。";
       if (selectedPin && !inAnyPool) {
-        // 本地模式或非 Claude 系标签：优先提示「未安装到 Ollama」，避免误导成笼统池外
-        const likelyLocal =
-          orchMode === "local-mcp" || !/^(sonnet|opus|haiku|claude)/i.test(selectedPin);
-        errMsg = likelyLocal ? LOCAL_MODEL_NOT_INSTALLED_ERROR : MODEL_NOT_IN_POOL_ERROR;
+        const wasConfiguredLocally = (settings.localModelCatalog ?? []).includes(selectedPin);
+        errMsg = wasConfiguredLocally
+          ? configuredPoolsRef.current.localModelError || LOCAL_MODEL_NOT_INSTALLED_ERROR
+          : MODEL_NOT_IN_POOL_ERROR;
       } else if (routeHint === "prefer-cloud" && cloudEmpty) errMsg = CLOUD_PROVIDER_REQUIRED_ERROR;
       else if (routeHint === "prefer-local" && localEmpty) errMsg = LOCAL_PROVIDER_REQUIRED_ERROR;
-      setMessages((m) => [
-        ...m,
-        {
-          role: "assistant",
-          content: errMsg,
-          name: "系统",
-        },
-      ]);
+      await appendTaskStatus(errMsg);
       return;
     }
+
+    if (needsClassification && !api.hostAgentClassifyIntent) {
+      await appendTaskStatus("语义意图识别接口不可用。请检查工作台连接后重试。");
+      return;
+    }
+    if (needsClassification && !hasWorkflowRun && !editingFromInline && editCutoff == null) {
+      try {
+        await patchSession(sendSessionId, (session) => ({ ...session, history: [...session.history, submittedMessage] }));
+      } catch (error) {
+        setSessionSending(sendSessionId, false);
+        if (sendSessionId === activeIdRef.current) {
+          setInput(text);
+          setMessages(diskToDisplay(sess.history, sess.modelId));
+        }
+        toast.error(error instanceof Error ? error.message : "聊天历史未保存。");
+        return;
+      }
+    }
+    if (userStoppedRef.current) {
+      await appendTaskStatus("已停止本轮。");
+      return;
+    }
+    if (needsClassification) chatCtx.activeRequestIdsRef.current.set(sendSessionId, submissionId);
+    const semantic = plainAsk
+      ? { ok: true as const, intent: "chat" as const }
+      : explicitResumeId || bareContinuation
+      ? { ok: true as const, intent: "continue" as const }
+      : selectedPlanId
+      ? { ok: true as const, intent: "write" as const, planId: selectedPlanId }
+      : await api.hostAgentClassifyIntent?.({
+          requestId: submissionId,
+          userLine: baseText || displayLine,
+          priorMessages: resolveModelPriorBase(sess, editCutoff).slice(-6).map(({ role, content }) => ({ role, content })),
+          model: resolvedExec.modelId,
+          modelMode: resolvedExec.mode,
+          interactionMode: ixModeForTurn,
+          hasPendingAgentWork: Boolean(pendingAgentTurn || resumableRuns.length || isChainRun || (parallel && parallel.status !== "succeeded")),
+          hasCompletedAgentWork: lastWork?.completed === true || parallel?.status === "succeeded",
+          proposals: proposals.slice(0, 6).map(({ id, objective }) => ({ id, objective })),
+          resumableRuns: resumableRuns.slice(0, 8).map(({ id, meta, userPrompt, model, timestamp }) => ({
+            id,
+            objective: meta.taskPrompt || userPrompt || "",
+            step: (meta.todos?.find((item) => item.status === "in_progress") ??
+              meta.todos?.find((item) => item.status === "pending"))?.title,
+            model,
+            updatedAt: typeof timestamp === "number" ? new Date(timestamp).toLocaleString() : undefined,
+          })),
+        }).catch((error: unknown) => ({
+          ok: false as const,
+          error: error instanceof Error ? error.message : String(error),
+        }));
+    if (chatCtx.activeRequestIdsRef.current.get(sendSessionId) === submissionId) {
+      chatCtx.activeRequestIdsRef.current.delete(sendSessionId);
+    }
+    if (userStoppedRef.current) {
+      await appendTaskStatus("已停止意图识别。");
+      return;
+    }
+    if (!semantic?.ok || !semantic.intent) {
+      await appendTaskStatus(`意图识别失败。${semantic?.error || "当前模型未能识别任务意图。"}`);
+      return;
+    }
+
+    if (semantic.clarifyPlan) {
+      await appendTaskStatus("这条指令对应的方案不明确。请说一下要执行的方案目标。");
+      return;
+    }
+    if (semantic.clarifyResume) {
+      await appendTaskStatus("我还无法确定你指的是哪条旧任务。请说一下任务目标、当前步骤或执行时间。");
+      return;
+    }
+    selectedPlanId = semantic.planId;
+    if (selectedPlanId) {
+      if (!proposals.some(({ id }) => id === selectedPlanId)) {
+        await appendTaskStatus("当前会话中找不到选中的方案。");
+        return;
+      }
+      if (ixModeForTurn !== "agent") {
+        await appendTaskStatus("当前模式无法实施此方案。请切回 Agent 模式后发出执行指令。");
+        return;
+      }
+      const boundRun = findPlanExecution(turnHistory, selectedPlanId);
+      if (boundRun?.status === "succeeded") {
+        await appendTaskStatus("所选方案已执行完毕，可在原执行记录中查看修改和验证结果。");
+        return;
+      }
+      pendingAgentTurn = boundRun;
+      pendingRequestId = boundRun?.requestId;
+      originalPrompt = boundRun?.taskPrompt || displayLine;
+    }
+    const continuesRun = semantic.intent === "continue" || Boolean(selectedPlanId && pendingRequestId);
+    const requestedRunId = explicitResumeId || semantic.resumeRequestId;
+    const requestedRun = explicitRun || (requestedRunId
+      ? resumableRuns.find(({ id }) => id === requestedRunId) : undefined);
+    if (requestedRunId && !requestedRun) {
+      await appendTaskStatus("所指任务已完成或当前会话没有对应的未完成运行。");
+      return;
+    }
+    if (continuesRun && !selectedPlanId && (requestedRun || !hasWorkflowRun)) {
+      const selected = requestedRun || (pendingRequestId ? resumableRuns.find(({ id }) => id === pendingRequestId)
+        : lastWork?.completed ? undefined : resumableRuns[0]);
+      if (selected) {
+        pendingAgentTurn = selected.meta;
+        pendingRequestId = selected.id;
+        originalPrompt = selected.meta.taskPrompt || selected.userPrompt || "";
+        pendingAgentIntent = selected.meta.originalIntent || classifyTurnIntent(originalPrompt);
+      }
+    }
+    if (!requestedRun && !selectedPlanId && continuesRun && hasWorkflowRun) {
+      if (ixModeForTurn !== "agent") {
+        await appendTaskStatus("切换到 Agent 模式后可继续执行此任务。", {
+          ...(parallel ? { parallelRun: parallel } : { chainRun: true }),
+        });
+        return;
+      }
+      setInput("");
+      if (parallel) {
+        if (parallel.status === "succeeded") {
+          await appendTaskStatus("上一次并行执行已完成，没有剩余分支。", { parallelRun: parallel });
+        } else {
+          await runParallelDelegation(parallel.config, { id: parallel.id, text, workspacePath: parallel.workspacePath });
+          setSessionSending(sendSessionId, false);
+        }
+        return;
+      }
+      if (!api.orchestrationStartChainRun) {
+        await appendTaskStatus("任务链恢复接口不可用。");
+        return;
+      }
+      const loaded = await api.orchestrationLoadChain();
+      if (!loaded.ok || loaded.state?.runSessionId !== sendSessionId) {
+        await appendTaskStatus("未找到属于当前会话的任务链运行。");
+        return;
+      }
+      const result = await api.orchestrationStartChainRun({ pinnedSessionId: sendSessionId, resumeOnly: true });
+      if (!result.ok) toast.error(result.error || "无法继续任务链");
+      else if (result.completed) toast.info("任务链已完成，没有剩余步骤。");
+      else toast.success("任务链已从未完成的步骤继续。");
+      setSessionSending(sendSessionId, false);
+      return;
+    }
+    if (!requestedRun && !selectedPlanId && continuesRun && !pendingRequestId && lastWork?.completed) {
+      await appendTaskStatus("上一个任务已完成，没有剩余步骤。");
+      return;
+    }
+    if (continuesRun && !selectedPlanId && !pendingRequestId) {
+      await appendTaskStatus("当前会话没有可继续的任务。");
+      return;
+    }
+    if (continuesRun && pendingAgentIntent === "write" &&
+        ixModeForTurn !== (pendingAgentTurn?.execution?.interactionMode || "agent")) {
+      await appendTaskStatus("切回原任务的执行模式后可继续。");
+      return;
+    }
+
+    turnPolicy = resolveTurnPolicy({
+      displayLine,
+      interactionMode: ixModeForTurn,
+      isGeneralTurn,
+      isNamedAgent: isAgentMode,
+      hasPendingAgentWork: Boolean(pendingAgentTurn),
+      pendingAgentIntent: selectedPlanId ? "write" : pendingAgentIntent,
+      pendingAgentRequiresWrite: pendingAgentTurn?.requiresWrite,
+      modelDriven: !plainAsk,
+      semanticIntent:
+        semantic.intent === "write" || semantic.intent === "run"
+          ? "write"
+          : semantic.intent === "readonly" || semantic.intent === "tool"
+            ? "readonly"
+            : "chat",
+      semanticContinuation: continuesRun,
+      semanticToolInvocation: semantic.intent === "tool",
+    });
+    if (turnPolicy.autoApplyWrites && !continuesRun &&
+        (semantic.intent === "write" || semantic.intent === "run")) {
+      turnPolicy = { ...turnPolicy, requireAppliedWrite: semantic.intent === "write" };
+    }
+    readOnlyTurn = !turnPolicy.allowWrites;
+    routeHint = routeHintForPolicy(turnPolicy);
+    resolvedExec = resolveExecutionModel();
+    if (!resolvedExec) {
+      await appendTaskStatus("当前模型池没有符合该执行通道的模型。");
+      return;
+    }
+
     const mode: OrchMode = resolvedExec.mode;
     const modelId = resolvedExec.modelId;
     const userPinnedModel =
@@ -849,12 +1189,7 @@ export function useChatSend(args: UseChatSendArgs) {
           ],
           modelId,
         );
-        toast.error("当前模型不支持工具调用", {
-          description: alt
-            ? `${modelId}：请换已标「工具」的本机模型（如 ${alt}），或改用 Ask 纯问答。`
-            : `${modelId}：请换支持 tools 的模型，或改用 Ask 纯问答。`,
-          duration: 8_000,
-        });
+        await appendTaskStatus(`${modelId} 不支持工具调用。${alt ? `可选 ${alt}，` : "请改选支持工具的模型，"}或使用 Ask 问答。`);
         return;
       }
       if (mode === "local-mcp" || cached?.tools !== true) {
@@ -872,31 +1207,23 @@ export function useChatSend(args: UseChatSendArgs) {
             });
           }
           if (!gate?.ok) {
-            toast.error(gate?.error || "模型未通过 tools 能力检测", {
-              duration: 8_000,
-            });
+            await appendTaskStatus(`工具能力检测失败。${gate?.error || "当前模型未通过检测。"}`);
             return;
           }
         } catch (e) {
           if (mode === "local-mcp") {
-            toast.error(e instanceof Error ? e.message : "模型能力探测失败", {
-              duration: 8_000,
-            });
+            await appendTaskStatus(`工具能力检测失败。${e instanceof Error ? e.message : "当前模型未通过检测。"}`);
             return;
           }
         }
       }
     }
 
-    const editCutoff =
-      presetEditCutoff !== undefined
-        ? presetEditCutoff
-        : editingFromInline
-          ? editHistoryIndexRef.current
-          : null;
-    // 界面 history 始终保留全文；prior 在有 modelHistory 时用压缩基线
-    const displayHistoryBefore =
-      editCutoff != null ? sess.history.slice(0, editCutoff) : sess.history;
+    // 只有用户编辑或重发历史消息时才按检查点替换界面历史。
+    const historyRewrite = editCutoff != null && (editingFromInline || override?.rewriteHistory)
+      ? createHistoryRewrite(sess, editCutoff)
+      : undefined;
+    const displayHistoryBefore = historyRewrite ? sess.history.slice(0, historyRewrite.keepUntil) : sess.history;
     const clearModelHistory = editCutoff != null;
     const priorBase = resolveModelPriorBase(sess, editCutoff);
     const priorBudget = resolvePriorBudget({
@@ -951,11 +1278,11 @@ export function useChatSend(args: UseChatSendArgs) {
             else visionEnrichedNote = enriched.userLine.slice(displayLine.length);
           }
         } catch (e) {
-          toast.error(visionRequiredError(modelId), { duration: 8000 });
+          await appendTaskStatus(visionRequiredError(modelId));
           return;
         }
       } else {
-        toast.error(visionRequiredError(modelId), { duration: 8000 });
+        await appendTaskStatus(visionRequiredError(modelId));
         return;
       }
     }
@@ -965,39 +1292,21 @@ export function useChatSend(args: UseChatSendArgs) {
     const wantsUnifiedAgentLoop = shouldUseUnifiedAgentLoop(turnPolicy);
     if (wantsUnifiedAgentLoop) {
       if (!api.hostAgentPrompt) {
-        setMessages((m) => [
-          ...m,
-          {
-            role: "assistant",
-            content:
-              "Host Agent 工具闭环不可用，本回合已停止。不会降级到本地编排、直聊或围栏写入；请完全退出并重启桌面应用后重试。",
-            name: "系统",
-          },
-        ]);
+        await appendTaskStatus("Host Agent 工具接口不可用。请检查工作台连接后重试。");
         return;
       }
     } else if (mode === "local-mcp" && !api.localOrchestrationPrompt) {
-      setMessages((m) => [
-        ...m,
-        {
-          role: "assistant",
-          content: "当前预加载脚本未暴露本地 MCP 编排接口，请完全退出并重启桌面应用。",
-          name: "系统",
-        },
-      ]);
+      await appendTaskStatus("本地 MCP 编排接口不可用。请检查工作台连接后重试。");
       return;
     } else if (!isClaudeCliModel(modelId) && !api.cloudDirectPrompt) {
-      setMessages((m) => [
-        ...m,
-        {
-          role: "assistant",
-          content: "云端直连不可用，且 Claude CLI 已移除。请改用本机模型。",
-          name: "系统",
-        },
-      ]);
+      await appendTaskStatus("云端直连接口不可用。请检查工作台连接后重试。");
       return;
     }
 
+    if (userStoppedRef.current) {
+      await appendTaskStatus("已停止本轮。");
+      return;
+    }
     const selSnap = getEditorSelectionSnapshot();
     const expandSpecialMentions = async (line: string) => {
       if (!api) return line;
@@ -1147,8 +1456,9 @@ export function useChatSend(args: UseChatSendArgs) {
     }
 
     // 续跑：注入上轮 Agent 写盘/验证元数据（逻辑上下文，非占位）
-    if (getWorkbenchInteractionMode() === "agent") {
-      const turnAppendix = formatAgentTurnMetaAppendix(lastAgentTurnMeta(displayHistoryBefore));
+    if (turnPolicy.resumePendingAgentWork) {
+      const priorState = formatAgentTurnMetaAppendix(pendingAgentTurn || null);
+      const turnAppendix = [originalPrompt ? `【原任务】${originalPrompt}` : "", priorState].filter(Boolean).join("\n\n");
       if (turnAppendix) {
         localUserLineFinal = `${localUserLineFinal}\n\n${turnAppendix}`;
         cloudUserLineFinal = `${cloudUserLineFinal}\n\n${turnAppendix}`;
@@ -1166,41 +1476,21 @@ export function useChatSend(args: UseChatSendArgs) {
       }
     }
 
-    // MCP：部分降级 toast；本轮需 MCP 且全挂 → 硬失败（禁静默 Host）
+    // 服务器按本轮实际 MCP 依赖检查连接，IDE 内置工具不依赖 MCP 快照。
     void toastMcpHealthIfDegraded(api);
-    {
-      const needsMcp =
-        turnPolicy.allowTools &&
-        !turnPolicy.forceDirectChat &&
-        (turnPolicy.allowWrites || mode === "local-mcp");
-      const mcpGate = await assertMcpHealthForTurn(api, { needsMcp });
-      if (!mcpGate.ok) {
-        toast.error(mcpGate.error, { duration: 10_000 });
-        setMessages((m) => [
-          ...m,
-          {
-            role: "assistant",
-            content: mcpGate.error,
-            name: "系统",
-            requestError: true,
-          },
-        ]);
-        return;
-      }
-    }
 
-    // 偏好/规则 + 跨 Agent 记忆：勿拼进 userLine（会污染意图检测，导致「你好」误走工具环）
-    // 仅 agent-full（可写具名 Agent）注入；只读/slim 不问改不灌跨仓记忆
+    // 模型主导回合始终注入项目规则；只有具名 Agent 才附加跨 Agent 记忆，
+    // 避免普通聊天被其它角色/任务的历史目标污染。
     const contextAppendix =
       turnPolicy.contextLevel === "agent-full"
         ? await loadAgentContextAppendix(api, {
             workspacePath: workspacePathRef.current,
+            includeCrossAgentContext:
+              isAgentMode && !turnPolicy.resumePendingAgentWork,
           })
         : "";
 
-    userStoppedRef.current = false;
-    setStopRequested(false);
-    setSessionSending(sendSessionId, true);
+    // busy 已在意图识别前打开；此处只清编辑态。
     if (editingFromInline) {
       setEditComposer(null);
     }
@@ -1211,10 +1501,21 @@ export function useChatSend(args: UseChatSendArgs) {
       setEditComposer(null);
     }
     delete composerDraftsRef.current[sendSessionId];
+    const sendStarted = submissionTs;
+    const resumableRequestId = turnPolicy.resumePendingAgentWork && pendingAgentTurn?.backend === "host"
+      ? String(pendingRequestId || "").trim()
+      : "";
+    const planId = selectedPlanId || (turnPolicy.resumePendingAgentWork ? pendingAgentTurn?.planId : undefined);
+    const taskMetadata = {
+      ...(planId ? { planId } : {}),
+      originalIntent: turnPolicy.intent,
+      requiresWrite: turnPolicy.requireAppliedWrite,
+      taskPrompt: turnPolicy.resumePendingAgentWork ? originalPrompt : displayLine,
+    };
+    const reqId = resumableRequestId || submissionId;
     const userMsg: DiskMsg = {
-      role: "user",
-      content: displayLine,
-      ts: Date.now(),
+      ...submittedMessage,
+      ...(wantsUnifiedAgentLoop ? { agentRequestId: reqId } : {}),
       ...(attachmentsToSave ? { attachments: attachmentsToSave } : {}),
       ...(terminalSnippetsToSave.length ? { terminalSnippets: terminalSnippetsToSave } : {}),
     };
@@ -1231,7 +1532,7 @@ export function useChatSend(args: UseChatSendArgs) {
       chatCtx.syncSessions(sessionsRef.current);
       // 标题只用云端直连；不调用已移除的 Claude CLI
       const _api = getDesktop();
-      if (_api?.cloudDirectPrompt && !isClaudeCliModel(modelId)) {
+      if (mode === "claude-code" && _api?.cloudDirectPrompt && !isClaudeCliModel(modelId)) {
         const _sid = sendSessionId;
         const _model = modelId;
         const _userLine = displayLine;
@@ -1265,23 +1566,31 @@ export function useChatSend(args: UseChatSendArgs) {
     let hist: DiskMsg[] = [...displayHistoryBefore, userMsg];
     const displayBeforeLen = displayHistoryBefore.length;
     const wsKey = workspaceSessionKey(workspacePathRef.current) || null;
-    await patchSession(sendSessionId, (s) =>
-      stampSessionWorkspaceIfMissing(
-        {
-          ...s,
-          title,
-          history: hist,
-          ...nextModelHistoryPatch(
-            s.modelHistory,
-            s.modelHistoryCoreLen,
-            displayBeforeLen,
-            hist,
-            { clear: clearModelHistory },
-          ),
-        },
-        workspacePathRef.current,
-      ),
-    );
+    try {
+      await patchSession(sendSessionId, (s) =>
+        stampSessionWorkspaceIfMissing(
+          {
+            ...s,
+            title,
+            history: hist,
+            ...nextModelHistoryPatch(
+              s.modelHistory,
+              s.modelHistoryCoreLen,
+              displayBeforeLen,
+              hist,
+              { clear: clearModelHistory },
+            ),
+          },
+          workspacePathRef.current,
+        ), undefined, historyRewrite,
+      );
+    } catch (error) {
+      setSessionSending(sendSessionId, false);
+      setInput(text);
+      if (activeIdRef.current === sendSessionId) setMessages(diskToDisplay(sess.history, modelId));
+      toast.error(error instanceof Error ? error.message : "聊天历史未保存。");
+      return;
+    }
     clearExplicitEmptyChatSessionIf(sendSessionId);
     chatCtx.syncExplicitEmptySessionId(null);
     if (displayHistoryBefore.length === 0) {
@@ -1302,6 +1611,7 @@ export function useChatSend(args: UseChatSendArgs) {
           role: "assistant",
           name: assistantBubbleName(turnAgent, modelId),
           content: "__WAITING__",
+          startedAtMs: sendStarted,
           // 流式阶段也标只读，避免 delta 正文被解析成 Edit 卡 / 「本地MCP」
           ...(readOnlyTurn
             ? {
@@ -1319,7 +1629,6 @@ export function useChatSend(args: UseChatSendArgs) {
       queueMicrotask(() => resetScrollFollow());
     }
 
-    const reqId = newLocalId();
     chatCtx.activeRequestIdsRef.current.set(sendSessionId, reqId);
     streamContextRef.current = { sessionId: sendSessionId, requestId: reqId };
     activeStreamRequestIdRef.current = reqId;
@@ -1327,19 +1636,22 @@ export function useChatSend(args: UseChatSendArgs) {
     chatCtx.syncActiveStreamRequestId(reqId);
 
     try {
-      const sendStarted = Date.now();
       let res: {
         ok: boolean;
         content?: string;
         error?: string | null;
         aborted?: boolean;
         claudeSessionId?: string;
-        usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+        usage?: TurnUsage;
         toolWrittenPaths?: string[];
         filePatches?: AgentFilePatch[];
         deferredWritePaths?: string[];
         writeMode?: "ask" | "plan" | "agent";
         writtenPaths?: string[];
+        alreadyAppliedPaths?: string[];
+        errorType?: string;
+        retryable?: boolean;
+        truncated?: boolean;
         verified?: boolean;
         todos?: {
           id: string;
@@ -1359,12 +1671,17 @@ export function useChatSend(args: UseChatSendArgs) {
         rolledBackPaths?: string[];
         rollbackFailures?: { path: string; error: string }[];
         toolsTrace?: { offered: string[]; called: number };
+        checkpointId?: string | null;
+        proposal?: AgentTurnMeta["proposal"];
+        execution?: AgentTurnMeta["execution"];
       } = { ok: false, content: "", error: "未执行" };
       /** Host / 本地工具直写路径（无 workspace-write 围栏亦可闭环） */
       let hostWrittenPaths: string[] = [];
+      let hostAlreadyAppliedPaths: string[] = [];
       let turnFilePatches: AgentFilePatch[] = [];
       let hostVerified: boolean | undefined;
       let hostTodos: NonNullable<AgentTurnMeta["todos"]> = [];
+      let hostCheckpointId: string | undefined;
       let hostToolTrace: Array<{
         tool: string;
         detail?: string;
@@ -1376,10 +1693,13 @@ export function useChatSend(args: UseChatSendArgs) {
       }> = [];
       /** Agent 本轮执行后端：cli | host | local（气泡标注） */
       let agentExecBackend: "cli" | "host" | "local" | null = null;
+      const isHostAgentBackend = (
+        backend: "cli" | "host" | "local" | null,
+      ): boolean => backend === "host";
       const basenameOverride = `${cmd.stem}.md`;
-      /** P1-B：已启用且健康检查非 error 的非内置 MCP 时，禁止本机编排失败后静默 Host（Host 无 MCP） */
+      /** 旧执行通道的 MCP 状态说明。Host 在 Bridge 侧检查本轮实际依赖。 */
       let mcpNamesRequiringCli: string[] = [];
-      if (typeof api.readClaudeConfigJson === "function") {
+      if (!wantsUnifiedAgentLoop && typeof api.readClaudeConfigJson === "function") {
         try {
           const mcpRead = await api.readClaudeConfigJson("mcp.json");
           const ms =
@@ -1403,57 +1723,157 @@ export function useChatSend(args: UseChatSendArgs) {
       const blockHostWhenMcpEnabled = mcpNamesRequiringCli.length > 0;
       const runSelectedModelHostAgent = async () => {
         setLiveExecChannel("host", modelId);
-        try {
-          res = await api.hostAgentPrompt!({
-            priorMessages: priorTurnsToOrchestrationMessages(priorForApi),
-            userLine: cloudUserLineFinal,
-            model: modelId,
-            modelMode: mode,
-            requestId: reqId,
-            ...(contextAppendix && turnPolicy.contextLevel === "agent-full"
-              ? { contextAppendix }
-              : {}),
-            allowWrites: turnPolicy.allowWrites,
-            autoApplyWrites: turnPolicy.autoApplyWrites,
-            readOnlyTurn: !turnPolicy.allowWrites,
-            interactionMode: turnPolicy.interactionMode,
-            requireAppliedWrite:
-              turnPolicy.autoApplyWrites && turnPolicy.requireAppliedWrite,
-            ...(mcpNamesRequiringCli.length
-              ? { allowedMcpServers: mcpNamesRequiringCli }
-              : {}),
-            ...(turnPolicy.systemConstraint
-              ? { systemConstraint: turnPolicy.systemConstraint }
-              : {}),
-          });
-          agentExecBackend = "host";
-          hostWrittenPaths = Array.isArray(res.writtenPaths)
-            ? [
-                ...new Set(
-                  res.writtenPaths
-                    .map((p) => String(p || "").trim().replace(/\\/g, "/"))
-                    .filter(Boolean),
-                ),
-              ]
-            : [];
-          hostToolTrace = Array.isArray(res.toolTrace) ? res.toolTrace : [];
-          hostVerified = Boolean(res.verified);
-          hostTodos = Array.isArray(res.todos) ? res.todos : [];
-          if (!res?.ok) return;
-          const fromPatches = normalizeWritePatches(res.filePatches);
-          if (!fromPatches.length) return;
-          for (const p of fromPatches) {
-            const checkpoint = p.checkpointBefore ?? p.before;
-            if (checkpoint !== undefined) stashWorkspaceWriteCheckpoint(p.path, checkpoint);
+        agentExecBackend = "host";
+        const hostPayload = {
+          priorMessages: priorTurnsToOrchestrationMessages(priorForApi),
+          userLine: cloudUserLineFinal,
+          model: modelId,
+          modelMode: mode,
+          requestId: reqId,
+          sessionId: sendSessionId,
+          planId,
+          taskPrompt: taskMetadata.taskPrompt,
+          ...(contextAppendix && turnPolicy.contextLevel === "agent-full"
+            ? { contextAppendix }
+            : {}),
+          allowWrites: turnPolicy.allowWrites,
+          autoApplyWrites: turnPolicy.autoApplyWrites,
+          readOnlyTurn: !turnPolicy.allowWrites,
+          interactionMode: turnPolicy.interactionMode,
+          requireAppliedWrite:
+            turnPolicy.autoApplyWrites && turnPolicy.requireAppliedWrite,
+          resumePendingAgentWork: turnPolicy.resumePendingAgentWork,
+          resumeExistingOnly: Boolean(resumableRequestId),
+          resumeState: turnPolicy.resumePendingAgentWork ? { todos: pendingAgentTurn?.todos || [] } : undefined,
+          turnIntent: turnPolicy.intent,
+          mcpIntentText: turnPolicy.resumePendingAgentWork ? originalPrompt : displayLine,
+          resumeTransientFailure: pendingAgentTurn?.retryable === true && Boolean(resumableRequestId),
+          contextLevel: turnPolicy.contextLevel,
+          ...(turnPolicy.systemConstraint
+            ? { systemConstraint: turnPolicy.systemConstraint }
+            : {}),
+        };
+
+        const recoverDurableResult = async (initialError: unknown): Promise<typeof res> => {
+          if (!api.hostAgentStatus) {
+            throw initialError;
           }
-          turnFilePatches = mergeAgentFilePatches(turnFilePatches, fromPatches);
+          for (;;) {
+            if (userStoppedRef.current) {
+              try {
+                await api.hostAgentAbort?.({ requestId: reqId, source: "user-stop" });
+              } catch {
+                // Bridge 恢复后必须把显式停止写入持久化运行记录。
+              }
+            }
+            {
+              try {
+                const status = await api.hostAgentStatus({ requestId: reqId });
+                if (status.exists) {
+                  if (
+                    status.state === "succeeded" ||
+                    status.state === "failed" ||
+                    status.state === "cancelled"
+                  ) {
+                    if (status.result) return status.result as typeof res;
+                    return {
+                      ok: false,
+                      content: "",
+                      error: "Host Agent 已结束，但持久化结果缺失。",
+                    };
+                  }
+                } else if (userStoppedRef.current) {
+                  return { ok: false, content: "", error: "请求已取消", aborted: true };
+                } else {
+                  // 断线发生在 Bridge 接收请求之前：相同 requestId 幂等重提交。
+                  try {
+                    return await api.hostAgentPrompt!(hostPayload);
+                  } catch {
+                    // 进程可能在重提交后再次重启，回到状态查询。
+                  }
+                }
+              } catch {
+                // Bridge 离线期间保持等待，不将任务收束为失败或停止。
+              }
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 750));
+          }
+        };
+
+        // 运行记录是唯一可信结果：即使 hostAgentPrompt 的 HTTP 响应迟迟不返回
+        // （Bridge 卡住 / 代理半开连接），也要在记录进入终态时立即收束本轮。
+        // 否则界面会一直等同一个已完成的请求（日志中曾出现运行 2 分钟结束、前端 10 分钟后才收到）。
+        let promptSettled = false;
+        const promptTask = api.hostAgentPrompt!(hostPayload).then(
+          (value) => {
+            promptSettled = true;
+            return { kind: "prompt" as const, value };
+          },
+          async (error: unknown) => {
+            promptSettled = true;
+            return { kind: "prompt" as const, value: await recoverDurableResult(error) };
+          },
+        );
+        const watchDurableResult = async (): Promise<{ kind: "durable"; value: typeof res } | null> => {
+          if (!api.hostAgentStatus) return null;
+          // 给首次提交留出创建运行记录的时间，避免把「尚未落盘」误判为已完成。
+          await new Promise((resolve) => window.setTimeout(resolve, 2_500));
+          for (;;) {
+            if (promptSettled) return null;
+            try {
+              const status = await api.hostAgentStatus({ requestId: reqId });
+              if (
+                status?.exists &&
+                status.result &&
+                (status.state === "succeeded" || status.state === "failed" || status.state === "cancelled")
+              ) {
+                return { kind: "durable", value: status.result as typeof res };
+              }
+            } catch {
+              // Bridge 离线期间保持等待，由运行记录决定最终状态。
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 1_500));
+          }
+        };
+        try {
+          const first = await Promise.race([promptTask, watchDurableResult()]);
+          if (!first) res = (await promptTask).value;
+          else if (first.kind === "durable") res = first.value;
+          else res = first.value;
         } catch (e) {
-          res = {
-            ok: false,
-            content: "",
-            error: e instanceof Error ? e.message : "Agent 执行异常",
-          };
+          res = await recoverDurableResult(e);
         }
+        hostWrittenPaths = Array.isArray(res.writtenPaths)
+          ? [
+              ...new Set(
+                res.writtenPaths
+                  .map((p) => String(p || "").trim().replace(/\\/g, "/"))
+                  .filter(Boolean),
+              ),
+            ]
+          : [];
+        hostAlreadyAppliedPaths = Array.isArray(res.alreadyAppliedPaths)
+          ? [
+              ...new Set(
+                res.alreadyAppliedPaths
+                  .map((p) => String(p || "").trim().replace(/\\/g, "/"))
+                  .filter(Boolean),
+              ),
+            ]
+          : [];
+        hostToolTrace = Array.isArray(res.toolTrace) ? res.toolTrace : [];
+        hostVerified = Boolean(res.verified);
+        hostTodos = Array.isArray(res.todos) ? res.todos : [];
+        hostCheckpointId = typeof res.checkpointId === "string" && res.checkpointId.trim()
+          ? res.checkpointId.trim()
+          : undefined;
+        const fromPatches = normalizeWritePatches(res.filePatches);
+        if (!fromPatches.length) return;
+        for (const p of fromPatches) {
+          const checkpoint = p.checkpointBefore ?? p.before;
+          if (checkpoint !== undefined) stashWorkspaceWriteCheckpoint(p.path, checkpoint);
+        }
+        turnFilePatches = mergeAgentFilePatches(turnFilePatches, fromPatches);
       };
       if (isAgentMode) {
         await appendAgentExecEvent({
@@ -1628,6 +2048,7 @@ export function useChatSend(args: UseChatSendArgs) {
       // 用户已点停止：以中止为准，勿用迟到正文盖掉「生成已停止」
       if (userStoppedRef.current) {
         res = {
+          ...res,
           ok: false,
           content: "",
           error: "请求已取消",
@@ -1680,34 +2101,91 @@ export function useChatSend(args: UseChatSendArgs) {
         });
         void appendTurnAudit({
           ok: false,
+          writeApplied: hostWrittenPaths.length,
           error: String(res.error || line).slice(0, 240),
         });
         const failureStreamEvents = toolTraceToStreamEvents(hostToolTrace);
+        const failureTodos =
+          hostTodos.length
+            ? hostTodos
+            : turnPolicy.resumePendingAgentWork
+              ? pendingAgentTurn?.todos || []
+              : [];
+        const failureWrittenPaths = [
+          ...new Set([
+            ...hostWrittenPaths,
+            ...(turnPolicy.resumePendingAgentWork ? pendingAgentTurn?.writtenPaths || [] : []),
+          ]),
+        ];
+        const failureAlreadyAppliedPaths = [
+          ...new Set([
+            ...hostAlreadyAppliedPaths,
+            ...(turnPolicy.resumePendingAgentWork
+              ? pendingAgentTurn?.alreadyAppliedPaths || []
+              : []),
+          ]),
+        ];
         const failureAgentTurn: AgentTurnMeta | undefined =
           agentExecBackend ||
-          hostWrittenPaths.length ||
-          hostTodos.length ||
+          failureWrittenPaths.length ||
+          failureAlreadyAppliedPaths.length ||
+          failureTodos.length ||
           failureStreamEvents.length
             ? {
-                writtenPaths: hostWrittenPaths,
+                ...taskMetadata,
+                ...(isHostAgentBackend(agentExecBackend) ? { structuredResult: true as const } : {}),
+                status: "incomplete",
+                ...(res.execution ? { execution: res.execution } : {}),
+                ...(isHostAgentBackend(agentExecBackend) ? { requestId: reqId } : {}),
+                ...(hostCheckpointId ? { checkpointId: hostCheckpointId } : {}),
+                ...(turnFilePatches.length ? { filePatches: turnFilePatches } : {}),
+                writtenPaths: failureWrittenPaths,
+                ...(failureAlreadyAppliedPaths.length
+                  ? { alreadyAppliedPaths: failureAlreadyAppliedPaths }
+                  : {}),
                 verified: false,
-                ...(hostTodos.length ? { todos: hostTodos } : {}),
+                ...(failureTodos.length ? { todos: failureTodos } : {}),
                 ...(agentExecBackend ? { backend: agentExecBackend } : {}),
                 ...(failureStreamEvents.length ? { streamEvents: failureStreamEvents } : {}),
+                ...(res.retryable === true &&
+                (res.errorType === "model-timeout" ||
+                  res.errorType === "no-progress" ||
+                  res.errorType === "verification-unavailable")
+                  ? {
+                      requestId: reqId,
+                      errorType: res.errorType,
+                      retryable: true,
+                    }
+                  : {}),
               }
             : undefined;
+        const completedTodos = failureTodos.filter((item) => item.status === "completed").length;
+        const failedTools = failureStreamEvents.filter(
+          (event) => event.type === "tool" && event.status === "fail",
+        ).length;
+        const failureSummary = failureAgentTurn
+          ? [
+              "执行未完成。",
+              failureTodos.length ? `任务进度 ${completedTodos}/${failureTodos.length}。` : "",
+              failureWrittenPaths.length
+                ? `已保留 ${failureWrittenPaths.length} 个关联文件的续作状态。`
+                : "本轮未写入任何文件。",
+              failedTools ? `${failedTools} 个工具调用失败，具体原因见失败记录。` : "",
+            ].filter(Boolean).join(" ")
+          : line;
         hist = [
           ...hist,
           {
             role: "assistant",
-            content: failureAgentTurn ? "" : line,
+            content: [res.content?.trim(), failureSummary].filter(Boolean).join("\n\n"),
             ts: Date.now(),
+            latencyMs: Math.max(0, Date.now() - sendStarted),
             requestError: true,
             ...(failureAgentTurn ? { requestErrorDetail: line } : {}),
             billingSource: mode === "local-mcp" ? "local" : "cloud",
             modelId,
             // 失败也如实标通道，避免写盘 tools 失败却显示「本地直聊」
-            ...(mode === "local-mcp"
+            ...(mode === "local-mcp" && !isHostAgentBackend(agentExecBackend)
               ? {
                   localChannel: (turnPolicy.forceDirectChat || !turnPolicy.allowTools
                     ? "direct"
@@ -1721,6 +2199,7 @@ export function useChatSend(args: UseChatSendArgs) {
         ];
       } else {
         let reply = res.content || "";
+        const structuredResult = isHostAgentBackend(agentExecBackend);
         // Ask：仅 toast 提醒；Agent 自动写盘走硬闭环（禁止 toast 后当成功）
         if (!turnPolicy.autoApplyWrites) {
         maybeToastMissingWorkspaceWrite(reply);
@@ -1745,7 +2224,7 @@ export function useChatSend(args: UseChatSendArgs) {
             reply = stripped.trim() || reply;
           }
           auto = { nextContent: reply, written: [], failed: [] };
-        } else if (!turnPolicy.autoApplyWrites) {
+        } else if (!turnPolicy.autoApplyWrites || structuredResult) {
           auto = { nextContent: reply, written: [], failed: [] };
         } else {
           auto = await autoAcceptPendingFromAssistantReply(reply, {
@@ -1759,7 +2238,7 @@ export function useChatSend(args: UseChatSendArgs) {
         }
         // 只读：禁止从正文/脏 git 树合成「本轮写入」
         const pathsFromReply =
-          !turnPolicy.allowWrites ? [] : extractWrittenPathsFromAgentContent(reply);
+          !turnPolicy.allowWrites || structuredResult ? [] : extractWrittenPathsFromAgentContent(reply);
         let writtenForTurn = !turnPolicy.allowWrites
           ? []
           : [
@@ -1770,7 +2249,8 @@ export function useChatSend(args: UseChatSendArgs) {
           ),
         ];
         // Finalize：只读回合禁止 ingest 落盘；Agent 自动落盘走 detailed + 硬闭环
-        const ingest = await ingestWorkspaceWritesDetailed(
+        const ingest = structuredResult ? { text: reply, written: [], failed: [], patches: [] }
+          : await ingestWorkspaceWritesDetailed(
           api,
           reply || "（助手未返回可见正文）",
           toastIngestWorkspaceHint,
@@ -1804,6 +2284,7 @@ export function useChatSend(args: UseChatSendArgs) {
           autoApplyWrites: turnPolicy.autoApplyWrites,
           replyRaw: replyBeforeWrite,
           written: writtenForTurn,
+          alreadyApplied: hostAlreadyAppliedPaths,
           failed: auto.failed,
           requireAppliedWrite,
         });
@@ -1865,6 +2346,7 @@ export function useChatSend(args: UseChatSendArgs) {
         if (writtenForTurn.length && turnPolicy.allowWrites) {
           toastWorkspaceWriteSuccess("", {
             writtenPaths: writtenForTurn,
+            checkpointId: hostCheckpointId,
             quiet: true,
           });
         }
@@ -1876,14 +2358,13 @@ export function useChatSend(args: UseChatSendArgs) {
         }
         const verifiedForTurn =
           hostVerified === true ||
-          /测试[：:].*已跑|· verified|143 passed|\d+ passed/i.test(displayContent);
-        let streamEvents = turnPolicy.allowWrites
-          ? mergeStreamEvents(
+          (!structuredResult && /测试[：:].*已跑|· verified|\d+ passed/i.test(displayContent));
+        const executedEvents = toolTraceToStreamEvents(hostToolTrace);
+        let streamEvents = structuredResult ? executedEvents : mergeStreamEvents(
+          executedEvents,
           extractStreamEventsFromContent(reply),
           extractStreamEventsFromContent(displayContent),
-          toolTraceToStreamEvents(hostToolTrace),
-            )
-          : [];
+        );
         const summary = buildShortAgentSummary(
           writtenForTurn,
           verifiedForTurn,
@@ -1891,7 +2372,7 @@ export function useChatSend(args: UseChatSendArgs) {
         );
         // Cursor 执行反馈：有实写 / Agent 通道 / 执行报告 → 统一整形（云端 fence 与本地同模板）
         if (
-          turnPolicy.allowWrites &&
+          !structuredResult && turnPolicy.allowWrites &&
           (writtenForTurn.length ||
           agentExecBackend ||
           getWorkbenchInteractionMode() === "agent" ||
@@ -1936,11 +2417,11 @@ export function useChatSend(args: UseChatSendArgs) {
           }
         }
         const mcpUsed =
-          eventsHaveMcpTool(streamEvents, hostToolTrace) || /mcp__/i.test(reply || "");
+          eventsHaveMcpTool(streamEvents, hostToolTrace);
         // 只读问答不写 agentTurn；只读但进了工具环时保留后端与 MCP 轨迹（写盘路径另由 suppressFileEdits 丢掉）
         const attachAgentTurn =
           (turnPolicy.allowWrites &&
-            (agentExecBackend || writtenForTurn.length || streamEvents.length || mcpUsed)) ||
+            (agentExecBackend || writtenForTurn.length || hostAlreadyAppliedPaths.length || streamEvents.length || mcpUsed)) ||
           (!turnPolicy.allowWrites &&
             turnPolicy.allowTools &&
             (Boolean(agentExecBackend) || streamEvents.length > 0 || mcpUsed));
@@ -1948,7 +2429,9 @@ export function useChatSend(args: UseChatSendArgs) {
           mode === "local-mcp" && res?.ok
             ? turnPolicy.forceDirectChat || !turnPolicy.allowTools
               ? "direct"
-              : "orch"
+              : isHostAgentBackend(agentExecBackend)
+                ? undefined
+                : "orch"
             : undefined;
         const turnUsage = resolveTurnUsage(res?.usage, hist, displayContent);
         // 规则分桶：复用缓存的注入片段实测字数（无注入则不写）
@@ -1989,10 +2472,20 @@ export function useChatSend(args: UseChatSendArgs) {
           ...(attachAgentTurn
             ? {
                 agentTurn: {
+                  ...taskMetadata,
+                  ...(structuredResult ? { structuredResult: true as const } : {}),
+                  status: res.truncated ? "incomplete" : "succeeded",
+                  ...(res.proposal && !res.truncated ? { proposal: res.proposal } : {}),
+                  ...(res.execution ? { execution: res.execution } : {}),
+                  ...(isHostAgentBackend(agentExecBackend) ? { requestId: reqId } : {}),
                   writtenPaths: writtenForTurn,
+                  ...(hostAlreadyAppliedPaths.length
+                    ? { alreadyAppliedPaths: hostAlreadyAppliedPaths }
+                    : {}),
                   ...(turnFilePatches.length
                     ? { filePatches: turnFilePatches }
                     : {}),
+                  ...(hostCheckpointId ? { checkpointId: hostCheckpointId } : {}),
                   verified: verifiedForTurn,
                   ...(hostTodos.length ? { todos: hostTodos } : {}),
                   ...(agentExecBackend ? { backend: agentExecBackend } : {}),
@@ -2087,6 +2580,7 @@ export function useChatSend(args: UseChatSendArgs) {
           role: "assistant",
           content: preserved.content,
           ts: Date.now(),
+          latencyMs: Math.max(0, Date.now() - sendStarted),
           requestError: !quietStop,
           ...(preserved.requestErrorDetail
             ? { requestErrorDetail: preserved.requestErrorDetail }
@@ -2164,6 +2658,7 @@ export function useChatSend(args: UseChatSendArgs) {
         pendingFiles: [],
         pendingTerminalSnippets: restored.terminalSnippets,
         editCutoff: historyIndex,
+        rewriteHistory: true,
       };
       resetScrollFollow();
       await sendChat();

@@ -1,9 +1,52 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import path from 'node:path'
 import { loadWorkspace } from './store.mjs'
 
+const execFileAsync = promisify(execFile)
+
 /**
- * 工作区内内容检索（优先系统 rg，回落 grep）。
+ * 依赖/缓存/构建产物目录：检索跳过它们，避免在大型工作区里把事件循环拖住。
+ * 只排除通用目录，不排除 models/output/input 这类业务目录（用户可能在其中放代码）。
+ */
+const DEFAULT_EXCLUDES = [
+  '!node_modules', '!**/node_modules/**',
+  '!.git', '!**/.git/**',
+  '!dist', '!**/dist/**', '!**/dist-electron/**',
+  '!build', '!**/build/**',
+  '!coverage', '!**/coverage/**',
+  '!.venv', '!**/.venv/**', '!venv', '!**/venv/**', '!**/site-packages/**',
+  '!__pycache__', '!**/__pycache__/**',
+  '!.mypy_cache', '!**/.mypy_cache/**',
+  '!.pytest_cache', '!**/.pytest_cache/**',
+  '!.ruff_cache', '!**/.ruff_cache/**',
+  '!.tox', '!**/.tox/**',
+  '!.claudecode', '!**/.claudecode/**',
+  '!graphify-out', '!**/graphify-out/**',
+]
+
+/** 单文件读取上限：权重/图片/大日志不参与内容检索。 */
+const DEFAULT_MAX_FILE_SIZE = '2M'
+
+async function runCapture(file, args, options) {
+  try {
+    const { stdout } = await execFileAsync(file, args, options)
+    return { ok: true, stdout }
+  } catch (error) {
+    // 退出码 1 表示无匹配；其它情况可能是超时、部分输出或命令不存在。
+    return {
+      ok: false,
+      status: error?.status,
+      code: error?.code,
+      killed: Boolean(error?.killed),
+      stdout: typeof error?.stdout === 'string' ? error.stdout : '',
+      message: error?.message || String(error),
+    }
+  }
+}
+
+/**
+ * 工作区内内容检索（优先系统 rg，回落 grep）。异步执行，不阻塞事件循环。
  * @param {{
  *   query?: string,
  *   maxResults?: number,
@@ -12,15 +55,20 @@ import { loadWorkspace } from './store.mjs'
  *   regex?: boolean,
  *   includeGlob?: string,
  *   excludeGlob?: string,
+ *   expectedWorkspace?: string,
  * }} body
+ * @returns {Promise<{ ok: boolean, hits: Array<{relPath: string, line: number, text: string}>, error?: string }>}
  */
-export function workspaceRipgrep(body) {
+export async function workspaceRipgrep(body) {
   const workspaceDir = loadWorkspace()
   if (!workspaceDir) return { ok: false, hits: [], error: '未选择工作区' }
   const query = String(body?.query || '').trim()
   if (!query || query.length < 2) return { ok: false, hits: [], error: '检索词过短' }
   const maxResults = Math.min(120, Math.max(1, Number(body?.maxResults) || 40))
   const root = path.resolve(workspaceDir)
+  if (body?.expectedWorkspace && path.resolve(body.expectedWorkspace) !== root) {
+    return { ok: false, hits: [], error: '任务工作区已切换。' }
+  }
   const boostPaths = Array.isArray(body?.boostPaths)
     ? body.boostPaths.map((p) => String(p || '').replace(/\\/g, '/')).filter(Boolean)
     : []
@@ -46,13 +94,7 @@ export function workspaceRipgrep(body) {
     })
   }
 
-  const globs = [
-    '!node_modules',
-    '!.git',
-    '!dist',
-    '!**/dist-electron/**',
-    '!graphify-out',
-  ]
+  const globs = [...DEFAULT_EXCLUDES]
   if (includeGlob) globs.push(includeGlob)
   if (excludeGlob) globs.push(excludeGlob.startsWith('!') ? excludeGlob : `!${excludeGlob}`)
 
@@ -63,86 +105,82 @@ export function workspaceRipgrep(body) {
     'never',
     '--max-count',
     '5',
+    '--max-filesize',
+    DEFAULT_MAX_FILE_SIZE,
   ]
   if (!caseSensitive) commonArgs.push('--ignore-case')
   if (!useRegex) commonArgs.push('--fixed-strings')
   for (const g of globs) {
     commonArgs.push('-g', g)
   }
-  commonArgs.push(query, '.')
+  commonArgs.push('-e', query, '.')
 
-  try {
-    const out = execFileSync('rg', commonArgs, {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 2 * 1024 * 1024,
-      timeout: 15_000,
-    })
-    for (const line of out.split('\n')) {
+  const rg = await runCapture('rg', commonArgs, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 4 * 1024 * 1024,
+    timeout: 15_000,
+    windowsHide: true,
+  })
+  const collect = (stdout) => {
+    for (const line of String(stdout || '').split('\n')) {
       if (!line.trim()) continue
       pushLine(line)
       if (hits.length >= maxResults) break
     }
+  }
+  if (rg.ok) {
+    collect(rg.stdout)
     return { ok: true, hits: rankHits(hits, query, boostPaths) }
-  } catch (e) {
-    // rg 无匹配时 exit 1；或未安装
-    const stdout = typeof e?.stdout === 'string' ? e.stdout : ''
-    if (stdout.trim()) {
-      for (const line of stdout.split('\n')) {
-        if (!line.trim()) continue
-        pushLine(line)
-        if (hits.length >= maxResults) break
-      }
-      if (hits.length) return { ok: true, hits: rankHits(hits, query, boostPaths) }
-    }
+  }
+  // 空结果（exit 1）是正常情况。
+  if (rg.status === 1) return { ok: true, hits: [] }
+  if (rg.stdout.trim()) collect(rg.stdout)
+  if (rg.code !== 'ENOENT') {
+    return { ok: false, hits: rankHits(hits, query, boostPaths), error: rg.message || '检索失败' }
   }
 
   // 回落 grep -R（选项支持有限）
-  try {
-    const grepArgs = [
-      '-RIn',
-      '--exclude-dir=node_modules',
-      '--exclude-dir=.git',
-      '--exclude-dir=dist',
-      '-m',
-      '5',
-    ]
-    if (!caseSensitive) grepArgs.push('-i')
-    if (!useRegex) grepArgs.push('-F')
-    grepArgs.push('-e', query, '.')
-    const out = execFileSync('grep', grepArgs, {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 2 * 1024 * 1024,
-      timeout: 15_000,
-    })
-    for (const line of out.split('\n')) {
-      if (!line.trim()) continue
-      pushLine(line)
-      if (hits.length >= maxResults) break
-    }
-    let filtered = hits
-    if (includeGlob) {
-      const re = globToRegExp(includeGlob)
-      filtered = filtered.filter((h) => re.test(h.relPath))
-    }
-    if (excludeGlob) {
-      const re = globToRegExp(excludeGlob.replace(/^!/, ''))
-      filtered = filtered.filter((h) => !re.test(h.relPath))
-    }
-    return { ok: true, hits: rankHits(filtered, query, boostPaths) }
-  } catch (e) {
-    const stdout = typeof e?.stdout === 'string' ? e.stdout : ''
-    if (stdout.trim()) {
-      for (const line of stdout.split('\n')) {
-        if (!line.trim()) continue
-        pushLine(line)
-        if (hits.length >= maxResults) break
-      }
-      return { ok: true, hits: rankHits(hits, query, boostPaths) }
-    }
-    return { ok: false, hits: [], error: e?.message || '检索失败' }
+  const grepArgs = [
+    '-RIn',
+    '--exclude-dir=node_modules',
+    '--exclude-dir=.git',
+    '--exclude-dir=dist',
+    '--exclude-dir=.venv',
+    '--exclude-dir=venv',
+    '--exclude-dir=site-packages',
+    '--exclude-dir=__pycache__',
+    '--exclude-dir=.claudecode',
+    '--exclude-dir=graphify-out',
+    '-m',
+    '5',
+  ]
+  if (!caseSensitive) grepArgs.push('-i')
+  if (!useRegex) grepArgs.push('-F')
+  grepArgs.push('-e', query, '.')
+  const grep = await runCapture('grep', grepArgs, {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 4 * 1024 * 1024,
+    timeout: 15_000,
+    windowsHide: true,
+  })
+  if (grep.ok) collect(grep.stdout)
+  else if (grep.status === 1) return { ok: true, hits: [] }
+  else if (grep.stdout.trim()) collect(grep.stdout)
+  if (!grep.ok && grep.status !== 1 && !grep.stdout.trim()) {
+    return { ok: false, hits: [], error: grep.message || '检索失败' }
   }
+  let filtered = hits
+  if (includeGlob) {
+    const re = globToRegExp(includeGlob)
+    filtered = filtered.filter((h) => re.test(h.relPath))
+  }
+  if (excludeGlob) {
+    const re = globToRegExp(excludeGlob.replace(/^!/, ''))
+    filtered = filtered.filter((h) => !re.test(h.relPath))
+  }
+  return { ok: true, hits: rankHits(filtered, query, boostPaths) }
 }
 
 function globToRegExp(glob) {

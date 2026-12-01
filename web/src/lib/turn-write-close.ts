@@ -15,6 +15,8 @@ export type WriteCloseLoopInput = {
   replyRaw: string;
   /** 已成功写入的相对路径 */
   written: string[];
+  /** 经精确文件状态确认已处于目标内容；不重复写盘。 */
+  alreadyApplied?: string[];
   /** 尝试失败的路径 */
   failed: string[];
   /**
@@ -40,6 +42,8 @@ export function assertAgentWriteCloseLoop(input: WriteCloseLoopInput): WriteClos
   const items = parseWorkspaceWriteItemsFromBubble(raw);
   const parsed = items.length;
   const written = [...new Set((input.written || []).filter(Boolean))];
+  const alreadyApplied = [...new Set((input.alreadyApplied || []).filter(Boolean))];
+  const applied = [...new Set([...written, ...alreadyApplied])];
   const failed = [...new Set((input.failed || []).filter(Boolean))];
   const requireWrite = Boolean(input.requireAppliedWrite);
 
@@ -62,7 +66,7 @@ export function assertAgentWriteCloseLoop(input: WriteCloseLoopInput): WriteClos
         failed: failed.length,
       };
     }
-    if (requireWrite && written.length === 0) {
+    if (requireWrite && applied.length === 0) {
       return {
         ok: false,
         error: "本轮需要改文件，但未写入任何内容。请重试或说明要改哪些文件。",
@@ -71,7 +75,7 @@ export function assertAgentWriteCloseLoop(input: WriteCloseLoopInput): WriteClos
         failed: failed.length,
       };
     }
-    // 工具已写盘（written>0）但无围栏：视为成功（本地 Agent 与 Cursor Edit 同构）
+    // 工具已写盘，或文件已精确处于目标状态：视为成功。
     return { ok: true, parsed: 0, written: written.length, failed: failed.length };
   }
 
@@ -85,10 +89,10 @@ export function assertAgentWriteCloseLoop(input: WriteCloseLoopInput): WriteClos
     };
   }
 
-  if (written.length < parsed) {
+  if (applied.length < parsed) {
     const missing = items
       .map((i) => i.path)
-      .filter((p) => !written.includes(p))
+      .filter((p) => !applied.includes(p))
       .slice(0, 5);
     return {
       ok: false,
@@ -99,7 +103,7 @@ export function assertAgentWriteCloseLoop(input: WriteCloseLoopInput): WriteClos
     };
   }
 
-  if (requireWrite && written.length === 0) {
+  if (requireWrite && applied.length === 0) {
     return {
       ok: false,
       error: "本轮需要改文件，但未写入任何内容。请重试或说明要改哪些文件。",
@@ -112,19 +116,13 @@ export function assertAgentWriteCloseLoop(input: WriteCloseLoopInput): WriteClos
   return { ok: true, parsed, written: written.length, failed: 0 };
 }
 
-/**
- * 历史气泡里的工具协议 / 连接堆栈横幅不原样展示。
- * 新文案不含这些词时仍原样显示。
- */
+/** 失败详情是执行证据；不再按工具名隐藏真实写入失败。 */
 export function softenStoredRequestError(detail: string | undefined): {
   text: string | null;
   suppressErrorChrome: boolean;
 } {
   const t = String(detail || "").trim();
   if (!t) return { text: null, suppressErrorChrome: false };
-  if (/search_replace|write_file|workspace-write|落盘意图|未写入任何文件/.test(t)) {
-    return { text: null, suppressErrorChrome: true };
-  }
   if (
     /无法连接本机服务|本机桥接服务|本机 Bridge|Failed to fetch|web:dev:full|npm run desktop|npm run web:dev/i.test(
       t,

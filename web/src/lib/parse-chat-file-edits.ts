@@ -38,6 +38,9 @@ export type ChatFileEdit = {
   source?: "fence" | "cli" | "summary" | "diff";
   /** 确认为新建文件（允许全绿 add 预览） */
   isNewFile?: boolean;
+  /** 一次 Undo 需要共同恢复的路径（例如移动文件的源与目标）。 */
+  undoPaths?: string[];
+  operation?: "create" | "edit" | "delete" | "move";
 };
 
 const EXT_LANG: Record<string, string> = {
@@ -516,7 +519,7 @@ function parseOpenDiffHint(text: string, seq: { n: number }): ChatFileEdit | nul
 }
 
 /** 从助手正文提取文件改动卡片，并返回去掉围栏后的 Markdown。 */
-export function parseChatFileEdits(text: string): { edits: ChatFileEdit[]; stripped: string } {
+export function parseChatFileEdits(text: string, { structured = false } = {}): { edits: ChatFileEdit[]; stripped: string } {
   if (!text?.trim()) return { edits: [], stripped: text };
 
   const seq = { n: 0 };
@@ -542,10 +545,11 @@ export function parseChatFileEdits(text: string): { edits: ChatFileEdit[]; strip
   }
   if (edits.length > 0) {
     stripped = stripWorkspaceWriteFencesForHistory(stripped);
-  } else {
+  } else if (!structured) {
     const hint = parseOpenWorkspaceWriteHint(text, seq);
     if (hint) edits.push(hint);
   }
+  if (structured) return { edits, stripped };
 
   const diffRe = /```diff\s*\n([\s\S]*?)```/gi;
   let dm: RegExpExecArray | null;
@@ -635,6 +639,8 @@ export function editFromFilePatch(
     before?: string;
     after?: string;
     isNewFile?: boolean;
+    undoPaths?: string[];
+    operation?: "create" | "edit" | "delete" | "move";
   },
   seq: { n: number },
 ): ChatFileEdit {
@@ -664,6 +670,8 @@ export function editFromFilePatch(
     status: "applied",
     writeContent: after || undefined,
     isNewFile: isNewFile || patch.isNewFile || !before,
+    undoPaths: patch.undoPaths,
+    operation: patch.operation,
   });
 }
 

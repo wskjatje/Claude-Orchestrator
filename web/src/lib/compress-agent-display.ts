@@ -12,21 +12,29 @@ import {
 
 /** Agent 轨迹允许的工具名（规范名 Explored / Edited / Ran + 细粒度别名） */
 const AGENT_TRACE_TOOL_NAME_RE =
-  /^(Read|Glob|Grep|Edit|Write|MultiEdit|Bash|WebFetch|WebSearch|Explored|Edited|Ran|Search|Diagnostics)$/i;
+  /^(Read|List|Todo|Move|Delete|Glob|Grep|Edit|Write|MultiEdit|Bash|WebFetch|WebSearch|Explored|Edited|Ran|Search|Diagnostics)$/i;
 
 /** Host / CLI 工具名 → 轨迹规范名（Explored / Edited / Ran） */
 export function agentTraceToolLabel(raw: string): string {
   const n = String(raw || "").trim().replace(/[….]+$/u, "");
   const map: Record<string, string> = {
     read_file: "Explored",
+    list_dir: "Explored",
+    glob: "Explored",
     write_file: "Edited",
     search_replace: "Edited",
+    apply_patch: "Edited",
+    multi_edit: "Edited",
+    move_file: "Move",
+    delete_file: "Delete",
+    todo_write: "Todo",
     code_search: "Explored",
     run_command: "Ran",
     run_tests: "Ran",
     get_diagnostics: "Explored",
     git_status: "Ran",
     Read: "Explored",
+    List: "Explored",
     Glob: "Explored",
     Grep: "Explored",
     WebFetch: "Explored",
@@ -50,6 +58,7 @@ export function agentTraceToolLabel(raw: string): string {
 
 /** 将 streamEvents 工具名规范为 Explored / Edited / Ran（时间线单源） */
 export function normalizeStreamEventName(name: string | undefined | null): string {
+  if (isMcpToolName(name)) return String(name).trim();
   const label = agentTraceToolLabel(String(name || ""));
   if (/^Explored$/i.test(label)) return "Explored";
   if (/^Edited$/i.test(label)) return "Edited";
@@ -77,10 +86,11 @@ export function isMcpToolName(name: string | undefined | null): boolean {
 
 /** 从 streamEvents / toolTrace 判定本轮是否实际调用过 MCP 工具 */
 export function eventsHaveMcpTool(
-  events?: Array<{ type?: string; name?: string } | null> | null,
+  events?: Array<{ type?: string; tool?: string; name?: string } | null> | null,
   toolTrace?: Array<{ tool?: string; name?: string } | null> | null,
 ): boolean {
-  if (events?.some((e) => e && (e.type === "tool" || !e.type) && isMcpToolName(e.name))) {
+  if (events?.some((e) => e && (e.type === "tool" || !e.type) &&
+    (isMcpToolName(e.name) || isMcpToolName(e.tool)))) {
     return true;
   }
   if (toolTrace?.some((t) => t && isMcpToolName(t.tool || t.name))) {
@@ -244,6 +254,8 @@ export type HostToolTraceItem = {
   args?: Record<string, unknown>;
   ok?: boolean;
   output?: string;
+  callId?: string;
+  previousAttempt?: boolean;
 };
 
 function detailFromArgs(args?: Record<string, unknown>): string {
@@ -261,6 +273,7 @@ export function toolTraceToStreamEvents(
   const out: StreamAgentEvent[] = [];
   const seen = new Set<string>();
   for (const t of trace) {
+    if (t.previousAttempt) continue;
     const rawTool = String(t?.tool || "").trim();
     // 保留 mcp__ 前缀，便于本轮 MCP 判定与轨迹折叠
     const name = /^mcp__/i.test(rawTool) ? rawTool : agentTraceToolLabel(rawTool);
@@ -268,13 +281,15 @@ export function toolTraceToStreamEvents(
     const arg = String(t?.detail || t?.path || detailFromArgs(t?.args) || "")
       .trim()
       .replace(/[…]+$/, "");
-    const key = `${name}\0${arg}`;
+    const key = t.callId || `${name}\0${arg}`;
     if (seen.has(key)) continue;
     seen.add(key);
     const isEdit = /^(Edit|Write)$/i.test(name);
     const output = String(t?.output || "").trim().slice(0, 8000) || undefined;
     out.push({
       type: "tool",
+      callId: t.callId,
+      tool: rawTool,
       name,
       arg: arg || undefined,
       path: isEdit && arg ? arg : undefined,
@@ -366,7 +381,7 @@ export function mergeStreamEvents(
       const arg = String(e.path || e.arg || "")
         .trim()
         .replace(/[…⋯]+$/u, "");
-      const key = `tool:${name}\0${arg}`;
+      const key = e.callId ? `tool-call:${e.callId}` : `tool:${name}\0${arg}`;
       const status: StreamAgentEvent["status"] =
         e.status === "fail"
           ? "fail"
@@ -377,6 +392,8 @@ export function mergeStreamEvents(
               : "ok";
       const next: StreamAgentEvent = {
         type: "tool",
+        callId: e.callId,
+        tool: e.tool,
         name,
         arg: arg || undefined,
         path:
@@ -384,6 +401,7 @@ export function mergeStreamEvents(
           (/^(Edited|Edit|Write)$/i.test(name) && arg ? arg : undefined),
         status,
         ...(e.output != null ? { output: String(e.output) } : {}),
+        ...(Array.isArray(e.todos) ? { todos: e.todos } : {}),
       };
       const prevIdx = indexByKey.get(key);
       if (prevIdx != null) {
@@ -400,6 +418,7 @@ export function mergeStreamEvents(
           status: mergedStatus,
           output: next.output ?? prev.output,
           path: next.path || prev.path,
+          todos: next.todos ?? prev.todos,
         };
         continue;
       }

@@ -11,6 +11,15 @@ export const PROJECT_DATA_DIR = projectDataPaths.projectDataDir
 
 export const PROJECT_DB_PATH = projectDataPaths.projectDbPath
 
+/**
+ * 是否运行在打包应用内：Electron 打包版会注入 CLAUDE_ORCHESTRATOR_USER_DATA，
+ * 开发态（npm run server / desktop:dev）不会。用于关闭只对源码仓库有意义的
+ * 功能（环境部署、启动开发桌面端等）。
+ */
+export const IS_PACKAGED_RUNTIME = Boolean(
+  String(process.env.CLAUDE_ORCHESTRATOR_USER_DATA || '').trim(),
+)
+
 /** 旧版全局 JSON 目录，仅用于一次性迁移 */
 export const LEGACY_DATA_DIR = path.join(os.homedir(), '.claude-workbench')
 

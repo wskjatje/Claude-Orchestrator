@@ -23,6 +23,7 @@ import {
 } from "@/types/workbench-editor";
 import { sanitizeBrowserNavigationUrl, isBlankBrowserUrl } from "@/lib/workbench-browser-frame";
 import { WORKBENCH_BROWSER_OPEN_TAB_MESSAGE } from "@/lib/workbench-browser-messages";
+import { onWorkbenchBrowserOpen } from "@/lib/workbench-browser-open";
 import { hasEmbeddedBrowserNative } from "@/lib/embedded-browser-native";
 import { onBridgeEvent } from "@/lib/install-desktop-bridge";
 import { normalizeFileContentForEditor } from "@/lib/format-file-content";
@@ -58,6 +59,8 @@ function revokeBlobUrl(tab: WorkbenchEditorTab) {
 type WorkbenchWorkspaceContextValue = {
   rootLabel: string;
   tree: WorkspacePanelTreeNode[];
+  /** 文件树是否因预算/层级截断（截断时 UI 必须提示，不能让用户误以为已展示完全） */
+  treeTruncated: boolean;
   /** git 状态字母（路径 → U/M/A/…） */
   gitStatusByPath: Map<string, string>;
   /** 含 git 变更的文件及其祖先目录（用于蓝色圆点） */
@@ -104,6 +107,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
   const desktopReady = useDesktopReady();
   const [rootLabel, setRootLabel] = useState("（未选择工作区）");
   const [tree, setTree] = useState<WorkspacePanelTreeNode[]>([]);
+  const [treeTruncated, setTreeTruncated] = useState(false);
   const [gitStatusByPath, setGitStatusByPath] = useState<Map<string, string>>(() => new Map());
   const [gitHasDecoration, setGitHasDecoration] = useState<Set<string>>(() => new Set());
   const [filesErr, setFilesErr] = useState<string | null>(null);
@@ -144,6 +148,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
     if (!api?.listWorkspacePanelTree) {
       setFilesErr(WORKSPACE_TREE_OFFLINE);
       setTree([]);
+      setTreeTruncated(false);
       return;
     }
     setLoadingFiles(true);
@@ -153,6 +158,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       if (!r.ok) {
         setRootLabel(r.root ? shortenHomeInPath(r.root) : "（未选择工作区）");
         setTree([]);
+        setTreeTruncated(false);
         setGitStatusByPath(new Map());
         setGitHasDecoration(new Set());
         setFilesErr(r.error || "无法列出文件");
@@ -161,6 +167,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       const root = r.root?.trim() || "";
       setRootLabel(root ? shortenHomeInPath(root) : "（未选择工作区）");
       setTree(Array.isArray(r.tree) ? r.tree : []);
+      setTreeTruncated(r.truncated === true);
 
       let gitEntries = Array.isArray(r.gitStatus)
         ? r.gitStatus
@@ -186,6 +193,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
     } catch (e) {
       setFilesErr(e instanceof Error ? e.message : String(e));
       setTree([]);
+      setTreeTruncated(false);
       setGitStatusByPath(new Map());
       setGitHasDecoration(new Set());
     } finally {
@@ -603,10 +611,16 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
 
     const offDesktop = api.onDesktopOpenBrowser?.((detail) => openFromDetail(detail));
     const offBridge = onBridgeEvent("desktop:openBrowser", openFromDetail);
+    // 聊天里点击本机地址 / 「运行项目」成功 → 在工作台内嵌浏览器打开（Cursor 行为）
+    const offLocalOpen = onWorkbenchBrowserOpen((url) => {
+      if (!url || isBlankBrowserUrl(url)) return;
+      openBrowserTab(sanitizeBrowserNavigationUrl(url));
+    });
 
     return () => {
       offDesktop?.();
       offBridge();
+      offLocalOpen();
     };
   }, [desktopReady, openBrowserTab]);
 
@@ -653,6 +667,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
     () => ({
       rootLabel,
       tree,
+      treeTruncated,
       gitStatusByPath,
       gitHasDecoration,
       filesErr,
@@ -688,6 +703,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
     [
       rootLabel,
       tree,
+      treeTruncated,
       gitStatusByPath,
       gitHasDecoration,
       filesErr,

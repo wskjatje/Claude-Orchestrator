@@ -40,6 +40,8 @@ tools/mcp-fetch/.uv-cache/
 desktop/node_modules/
 desktop/release/
 desktop/out/
+# 打包时由 scripts/pack-desktop.mjs 从 build.publish 生成
+desktop/app-update.yml
 
 # graphify — knowledge graph cache and transient artifacts
 graphify-out/cache/
@@ -49,6 +51,8 @@ graphify-out/*.svg
 graphify-out/obsidian/
 graphify-out/snapshots/
 graphify-out/branches/
+# 日期快照每次 update 都会新增 7MB 级 graph.json，不入库（git 历史仍可追溯）
+graphify-out/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/
 graphify-out/node-status.json
 graphify-out/.chain_writes.log
 # .graphify_root 包含本地绝对路径

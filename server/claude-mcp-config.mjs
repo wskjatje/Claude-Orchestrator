@@ -240,11 +240,18 @@ export function formatMcpCommandLine(cfg, homeDir = os.homedir()) {
   return [command, ...args].join(' ')
 }
 
-/** 升级 mcp.json 中已知有问题的 MCP 引用 */
-export function repairMcpConfigData(data) {
+/**
+ * 升级 mcp.json 中已知有问题的 MCP 引用。
+ * @param {any} data
+ * @param {{ workspaceRoot?: string }} [options]
+ *   workspaceRoot：外部应用 MCP 的路径白名单根。传入后会把工作区写入
+ *   EXTERNAL_APPS_ALLOW_PREFIXES（vendor 直接读文件，必须落盘才生效）。
+ */
+export function repairMcpConfigData(data, options = {}) {
   if (!data?.mcpServers || typeof data.mcpServers !== 'object') {
     return { data, changed: false, repairs: [] }
   }
+  const workspaceRoot = String(options.workspaceRoot || '').trim()
   let changed = false
   const repairs = []
   const mcpServers = {}
@@ -367,6 +374,14 @@ export function repairMcpConfigData(data) {
       else repairs.push(`${name}: 规范化启动参数`)
       changed = true
     }
+    if (name === 'external-apps' && workspaceRoot) {
+      const injected = withExternalAppsWorkspaceEnv(next, workspaceRoot)
+      if (JSON.stringify(injected) !== JSON.stringify(next)) {
+        next = injected
+        repairs.push('external-apps: 同步工作区白名单')
+        changed = true
+      }
+    }
     mcpServers[name] = next
   }
   if (!mcpServers.sanshengliubu && fs.existsSync(bundledSanshengliubuMcpServerPath())) {
@@ -406,7 +421,17 @@ export function readMcpConfigFile(customPath) {
       return { ok: false, path: filePath, error: '配置文件根节点须为 JSON 对象' }
     }
     if (!data.mcpServers || typeof data.mcpServers !== 'object') data.mcpServers = {}
-    const { data: repaired, changed, repairs } = repairMcpConfigData(data)
+    // 只有 external-apps 才使用工作区白名单；避免每次读 MCP 配置都查一次 SQLite
+    let workspaceRoot = ''
+    if (data.mcpServers['external-apps']) {
+      try {
+        const { getWorkspaceCwd } = require('./store.mjs')
+        workspaceRoot = String(getWorkspaceCwd() || '')
+      } catch {
+        /* 独立 CLI / 测试环境无 store 时忽略（仅影响 external-apps 白名单注入） */
+      }
+    }
+    const { data: repaired, changed, repairs } = repairMcpConfigData(data, { workspaceRoot })
     if (changed) {
       writeMcpConfigFile(customPath, repaired)
     }

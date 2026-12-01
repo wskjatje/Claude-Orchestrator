@@ -1,16 +1,14 @@
 import { createRequire } from 'node:module'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
 import { readMcpConfigFile } from './claude-mcp-config.mjs'
 import { checkAllMcpServers, checkOneMcpServer } from './mcp-health.mjs'
 import { loadChatSettings } from './store.mjs'
+import { PROJECT_DATA_DIR, PROJECT_DB_PATH } from './paths.mjs'
 
 const require = createRequire(import.meta.url)
 const projectDb = require('./project-db.cjs')
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const PROJECT_DATA_DIR = path.join(__dirname, '..', '.claudecode')
-const PROJECT_DB_PATH = path.join(PROJECT_DATA_DIR, 'workbench.db')
 const KV_KEY = 'mcp_health_snapshot'
 
 function db() {
@@ -82,6 +80,27 @@ export function loadMcpHealthSnapshot(configPath) {
   if (!snap || typeof snap !== 'object') return null
   if (String(snap.configPath || '').trim() !== filePath) return null
   return snap
+}
+
+export function mcpToolConfigFingerprint(configPath) {
+  try {
+    return createHash('sha256').update(configPath).update(fs.readFileSync(configPath)).digest('hex')
+  } catch {
+    return null
+  }
+}
+
+export function recordMcpToolResult(fingerprint, name, status) {
+  if (!fingerprint || !name) return
+  const conn = db()
+  const key = `mcp_tool_results:${fingerprint}`
+  const previous = projectDb.loadKv(conn, key, {})
+  projectDb.saveKv(conn, key, { ...previous, [name]: { status, at: new Date().toISOString() } })
+}
+
+export function loadMcpToolResults(configPath) {
+  const fingerprint = mcpToolConfigFingerprint(configPath)
+  return fingerprint ? projectDb.loadKv(db(), `mcp_tool_results:${fingerprint}`, {}) : {}
 }
 
 export async function runStartupMcpHealthCheck() {

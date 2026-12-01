@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { createDeltaBatcher } from "./message-delta-batch.mjs";
 import {
   CLAUDE_CODE_MODEL_ALIASES,
   ensureDefaultWorkspace,
@@ -52,6 +53,7 @@ import {
   checkAllMcpServersAndPersist,
   checkOneMcpServerAndPersist,
   loadMcpHealthSnapshot,
+  loadMcpToolResults,
   mcpConfigPathFromSettings,
   resolvedMcpConfigFile,
 } from "./mcp-health-persist.mjs";
@@ -108,10 +110,16 @@ import { workspaceGraphifyQuery } from "./workspace-graphify-query.mjs";
 import {
   buildCodeIndex,
   searchCodeIndex,
-  codeIndexStatus,
+  codeIndexRuntimeStatus,
   updateCodeIndexForFiles,
 } from "./code-index.mjs";
-import { runHostAgentLoop, abortHostAgent } from "./host-agent-loop.mjs";
+import {
+  abortDurableHostAgentRun,
+  getDurableHostAgentRunStatus,
+  resolveDurableHostContinuation,
+  startDurableHostAgentRun,
+} from "./host-agent-run-manager.mjs";
+import { classifyHostTurnIntent } from "./host-agent-loop.mjs";
 import {
   workspaceRunCommand,
   workspaceRunTests,
@@ -123,7 +131,12 @@ import {
   buildWorkspaceGraph,
   graphifyStatus,
   markGraphifyNeedsUpdate,
+  setGraphifyChangedEmitter,
+  updateWorkspaceGraphAst,
+  watchWorkspaceGraph,
 } from "./ensure-graphify.mjs";
+import { readWorkspaceGraphPreview } from "./workspace-graph-preview.mjs";
+import { resolveWorkspaceGraphLabels } from "./workspace-graph-labels.mjs";
 import {
   detectExternalLspCandidates,
   externalLspCompletionsAt,
@@ -154,6 +167,7 @@ import {
   PROJECT_DB_PATH,
   readGlobalClaudeEnv,
   scheduledTasksPath,
+  IS_PACKAGED_RUNTIME,
 } from "./paths.mjs";
 import {
   normalizeRpcErrorMessage,
@@ -175,6 +189,10 @@ const projectDb = require("./project-db.cjs");
 const projectLogs = require("./project-logs.cjs");
 const agentExecRegistry = require("./agent-exec-registry.cjs");
 const usageStats = require("./usage-stats.cjs");
+const {
+  loadWorkspaceCheckpoint,
+  restoreWorkspaceCheckpoint,
+} = require("./workspace-checkpoint.cjs");
 
 const PROJECT_ROOT = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -188,6 +206,7 @@ cloudProviders.attachChatSettings(() => loadChatSettings());
 
 /** @type {Map<string, Set<(detail: unknown) => void>>} */
 const eventSubs = new Map();
+const intentRequests = new Map();
 
 export function subscribeEvent(channel, fn) {
   if (!eventSubs.has(channel)) eventSubs.set(channel, new Set());
@@ -195,7 +214,9 @@ export function subscribeEvent(channel, fn) {
   return () => eventSubs.get(channel)?.delete(fn);
 }
 
-export function broadcast(channel, detail) {
+const deltaBatcher = createDeltaBatcher();
+
+function deliver(channel, detail) {
   const subs = eventSubs.get(channel);
   if (!subs) return;
   for (const fn of subs) {
@@ -207,9 +228,28 @@ export function broadcast(channel, detail) {
   }
 }
 
+export function broadcast(channel, detail) {
+  const requestId = detail?.requestId;
+  if (channel === "message_delta" && requestId) {
+    // 同一回合的分片合并到一帧内发送，内容不变、顺序不变
+    deltaBatcher.push(
+      (text) => deliver("message_delta", { ...detail, content: text }),
+      requestId,
+      detail?.content,
+    );
+    return;
+  }
+  if (requestId && (channel === "agent_tool_event" || channel === "host_agent_run_state")) {
+    // 工具事件/状态不得早于它之前的文本增量
+    deltaBatcher.flush(requestId);
+  }
+  deliver(channel, detail);
+}
+
 setProjectRulesChangedEmitter((detail) =>
   broadcast("workspace:rules-changed", detail),
 );
+setGraphifyChangedEmitter((detail) => broadcast("workspace:graphify-changed", detail));
 
 cadBridge.init({
   loadWorkspace,
@@ -304,10 +344,38 @@ startTaskScheduler({
 agentExecRegistry.reconcileWorkingOnStartup();
 
 /** @type {Record<string, (...args: unknown[]) => Promise<unknown>>} */
+/**
+ * 续跑状态白名单：单 Agent、多 Agent、任务链和 MCP 共用同一形状。
+ * 只接受主循环真正会消费的字段；服务端持久化记录仍是最终真相源，
+ * 这里保留客户端状态用于“运行记录缺失但页面仍持有上下文”的场景。
+ */
+function normalizeHostResumeState(value) {
+  if (!value || typeof value !== "object") return undefined;
+  const out = {};
+  if (Array.isArray(value.todos)) out.todos = value.todos;
+  if (Array.isArray(value.toolTrace)) out.toolTrace = value.toolTrace.slice(-40);
+  if (value.verification && typeof value.verification === "object") out.verification = value.verification;
+  if (value.pendingMcpInvocation && typeof value.pendingMcpInvocation === "object") {
+    out.pendingMcpInvocation = value.pendingMcpInvocation;
+  }
+  if (value.proposal && typeof value.proposal === "object") out.proposal = value.proposal;
+  if (value.taskProgress && typeof value.taskProgress === "object") out.taskProgress = value.taskProgress;
+  if (Number.isFinite(Number(value.writeRevision))) {
+    out.writeRevision = Math.max(0, Math.floor(Number(value.writeRevision)));
+  }
+  if (Array.isArray(value.confirmedAppliedPaths)) {
+    out.confirmedAppliedPaths = value.confirmedAppliedPaths.map(String).filter(Boolean);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export const handlers = {
   "workspace:get": async () => {
     const w = loadWorkspace() ?? ensureDefaultWorkspace();
-    if (w) ensureWorkspaceInHistory(w);
+    if (w) {
+      ensureWorkspaceInHistory(w);
+      watchWorkspaceGraph(w);
+    }
     return w;
   },
 
@@ -323,6 +391,7 @@ export const handlers = {
     recordWorkspaceOpen(resolved);
     invalidateTsServiceCache();
     ensureProjectRulesWatcher();
+    watchWorkspaceGraph(resolved);
     broadcast("workspace:changed", { workspace: resolved });
     return resolved;
   },
@@ -338,6 +407,7 @@ export const handlers = {
 
   "workspace:clear": async () => {
     saveWorkspace(null);
+    watchWorkspaceGraph(null);
     invalidateTsServiceCache();
     ensureProjectRulesWatcher();
     broadcast("workspace:changed", { workspace: null });
@@ -347,6 +417,7 @@ export const handlers = {
   "reset:logout": async () => {
     try {
       const result = resetPersonalWorkbenchData();
+      watchWorkspaceGraph(loadWorkspace());
       broadcast("chat-settings:changed", {});
       broadcast("chat-sessions:changed", {});
       return { ok: true, cleared: result.cleared };
@@ -419,6 +490,8 @@ export const handlers = {
     return workspaceGraphifyQuery(body);
   },
   "workspace:graphifyStatus": async () => graphifyStatus(),
+  "workspace:graphifyPreview": async (args) => readWorkspaceGraphPreview(loadWorkspace(), args?.[0] || {}),
+  "workspace:graphifyLabels": async (args) => resolveWorkspaceGraphLabels(loadWorkspace(), args?.[0] || {}),
   "workspace:graphifyUpdateFiles": async (args) => {
     const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
     const paths = Array.isArray(body.paths) ? body.paths.map(String) : [];
@@ -432,7 +505,7 @@ export const handlers = {
     const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
     return searchCodeIndex(body);
   },
-  "workspace:codeIndexStatus": async () => codeIndexStatus(),
+  "workspace:codeIndexStatus": async () => codeIndexRuntimeStatus(),
   "workspace:codeIndexUpdateFiles": async (args) => {
     const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
     const paths = Array.isArray(body.paths) ? body.paths : [];
@@ -445,7 +518,7 @@ export const handlers = {
   "host-agent:prompt": async (args) => {
     const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
     const requestId = typeof body.requestId === "string" ? body.requestId.trim() : "";
-    return runHostAgentLoop({
+    const payload = {
       userLine: String(body.userLine || ""),
       priorMessages: Array.isArray(body.priorMessages) ? body.priorMessages : [],
       model: body.model || body.orchestratorModel,
@@ -456,6 +529,8 @@ export const handlers = {
       maxTurns: body.maxTurns,
       contextAppendix: typeof body.contextAppendix === "string" ? body.contextAppendix : "",
       requestId,
+      sessionId: typeof body.sessionId === "string" ? body.sessionId : undefined,
+      planId: typeof body.planId === "string" ? body.planId : undefined,
       allowWrites: typeof body.allowWrites === "boolean" ? body.allowWrites : undefined,
       autoApplyWrites:
         typeof body.autoApplyWrites === "boolean" ? body.autoApplyWrites : undefined,
@@ -465,20 +540,80 @@ export const handlers = {
       systemConstraint:
         typeof body.systemConstraint === "string" ? body.systemConstraint : "",
       requireAppliedWrite: body.requireAppliedWrite === true,
+      resumePendingAgentWork: body.resumePendingAgentWork === true,
+      resumeExistingOnly: body.resumeExistingOnly === true,
+      turnIntent: ["readonly", "write", "chat"].includes(body.turnIntent) ? body.turnIntent : undefined,
+      taskPrompt: typeof body.taskPrompt === "string" ? body.taskPrompt.slice(0, 4000) : undefined,
+      mcpIntentText: typeof body.mcpIntentText === "string" ? body.mcpIntentText : undefined,
+      resumeState: normalizeHostResumeState(body.resumeState),
+      workspaceRoot: loadWorkspace(),
+      resumeTransientFailure: body.resumeTransientFailure === true,
+      contextLevel:
+        body.contextLevel === "agent-full" || body.contextLevel === "slim-product"
+          ? body.contextLevel
+          : "none",
       allowedMcpServers: Array.isArray(body.allowedMcpServers)
         ? body.allowedMcpServers.map(String).filter(Boolean)
         : undefined,
-      onDelta: requestId
-        ? (chunk) => {
-            broadcast("message_delta", { requestId, content: chunk });
-          }
-        : undefined,
-      onToolEvent: requestId
-        ? (event) => {
-            broadcast("agent_tool_event", { requestId, event });
-          }
-        : undefined,
+    };
+    return startDurableHostAgentRun(payload, {
+      onDelta: (id, chunk) => {
+        broadcast("message_delta", { requestId: id, content: chunk });
+      },
+      onToolEvent: (id, event) => {
+        broadcast("agent_tool_event", { requestId: id, event });
+      },
+      onState: (status) => {
+        broadcast("host_agent_run_state", status);
+      },
     });
+  },
+  "host-agent:classifyIntent": async (args) => {
+    const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
+    const requestId = String(body.requestId || "").trim();
+    const active = requestId ? intentRequests.get(requestId) : undefined;
+    if (active) return active.result;
+    const controller = new AbortController();
+    const result = classifyHostTurnIntent({
+      requestId,
+      signal: controller.signal,
+      userLine: String(body.userLine || ""),
+      priorMessages: Array.isArray(body.priorMessages) ? body.priorMessages : [],
+      model: String(body.model || ""),
+      modelMode:
+        body.modelMode === "local-mcp" || body.modelMode === "claude-code"
+          ? body.modelMode
+          : undefined,
+      interactionMode:
+        body.interactionMode === "ask" ||
+        body.interactionMode === "plan" ||
+        body.interactionMode === "agent"
+          ? body.interactionMode
+          : "agent",
+      hasPendingAgentWork: body.hasPendingAgentWork === true,
+      hasCompletedAgentWork: body.hasCompletedAgentWork === true,
+      resumableRuns: Array.isArray(body.resumableRuns) ? body.resumableRuns : [],
+      proposals: Array.isArray(body.proposals)
+        ? body.proposals.filter((item) => typeof item?.id === "string" && typeof item?.objective === "string")
+        : [],
+    });
+    if (requestId) intentRequests.set(requestId, { controller, result });
+    try {
+      return await result;
+    } catch (error) {
+      if (controller.signal.aborted) return { ok: false, error: "已停止意图识别。" };
+      throw error;
+    } finally {
+      if (requestId) intentRequests.delete(requestId);
+    }
+  },
+  "host-agent:status": async (args) => {
+    const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
+    return getDurableHostAgentRunStatus(String(body.requestId || ""));
+  },
+  "host-agent:resolveContinuation": async (args) => {
+    const sessionId = String(args?.[0]?.sessionId || "").trim();
+    return resolveDurableHostContinuation(sessionId, loadWorkspace());
   },
   "host-agent:abort": async (args) => {
     const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
@@ -487,7 +622,12 @@ export const handlers = {
     if (source !== "user-stop") {
       return { ok: false, error: "拒绝无显式用户来源的任务取消请求。" };
     }
-    return abortHostAgent(id, { source });
+    const intentRequest = intentRequests.get(id);
+    if (intentRequest) {
+      intentRequest.controller.abort(new Error("已停止意图识别。"));
+      return { ok: true };
+    }
+    return abortDurableHostAgentRun(id, { source });
   },
   "claude-code:ensureCli": async () => ensureClaudeCliInstalled(),
   "workspace:runCommand": async (args) => {
@@ -594,6 +734,59 @@ export const handlers = {
           : "";
     return gitDiscardWorkspaceFile(rel);
   },
+  "workspace:restoreAgentCheckpoint": async (args) => {
+    const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
+    const id = String(body.id || "").trim();
+    if (!id) return { ok: false, restored: [], failed: [], error: "缺少 Agent 检查点 ID" };
+    try {
+      const checkpoint = loadWorkspaceCheckpoint(PROJECT_DATA_DIR, id);
+      const activeWorkspace = loadWorkspace();
+      if (
+        !activeWorkspace ||
+        path.resolve(String(checkpoint.workspaceRoot || "")) !== path.resolve(activeWorkspace)
+      ) {
+        return {
+          ok: false,
+          restored: [],
+          failed: [],
+          error: "检查点不属于当前工作区，已拒绝恢复",
+        };
+      }
+      const requested = Array.isArray(body.paths)
+        ? new Set(body.paths.map((item) => String(item || "").replace(/\\/g, "/")).filter(Boolean))
+        : null;
+      const selected = requested?.size
+        ? {
+            ...checkpoint,
+            changes: checkpoint.changes.filter((change) => requested.has(change.path)),
+          }
+        : checkpoint;
+      if (!selected.changes.length) {
+        return { ok: false, restored: [], failed: [], error: "检查点中没有匹配的文件" };
+      }
+      const result = restoreWorkspaceCheckpoint(selected);
+      if (result.restored.length) {
+        try { await updateCodeIndexForFiles(result.restored); } catch { /* 下一次检索会重建 */ }
+        markGraphifyNeedsUpdate(result.restored);
+        broadcast("workspace:changed", { workspace: activeWorkspace, paths: result.restored });
+      }
+      return {
+        ok: result.failed.length === 0,
+        restored: result.restored,
+        failed: result.failed,
+        error: result.failed.length
+          ? `${result.failed.length} 个文件在 Agent 修改后又发生变化，未覆盖这些新内容。`
+          : null,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        restored: [],
+        failed: [],
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  },
   "workspace:gitRemoteSync": async (args) => {
     const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
     return gitRemoteSync(body.action);
@@ -636,7 +829,7 @@ export const handlers = {
       }
     }
     const r = saveChatSessions(body);
-    broadcast("chat-sessions:changed", body);
+    if (r.ok) broadcast("chat-sessions:changed", body);
     return r;
   },
 
@@ -940,6 +1133,7 @@ export const handlers = {
       ok: true,
       configPath: read.path,
       snapshot,
+      toolResults: loadMcpToolResults(read.path),
       missing: read.missing === true,
     };
   },
@@ -968,12 +1162,34 @@ export const handlers = {
       broadcast("desktop:openBrowser", { url: browserUrl });
     }
 
+    const { spawn, execFile } = await import("node:child_process");
+    // 打包版的 Bridge 本身就跑在应用可执行文件里：直接拉起同一可执行文件，
+    // 不能再走仓库 desktop/node_modules/.bin/electron（那是开发态路径）。
+    if (IS_PACKAGED_RUNTIME) {
+      const env = {
+        ...process.env,
+        CLAUDE_ORCHESTRATOR_BROWSER_HOST_ONLY: browserHostOnly ? "1" : "",
+      };
+      // Bridge 进程带着 ELECTRON_RUN_AS_NODE=1；不清掉会以纯 Node 启动并立刻退出
+      delete env.ELECTRON_RUN_AS_NODE;
+      try {
+        const child = spawn(process.execPath, [], {
+          cwd: path.dirname(process.execPath),
+          detached: true,
+          stdio: "ignore",
+          env,
+        });
+        child.unref();
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    }
     const electronBin = path.join(PROJECT_ROOT, "desktop/node_modules/.bin/electron");
     const desktopDir = path.join(PROJECT_ROOT, "desktop");
     if (!fs.existsSync(electronBin)) {
       return { ok: false, error: "未安装 desktop 依赖，请运行 npm run desktop:install" };
     }
-    const { spawn, execFile } = await import("node:child_process");
     try {
       const child = spawn(electronBin, ["."], {
         cwd: desktopDir,
@@ -1249,7 +1465,9 @@ export const handlers = {
   },
 
   /** AST 更新结构索引并导出 HTML（需本机 graphify） */
-  "workspace:buildGraph": async () => buildWorkspaceGraph(),
+  "workspace:buildGraph": async (args) => args?.[0]?.exportHtml === false
+    ? updateWorkspaceGraphAst()
+    : buildWorkspaceGraph(),
 
   /** 生成状态着色图 HTML */
   "workspace:buildStatusViz": async () => {
@@ -1444,35 +1662,8 @@ export const handlers = {
 
   "cloud-providers:getModelPools": async () => {
     try {
-      let settings = loadChatSettings();
-      // 本地池与本机 Ollama /api/tags 求交：选择器与调用同一范围，禁止未安装标签
-      const pools =
-        typeof cloudProviders.buildModelPoolsInstalled === "function"
-          ? await cloudProviders.buildModelPoolsInstalled(settings)
-          : cloudProviders.buildModelPools(settings);
-      // tags 可达时把设置里的残留未安装标签写回剔除（下次无需再靠测试连接）
-      if (
-        typeof cloudProviders.pruneLocalModelsAgainstInstalled === "function" &&
-        Array.isArray(pools.ollamaTags) &&
-        pools.ollamaTags.length
-      ) {
-        const pruned = cloudProviders.pruneLocalModelsAgainstInstalled(
-          settings,
-          pools.ollamaTags,
-        );
-        let next = pruned.settings;
-        let changed = pruned.changed;
-        const tagsKey = JSON.stringify(pools.ollamaTags);
-        const prevKey = JSON.stringify(settings.lastSuccessfulOllamaTags || []);
-        if (tagsKey !== prevKey) {
-          next = { ...next, lastSuccessfulOllamaTags: [...pools.ollamaTags] };
-          changed = true;
-        }
-        if (changed) {
-          saveChatSettings(next);
-          settings = next;
-        }
-      }
+      const settings = loadChatSettings({ persistMigrations: false });
+      const pools = await cloudProviders.buildModelPoolsInstalled(settings);
       return { ok: true, ...pools };
     } catch (e) {
       return {

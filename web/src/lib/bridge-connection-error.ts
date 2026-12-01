@@ -25,18 +25,31 @@ export function formatRpcInterruptedError(): string {
   return RPC_REQUEST_INTERRUPTED;
 }
 
+/** 打包版运行时端口由 preload 动态注入；开发/Web 模式没有该全局，退回 Vite 注入值 */
+function readRuntimePort(key: "httpPort" | "uiPort" | "wsPort"): number {
+  if (typeof window === "undefined") return 0;
+  const value = Number(window.__WORKBENCH_RUNTIME_PORTS__?.[key]);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
 /** 与 server/bridge-constants.mjs 同源：Vite 在 vite.config 注入 VITE_WORKBENCH_* */
 export function getWorkbenchHttpPort(): number {
+  const runtimePort = readRuntimePort("httpPort");
+  if (runtimePort) return runtimePort;
   const fromEnv = Number(import.meta.env.VITE_WORKBENCH_HTTP_PORT);
   return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 18790;
 }
 
 export function getWorkbenchUiPort(): number {
+  const runtimePort = readRuntimePort("uiPort");
+  if (runtimePort) return runtimePort;
   const fromEnv = Number(import.meta.env.VITE_WORKBENCH_UI_PORT);
   return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 5188;
 }
 
 export function getWorkbenchWsPort(): number {
+  const runtimePort = readRuntimePort("wsPort");
+  if (runtimePort) return runtimePort;
   const fromEnv = Number(import.meta.env.VITE_WORKBENCH_WS_PORT);
   return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 18789;
 }

@@ -43,11 +43,15 @@ export function estimateMessagesTokens(messages) {
 
 /**
  * @param {any[]} messages — user/assistant（可含 system，会被忽略进摘要体）
+ * @param {{ minMessages?: number }} [opts]
+ *   minMessages：最少多少条对话才值得生成摘要。工具环内旧结果占满窗口时，
+ *   摘要体可能只有少量 assistant 说明；此时仍应压缩，否则窗口无法释放。
  * @returns {{ summary: string, keptFrom: number, archiveHint?: string } | null}
  */
-export function buildStructuredCompactSummary(messages) {
+export function buildStructuredCompactSummary(messages, opts = {}) {
   const body = (messages || []).filter((m) => m.role === 'user' || m.role === 'assistant')
-  if (body.length < COMPACT_KEEP_RECENT_TURNS + 2) return null
+  const minMessages = Math.max(1, Number(opts.minMessages) || (COMPACT_KEEP_RECENT_TURNS + 2))
+  if (body.length < minMessages) return null
 
   const goals = []
   const tech = []
@@ -147,7 +151,7 @@ export function shouldAutoCompact(chars, opts = {}) {
 export function compactDialogueBody(dialogue, opts = {}) {
   const body = (dialogue || []).filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
   const beforeChars = estimateMessagesChars(dialogue || [])
-  const built = buildStructuredCompactSummary(body)
+  const built = buildStructuredCompactSummary(body, { minMessages: opts.minMessages })
   if (!built) return null
 
   const force = Boolean(opts.force)

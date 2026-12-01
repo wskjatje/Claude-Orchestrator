@@ -85,10 +85,9 @@ try {
 }
 
 const bridge = fs.readFileSync(path.join(root, 'server/cad-bridge.cjs'), 'utf8')
-assert(/finalizeChainStepWrite/.test(bridge), 'bridge: finalizeChainStepWrite')
-assert(/CHAIN_WRITE_FENCE_NUDGE/.test(bridge), 'bridge: fence nudge')
-assert(/classifyTurnIntent/.test(bridge), 'bridge: write-intent gate')
-assert(/【写盘·Cursor】/.test(bridge), 'bridge: CHAIN_REPLY_HINT Cursor write')
+assert(/runWorkspaceSubagent/.test(bridge), 'bridge: 委派复用 Host 编辑执行器')
+assert(!/CHAIN_WRITE_FENCE_NUDGE|finalizeChainStepWrite/.test(bridge), 'bridge: 委派没有正文围栏执行路径')
+assert(/const allowWrites = !synthesis && turn.allowWrites/.test(bridge), 'bridge: 按回合策略授权，汇总只读')
 assert(!/ensureChainArtifact:\s*true/.test(bridge), 'bridge: no ensureChainArtifact:true')
 assert(
   /ensure\*Artifact 已废除/.test(bridge),

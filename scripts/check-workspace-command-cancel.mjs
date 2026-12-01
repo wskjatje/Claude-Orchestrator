@@ -48,6 +48,41 @@ try {
   const { workspaceRunCommand, abortWorkspaceRunCommand } = await import('../server/workspace-run-command.mjs')
   store.saveWorkspace(workspace)
 
+  const pipeline = await workspaceRunCommand({
+    command: "node -e 'console.error(\"stage failed\"); process.exit(17)' 2>&1 | tail -1",
+    mode: 'agent',
+  })
+  assert.equal(pipeline.ok, false)
+  assert.equal(pipeline.exitCode, 17)
+  assert.match(pipeline.output, /stage failed/)
+
+  const { runTool } = await import('../server/host-agent-loop.mjs')
+  const envDir = path.join(workspace, '.venv')
+  const python = path.join(envDir, 'bin', 'python')
+  fs.mkdirSync(path.dirname(python), { recursive: true })
+  fs.writeFileSync(path.join(envDir, 'pyvenv.cfg'), 'home = fixture\n')
+  fs.writeFileSync(path.join(workspace, 'pytest.ini'), '[pytest]\n')
+  fs.symlinkSync('missing-interpreter', python)
+  const ctx = { root: workspace, mode: 'agent', userLine: '检查项目现有测试', writtenPaths: new Set(), readPaths: new Set() }
+  const unavailable = await runTool('run_command', { command: 'python3 -m pytest tests -q' }, ctx)
+  assert.equal(unavailable.errorCode, 'verification-unavailable')
+  assert.equal(ctx.verification.status, 'unavailable')
+  assert.equal(unavailable.exitCode, undefined, '损坏环境应在启动命令前发现')
+  assert.equal((await runTool('run_tests', {}, ctx)).error, unavailable.error)
+
+  fs.unlinkSync(python)
+  fs.writeFileSync(python, '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 })
+  const test = await runTool('run_command', { command: 'python3 -m pytest tests -q' }, ctx)
+  assert.equal(test.requestedCommand, 'python3 -m pytest tests -q')
+  assert.match(test.command, /\.venv\/bin\/python/)
+  assert.match(test.output, /-m\npytest\ntests\n-q/)
+  assert.equal(ctx.verification.status, 'passed')
+
+  fs.writeFileSync(python, '#!/bin/sh\necho "fixture python: No module named pytest" >&2\nexit 1\n')
+  const missingRunner = await runTool('run_tests', {}, ctx)
+  assert.equal(missingRunner.errorCode, 'verification-unavailable')
+  assert.equal(ctx.verification.status, 'unavailable')
+
   const requestId = `cancel-fixture-${process.pid}`
   const pending = workspaceRunCommand({
     command: `node long-runner.mjs child.pid`,

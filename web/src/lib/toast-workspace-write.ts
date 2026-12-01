@@ -23,6 +23,7 @@ export function toastWorkspaceWriteSuccess(
     refreshDiff?: () => void | Promise<void>;
     refreshFiles?: () => void | Promise<void>;
     writtenPaths?: string[];
+    checkpointId?: string;
     /** 默认 false：不自动打开源代码管理（对齐 Cursor） */
     autoOpenScm?: boolean;
     /** 默认 false：不自动打开首个写入文件 */
@@ -41,7 +42,7 @@ export function toastWorkspaceWriteSuccess(
   const openReview = opts?.autoOpenReview === true;
   if (opts?.writtenPaths?.length) {
     markRecentlyWrittenPaths(opts.writtenPaths);
-    trackAgentWrittenPaths(opts.writtenPaths);
+    trackAgentWrittenPaths(opts.writtenPaths, opts.checkpointId);
     const planPath = opts.writtenPaths.find((p) => isPlanDocumentPath(p));
     if (planPath) {
       trackComposerCanvasPlan(planPath);

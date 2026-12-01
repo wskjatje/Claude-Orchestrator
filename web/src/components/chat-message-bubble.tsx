@@ -1,6 +1,9 @@
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { Play } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getSecondTick, subscribeSecondTick } from "@/lib/second-ticker";
 import { ChatAssistantContent } from "@/components/chat-assistant-content";
+import { toolActivityLabel } from "@/components/chat-tool-activity";
 import { ChatMessageContextMenu } from "@/components/chat-message-context-menu";
 import { ChatUserMessageBody } from "@/components/chat-user-message-body";
 import { CopyTextButton } from "@/components/copy-text-button";
@@ -16,11 +19,18 @@ import {
   softenStoredAssistantFailure,
   softenStoredRequestError,
 } from "@/lib/turn-write-close";
+import {
+  splitAgentFailureForDisplay,
+  stripSyntheticFailureSummary,
+} from "@/lib/agent-failure-hint";
+import { requestTaskResume } from "@/lib/plan-build-request";
 
 export type ChatBubbleMessage = {
   role: "user" | "assistant";
   name?: string;
   time?: string;
+  startedAtMs?: number;
+  latencyMs?: number;
   content: string;
   attachments?: UserImageAttachment[];
   terminalSnippets?: TerminalSelectionPayload[];
@@ -64,6 +74,100 @@ function UserMessageBody({
   );
 }
 
+function formatWorkedFor(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours) return `${hours}h ${minutes}m ${seconds}s`;
+  if (minutes) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+/** Cursor 状态行文本的最小保持时间：工具切换再快也不制造闪烁 */
+const RUN_LABEL_HOLD_MS = 1500;
+
+/**
+ * 对齐 Cursor 的 TextRoll(minHoldMs)：新文案至少等待一个保持窗口再替换，
+ * 窗口内到达的更新只记下最新一条，到点统一提交，避免逐秒/逐工具抖动。
+ */
+function useStableRunLabel(label: string, holdMs = RUN_LABEL_HOLD_MS): string {
+  const latest = useRef(label);
+  latest.current = label;
+  const [shown, setShown] = useState(label);
+  const shownSince = useRef(Date.now());
+  useEffect(() => {
+    if (label === shown) return;
+    const delay = Math.max(0, shownSince.current + holdMs - Date.now());
+    const handle = setTimeout(() => {
+      shownSince.current = Date.now();
+      setShown(latest.current);
+    }, delay);
+    return () => clearTimeout(handle);
+  }, [label, shown, holdMs]);
+  return shown;
+}
+
+function AgentWorkedFor({
+  startedAtMs,
+  latencyMs,
+  running,
+  failed,
+  agentTurn,
+  showOutcome = true,
+}: {
+  startedAtMs?: number;
+  latencyMs?: number;
+  running: boolean;
+  failed: boolean;
+  agentTurn?: AgentTurnMeta;
+  /** 错误块已说明失败原因时不再重复「执行未完成」标签（对齐 Cursor 状态行） */
+  showOutcome?: boolean;
+}) {
+  const [now, setNow] = useState(getSecondTick);
+  useEffect(() => {
+    if (!running || !startedAtMs) return;
+    setNow(Date.now());
+    // 共用全局秒表：多个并发会话只维护一个定时器
+    return subscribeSecondTick(setNow);
+  }, [running, startedAtMs]);
+  const events = agentTurn?.streamEvents || [];
+  const activeTool = running
+    ? [...events].reverse().find((event) => event.type === "tool" && event.status === "running")
+    : undefined;
+  // Cursor 运行态只显示当前动作（最新工具行）或 Working，不展示逐秒耗时
+  const actionText = running
+    ? activeTool
+      ? [toolActivityLabel(activeTool.tool || activeTool.name || "工具"), activeTool.path || activeTool.arg]
+          .filter(Boolean).join(" · ")
+      : "Working"
+    : "";
+  const stableAction = useStableRunLabel(actionText);
+  const elapsed = latencyMs ?? (startedAtMs ? Math.max(0, now - startedAtMs) : 0);
+  if (!elapsed && !running) return null;
+  const failedTools = events.filter(
+    (event) => event.type === "tool" && event.status === "fail",
+  ).length;
+  if (running) {
+    return (
+      <div className="chat-agent-run-status" data-run-state="running">
+        <span className="chat-agent-run-spinner" aria-hidden="true" />
+        <span className="chat-agent-run-current">{stableAction}</span>
+      </div>
+    );
+  }
+  return (
+    <div className="chat-agent-run-status" data-run-state={failed ? "failed" : "completed"}>
+      <span className="chat-agent-worked-for">Worked for {formatWorkedFor(elapsed)}</span>
+      {failed && showOutcome ? (
+        <span className="chat-agent-run-outcome chat-agent-run-outcome--failed">执行未完成</span>
+      ) : null}
+      {agentTurn?.writtenPaths?.length ? <span className="chat-agent-run-outcome">{agentTurn.writtenPaths.length} files changed</span> : null}
+      {failedTools ? <span className="chat-agent-run-outcome">{failedTools} failed tools</span> : null}
+    </div>
+  );
+}
+
 function WaitingReply({ modelName }: { modelName: string }) {
   return (
     <div
@@ -77,28 +181,8 @@ function WaitingReply({ modelName }: { modelName: string }) {
         <span className="thinking-dot" />
       </span>
       <span className="chat-waiting-label text-[12px] tracking-tight">Thinking</span>
-      <span className="chat-waiting-model truncate text-[11px] opacity-55">{modelName}</span>
     </div>
   );
-}
-
-/** 通道徽章用户层文案（title 仍保留技术通道说明） */
-function backendBadgeLabel(
-  backend: string | undefined,
-  mcpUsed?: boolean,
-): { label: string; title: string } {
-  if (backend === "cli") {
-    return { label: "Agent", title: "执行通道：Claude Code CLI" };
-  }
-  if (backend === "local") {
-    return mcpUsed
-      ? { label: "本地 · MCP", title: "执行通道：本地编排（已调用 MCP 工具）" }
-      : { label: "本地", title: "执行通道：本地编排（未调用 MCP 工具）" };
-  }
-  if (backend === "host") {
-    return { label: "Host", title: "执行通道：Host 工具环" };
-  }
-  return { label: "直聊", title: "执行通道：直聊问答" };
 }
 
 function MessageBubbleInner({
@@ -176,6 +260,7 @@ function MessageBubbleInner({
   }
 
   const softenedError = softenStoredRequestError(m.requestErrorDetail);
+  const failDisplay = softenedError.text ? splitAgentFailureForDisplay(softenedError.text) : null;
   const forceReadonly = shouldForceReadonlyAssistantDisplay({
     userLine: priorUserLine || "",
     suppressFileEdits: m.suppressFileEdits,
@@ -187,18 +272,27 @@ function MessageBubbleInner({
       : softenStoredAssistantFailure(
           forceReadonly ? sanitizeReadonlyAssistantContent(m.content) : m.content,
         );
+  /** 失败横幅已说明进度时，正文不再重复合成的「执行未完成」段 */
+  const shownContent = failDisplay
+    ? stripSyntheticFailureSummary(displayContent)
+    : displayContent;
   const displayAgentTurn = forceReadonly
     ? stripAgentTurnForReadonlyDisplay(m.agentTurn)
     : m.agentTurn;
   const suppressEdits = Boolean(forceReadonly || m.requestError || m.suppressFileEdits);
-  // 仅真实直聊通道显示「直聊」；requestError 不再误标直聊（编排/tools 失败常见）
-  const showDirectBadge = m.localChannel === "direct";
+  /** 对齐 Cursor：可续跑的错误回合把「继续此任务」作为操作 chip 贴在错误标题行，而不是另起按钮 */
+  const canResumeInline = Boolean(
+    failDisplay &&
+      displayAgentTurn?.backend === "host" &&
+      displayAgentTurn.status === "incomplete" &&
+      displayAgentTurn.requestId,
+  );
 
   return (
     <ChatMessageContextMenu
       role="assistant"
       rowRef={rowRef}
-      content={displayContent}
+      content={shownContent}
       hasDesktopApi={hasDesktopApi}
       onWriteToWorkspace={onWriteToWorkspace}
       onGenerateChain={onGenerateChain}
@@ -226,55 +320,15 @@ function MessageBubbleInner({
       data-history-index={m.historyIndex != null ? String(m.historyIndex) : undefined}
     >
       <div className="group/bubble chat-message-col chat-message-col--wide">
-        <div className="chat-message-meta">
-          <span className="assistant-name">{m.name ?? "assistant"}</span>
-          {m.time ? <span className="chat-message-time">{m.time}</span> : null}
-          {showDirectBadge ? (
-            <span
-              className="chat-backend-badge"
-              title="执行通道：直聊问答（未使用 MCP/写盘工具）"
-            >
-              直聊
-            </span>
-          ) : displayAgentTurn?.backend ? (
-            (() => {
-              const b = backendBadgeLabel(displayAgentTurn.backend, displayAgentTurn.mcpUsed);
-              return (
-                <span className="chat-backend-badge" title={b.title}>
-                  {b.label}
-                </span>
-              );
-            })()
-          ) : null}
-          {m.toolsTrace &&
-          Array.isArray(m.toolsTrace.offered) &&
-          m.toolsTrace.called === 0 ? (
-            <span
-              className="chat-backend-badge"
-              title={
-                m.toolsTrace.offered.length
-                  ? `本轮已向模型提供工具，但未发起任何 tool_calls：${m.toolsTrace.offered.join("、")}`
-                  : "本轮工具环已进入，模型未发起任何 tool_calls"
-              }
-              data-tools-trace="zero-call"
-            >
-              未调用工具
-            </span>
-          ) : null}
-          {!suppressEdits && displayAgentTurn?.mcpUsed && displayAgentTurn.backend !== "local" ? (
-            <span
-              className="chat-backend-badge chat-backend-badge--accent"
-              title="本轮轨迹中调用了 MCP 工具"
-            >
-              MCP
-            </span>
-          ) : null}
-          {displayContent !== "__WAITING__" ? (
+        {/* Cursor 不在每条回复上挂模型名/时间/通道徽章；只保留悬停复制 */}
+        <div className="chat-message-meta chat-message-meta--copy">
+          {shownContent !== "__WAITING__" ? (
             <CopyTextButton
-              text={displayContent}
+              text={shownContent}
               label="复制"
               copiedLabel="已复制"
               size="xs"
+              iconOnly
               className="copy-text-btn"
             />
           ) : null}
@@ -289,17 +343,22 @@ function MessageBubbleInner({
               "chat-bubble-assistant--error",
           )}
         >
-          {softenedError.text ? (
-            <div className="chat-assistant-fail-banner" role="alert">
-              {softenedError.text}
-            </div>
-          ) : null}
-          {displayContent === "__WAITING__" ? (
-            <WaitingReply modelName={m.name ?? "assistant"} />
+          <AgentWorkedFor
+            startedAtMs={m.startedAtMs}
+            latencyMs={m.latencyMs}
+            running={Boolean(m.startedAtMs && m.latencyMs == null)}
+            failed={m.requestError === true}
+            agentTurn={displayAgentTurn}
+            showOutcome={!failDisplay}
+          />
+          {shownContent === "__WAITING__" && !displayAgentTurn?.streamEvents?.length ? (
+            m.startedAtMs ? null : <WaitingReply modelName={m.name ?? "assistant"} />
           ) : (
             <ChatAssistantContent
-              content={displayContent}
+              content={shownContent === "__WAITING__" ? "" : shownContent}
               agentTurn={displayAgentTurn}
+              running={Boolean(m.startedAtMs && m.latencyMs == null)}
+              resumeActionInline={canResumeInline}
               suppressFileEdits={suppressEdits}
               onContentPatch={
                 m.historyIndex != null && onAssistantContentPatch && !m.requestError && !suppressEdits
@@ -308,6 +367,37 @@ function MessageBubbleInner({
               }
             />
           )}
+          {/* 错误块放在回合内容之后（对齐 Cursor），并内联续跑操作 */}
+          {failDisplay ? (
+            <div className="chat-assistant-fail-banner" role="alert">
+              <div className="chat-assistant-fail-head">
+                {failDisplay.title ? (
+                  <span className="chat-assistant-fail-title">{failDisplay.title}</span>
+                ) : null}
+                {canResumeInline ? (
+                  <button
+                    type="button"
+                    className="chat-resume-chip"
+                    onClick={() =>
+                      requestTaskResume(
+                        displayAgentTurn!.requestId!,
+                        displayAgentTurn!.execution?.interactionMode,
+                      )
+                    }
+                  >
+                    <Play className="chat-resume-chip-icon" aria-hidden />
+                    继续此任务
+                  </button>
+                ) : null}
+              </div>
+              {failDisplay.detail ? (
+                <div className="chat-assistant-fail-text">{failDisplay.detail}</div>
+              ) : null}
+              {failDisplay.hint ? (
+                <div className="chat-assistant-fail-hint">{failDisplay.hint}</div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -344,6 +434,8 @@ function agentTurnEqual(a?: AgentTurnMeta, b?: AgentTurnMeta): boolean {
   if (!a || !b) return false;
   return (
     a.backend === b.backend &&
+    a.structuredResult === b.structuredResult &&
+    a.status === b.status &&
     a.mcpUsed === b.mcpUsed &&
     a.verified === b.verified &&
     a.summary === b.summary &&
@@ -378,6 +470,8 @@ export const MessageBubble = memo(MessageBubbleInner, (prev, next) => {
     prev.m.historyIndex === next.m.historyIndex &&
     prev.m.requestError === next.m.requestError &&
     prev.m.requestErrorDetail === next.m.requestErrorDetail &&
+    prev.m.startedAtMs === next.m.startedAtMs &&
+    prev.m.latencyMs === next.m.latencyMs &&
     prev.m.suppressFileEdits === next.m.suppressFileEdits &&
     prev.m.localChannel === next.m.localChannel &&
     prev.m.toolsTrace?.called === next.m.toolsTrace?.called &&

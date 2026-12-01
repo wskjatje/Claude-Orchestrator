@@ -167,12 +167,49 @@ function finalizeWorkspaceCheckpoint(checkpoint, options = {}) {
   }
 }
 
-function restoreWorkspaceCheckpoint(finalized) {
-  if (!finalized?.ok || !Array.isArray(finalized.changes)) {
-    return { restored: [], failed: [{ path: '', error: finalized?.error || '检查点不可用' }] }
+/**
+ * 将 Agent 每次写入时已捕获的目标文件快照转为可持久化检查点。
+ * 只保存真正被 Agent 修改的文件，不复制整个工作区。
+ */
+function finalizeTargetedWorkspaceCheckpoint(options) {
+  const root = path.resolve(String(options?.workspaceRoot || ''))
+  const snapshots = options?.snapshots instanceof Map ? options.snapshots : new Map()
+  const changes = []
+  for (const [rawRel, snapshot] of snapshots) {
+    const rel = String(rawRel || '').replace(/\\/g, '/')
+    if (!shouldCheckpointPath(rel)) continue
+    const beforeContent = Buffer.isBuffer(snapshot?.before)
+      ? snapshot.before
+      : Buffer.from(String(snapshot?.before ?? ''), 'utf8')
+    changes.push({
+      path: rel,
+      before: snapshot?.isNewFile
+        ? null
+        : {
+            content: beforeContent,
+            mode: snapshot?.originalMode,
+            fingerprint: createHash('sha256').update(beforeContent).digest('hex'),
+          },
+      afterFingerprint: snapshot?.lastWrittenFingerprint ?? null,
+    })
   }
-  const restored = []
+  return {
+    ok: true,
+    id: safeCheckpointId(options?.id),
+    workspaceRoot: root,
+    createdAt: options?.createdAt || new Date().toISOString(),
+    finalizedAt: new Date().toISOString(),
+    changes,
+  }
+}
+
+function prepareCheckpointRestore(finalized) {
+  if (!finalized?.ok || !Array.isArray(finalized.changes)) {
+    return { prepared: [], failed: [{ path: '', error: finalized?.error || '检查点不可用' }] }
+  }
   const failed = []
+  const prepared = []
+  // 先完整预检再动盘：任一路径发生外部变化，整组 Undo 都不执行，避免移动等关联操作只恢复一半。
   for (const change of [...finalized.changes].reverse()) {
     const abs = resolveSafeWorkspacePath(finalized.workspaceRoot, change.path, {
       normalizeModelPaths: false,
@@ -184,9 +221,29 @@ function restoreWorkspaceCheckpoint(finalized) {
     try {
       const current = fs.existsSync(abs) ? fingerprintFile(abs) : null
       if (current !== change.afterFingerprint) {
-        failed.push({ path: change.path, error: '文件在检查点完成后又被修改，已跳过恢复' })
+        failed.push({ path: change.path, error: '文件在检查点完成后又被修改' })
         continue
       }
+      prepared.push({ change, abs })
+    } catch (error) {
+      failed.push({ path: change.path, error: error?.message || String(error) })
+    }
+  }
+  return { prepared, failed }
+}
+
+function checkWorkspaceCheckpoint(finalized) {
+  const { failed } = prepareCheckpointRestore(finalized)
+  return { ok: failed.length === 0, failed }
+}
+
+function restoreWorkspaceCheckpoint(finalized) {
+  const { prepared, failed } = prepareCheckpointRestore(finalized)
+  const restored = []
+  if (failed.length) return { restored, failed }
+
+  for (const { change, abs } of prepared) {
+    try {
       if (!change.before) {
         fs.rmSync(abs, { force: true })
       } else {
@@ -263,7 +320,9 @@ function loadWorkspaceCheckpoint(dataDir, id = '') {
 module.exports = {
   captureWorkspaceCheckpoint,
   finalizeWorkspaceCheckpoint,
+  finalizeTargetedWorkspaceCheckpoint,
   restoreWorkspaceCheckpoint,
+  checkWorkspaceCheckpoint,
   saveWorkspaceCheckpoint,
   loadWorkspaceCheckpoint,
 }

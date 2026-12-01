@@ -1,8 +1,9 @@
 import { memo, useEffect, useState, type ReactNode, type Ref } from "react";
 import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { WorkbenchProblemsProvider } from "@/contexts/workbench-problems-context";
-import { WorkbenchWorkspaceProvider } from "@/contexts/workbench-workspace-context";
+import { WorkbenchWorkspaceProvider, useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
 import { WorkbenchComposerBridgeProvider } from "@/contexts/workbench-composer-bridge-context";
 import { WorkbenchTerminalBridgeProvider } from "@/contexts/workbench-terminal-bridge-context";
 import { WorkbenchComposerFileSync } from "@/components/workbench-composer-file-sync";
@@ -116,6 +117,7 @@ export function WorkbenchMainLayout({
 
   return (
     <WorkbenchWorkspaceProvider>
+      <WorkbenchGraphLaunch />
       <WorkbenchComposerFileSync />
       <WorkbenchQuickOpenHost />
       <WorkbenchCommandPaletteHost />
@@ -181,6 +183,20 @@ export function WorkbenchMainLayout({
       </WorkbenchComposerBridgeProvider>
     </WorkbenchWorkspaceProvider>
   );
+}
+
+function WorkbenchGraphLaunch() {
+  const graphView = useSearch({ from: "/", select: search => search.graphView });
+  const navigate = useNavigate({ from: "/" });
+  const { openBrowserTab } = useWorkbenchWorkspace();
+  useEffect(() => {
+    if (!graphView) return;
+    const url = new URL("/workspace-graph", window.location.origin);
+    if (graphView !== "graph") url.searchParams.set("view", graphView);
+    openBrowserTab(url.href, { label: graphView === "graph" ? "项目图谱" : "项目状态图谱" });
+    void navigate({ search: previous => ({ ...previous, graphView: undefined }), replace: true, resetScroll: false });
+  }, [graphView, navigate, openBrowserTab]);
+  return null;
 }
 
 function WorkbenchQuickOpenHost() {

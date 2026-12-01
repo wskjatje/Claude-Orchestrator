@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import { applySearchReplace } from '../server/host-agent-loop.mjs'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { applySearchReplace, runTool } from '../server/host-agent-loop.mjs'
 
 const exact = applySearchReplace('const a = 1\n', 'const a = 1', 'const a = 2', false)
 assert.equal(exact.ok, true)
@@ -91,5 +94,75 @@ const ambiguousTemplatePlaceholder = applySearchReplace(
 )
 assert.equal(ambiguousTemplatePlaceholder.ok, false)
 assert.match(ambiguousTemplatePlaceholder.error, /not unique/)
+
+const alreadyApplied = applySearchReplace(
+  'import logging\nfrom api_server.exceptions import BaseBusinessException\n',
+  'import log\nfrom api_server.exceptions import BaseBusinessException',
+  'import logging\nfrom api_server.exceptions import BaseBusinessException',
+  false,
+)
+assert.equal(alreadyApplied.ok, true)
+assert.equal(alreadyApplied.already_applied, true)
+assert.equal(alreadyApplied.strategy, 'already_applied')
+assert.equal(alreadyApplied.replacements, 0)
+assert.equal(
+  alreadyApplied.content,
+  'import logging\nfrom api_server.exceptions import BaseBusinessException\n',
+)
+
+const alreadyAppliedAmbiguous = applySearchReplace(
+  'alpha\nalpha\n',
+  'beta',
+  'alpha',
+  false,
+)
+assert.equal(alreadyAppliedAmbiguous.ok, false)
+assert.match(alreadyAppliedAmbiguous.error, /old_string not found/)
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'host-idempotent-edit-'))
+try {
+  fs.writeFileSync(path.join(temp, 'a.txt'), 'target-a\n', 'utf8')
+  fs.writeFileSync(path.join(temp, 'b.txt'), 'target-b\n', 'utf8')
+  const ctx = {
+    root: temp,
+    mode: 'agent',
+    deferredWrites: [],
+    writtenPaths: new Set(),
+    confirmedAppliedPaths: new Set(),
+    readPaths: new Set(),
+    readSnapshots: new Map(),
+    readCoverage: new Map(),
+    rollbackSnapshots: new Map(),
+    filePatches: [],
+    identifierSearches: new Map(),
+    ranVerify: true,
+    verificationPassed: true,
+    requestId: '',
+  }
+  const single = await runTool('search_replace', {
+    path: 'a.txt',
+    old_string: 'source-a',
+    new_string: 'target-a',
+  }, ctx)
+  assert.equal(single.ok, true)
+  assert.equal(single.already_applied, true)
+  assert.deepEqual([...ctx.confirmedAppliedPaths], ['a.txt'])
+  assert.equal(ctx.writtenPaths.size, 0, 'already_applied must not rewrite the file')
+  assert.equal(ctx.verificationPassed, false, 'already_applied still requires verification')
+
+  const multi = await runTool('multi_edit', {
+    edits: [
+      { path: 'a.txt', old_string: 'source-a', new_string: 'target-a' },
+      { path: 'b.txt', old_string: 'source-b', new_string: 'target-b' },
+    ],
+  }, ctx)
+  assert.equal(multi.ok, true)
+  assert.deepEqual(multi.written, [])
+  assert.deepEqual(new Set(multi.already_applied), new Set(['a.txt', 'b.txt']))
+  assert.equal(ctx.writtenPaths.size, 0, 'idempotent multi_edit must not rewrite files')
+  assert.deepEqual(ctx.confirmedAppliedPaths, new Set(['a.txt', 'b.txt']))
+} finally {
+  fs.rmSync(temp, { recursive: true, force: true })
+}
 
 console.log('check-host-edit-fallback: ok')

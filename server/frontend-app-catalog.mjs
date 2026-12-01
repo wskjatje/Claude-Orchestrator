@@ -1,13 +1,27 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { PROJECT_ROOT } from './paths.mjs'
 
-const CATALOG_PATH = path.join(PROJECT_ROOT, 'docs/claude-orchestrator/frontend-apps.catalog.json')
-const APPS_DOC_PATH = path.join(PROJECT_ROOT, 'docs/claude-orchestrator-apps.md')
+const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url))
+const CATALOG_REL = 'docs/claude-orchestrator/frontend-apps.catalog.json'
+
+/**
+ * 应用目录是构建期资源：
+ * - 开发态：仓库 PROJECT_ROOT/docs
+ * - 打包版：PROJECT_ROOT 指向用户数据目录，目录不在那里；改看 Resources/backend/docs
+ */
+function resolveCatalogPath() {
+  const candidates = [
+    path.join(PROJECT_ROOT, CATALOG_REL),
+    path.join(SERVER_DIR, '..', CATALOG_REL),
+  ]
+  return candidates.find((p) => fs.existsSync(p)) || candidates[0]
+}
 
 export function loadFrontendAppCatalog() {
   try {
-    const raw = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8'))
+    const raw = JSON.parse(fs.readFileSync(resolveCatalogPath(), 'utf8'))
     if (!raw || typeof raw !== 'object') return null
     return raw
   } catch {
@@ -153,6 +167,6 @@ export function exportFrontendAppsDoc(catalog = loadFrontendAppCatalog(), person
   fs.writeFileSync(appsDocPath, `${lines.join('\n').trimEnd()}\n`, 'utf8')
   return {
     ok: true,
-    path: path.relative(PROJECT_ROOT, appsDocPath).replace(/\\/g, '/'),
+    path: path.relative(root, appsDocPath).replace(/\\/g, '/'),
   }
 }

@@ -32,6 +32,8 @@ export type EmbeddedBrowserApi = {
   onLoadingState: (fn: (detail: { tabId: string; loading: boolean }) => void) => () => void;
   onLoadFailed: (fn: (detail: { tabId: string; error: string; errorCode?: number }) => void) => () => void;
   onTitleUpdated: (fn: (detail: { tabId: string; title: string }) => void) => () => void;
+  /** 主窗缩放/最大化后请渲染进程重算 bounds（主进程兜底通知） */
+  onRelayout?: (fn: (detail: { tabId?: string }) => void) => () => void;
   onElementPicked: (fn: (detail: { tabId: string; payload: DomElementPayload }) => void) => () => void;
 };
 

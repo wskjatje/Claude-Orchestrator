@@ -52,11 +52,17 @@ export function stripAgentTurnForReadonlyDisplay(
 ): AgentTurnMeta | undefined {
   if (!agentTurn) return undefined;
   // 只读：丢掉写盘路径，避免 Edit 卡。已发生的 MCP 调用保留（无调用则不留徽章）
-  if (!agentTurn.mcpUsed && !(agentTurn.streamEvents && agentTurn.streamEvents.length)) {
+  if (!agentTurn.proposal && !agentTurn.execution &&
+      !agentTurn.mcpUsed && !(agentTurn.streamEvents && agentTurn.streamEvents.length)) {
     return undefined;
   }
   return {
     backend: agentTurn.backend,
+    structuredResult: agentTurn.structuredResult,
+    requestId: agentTurn.requestId,
+    status: agentTurn.status,
+    ...(agentTurn.proposal ? { proposal: agentTurn.proposal } : {}),
+    ...(agentTurn.execution ? { execution: agentTurn.execution } : {}),
     ...(agentTurn.mcpUsed ? { mcpUsed: true } : {}),
     ...(agentTurn.streamEvents?.length ? { streamEvents: agentTurn.streamEvents } : {}),
     ...(agentTurn.summary ? { summary: agentTurn.summary } : {}),

@@ -7,12 +7,15 @@ import path from 'node:path'
 import { loadWorkspace } from './store.mjs'
 
 /**
- * @param {{ query?: string, budget?: number }} body
- * @returns {{ ok: boolean, markdown?: string, files?: string[], source?: 'json', error?: string }}
+ * @param {{ query?: string, budget?: number, expectedWorkspace?: string }} body
+ * @returns {Promise<{ ok: boolean, markdown?: string, files?: string[], source?: 'json', error?: string }>}
  */
-export function workspaceGraphifyQuery(body) {
+export async function workspaceGraphifyQuery(body) {
   const workspaceDir = loadWorkspace()
   if (!workspaceDir) return { ok: false, error: '未选择工作区' }
+  if (body?.expectedWorkspace && path.resolve(body.expectedWorkspace) !== path.resolve(workspaceDir)) {
+    return { ok: false, error: '任务工作区已切换。' }
+  }
   const query = String(body?.query || '').trim()
   if (!query || query.length < 2) return { ok: false, error: '检索词过短' }
   const budget = Math.min(4000, Math.max(400, Number(body?.budget) || 2000))
@@ -25,31 +28,28 @@ export function workspaceGraphifyQuery(body) {
 }
 
 /**
- * @param {string} graphPath
- * @param {string} query
- * @param {number} budget
- * @param {boolean} needsUpdate
+ * graph.json 可能很大（7MB 级）：按 路径+mtime+size 同时缓存解析结果与
+ * 检索索引（id → 节点、无向邻接表），同一份图上多次检索不再重复 O(N+E)。
  */
-function queryGraphJson(graphPath, query, budget, needsUpdate) {
-  let data
-  try {
-    data = JSON.parse(fs.readFileSync(graphPath, 'utf8'))
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) }
-  }
+let graphCache = { key: '', data: null, index: null }
+
+async function readGraphJson(graphPath) {
+  const st = await fs.promises.stat(graphPath)
+  const key = `${graphPath}|${Math.round(st.mtimeMs)}:${st.size}`
+  if (graphCache.key === key) return graphCache
+  const data = JSON.parse(await fs.promises.readFile(graphPath, 'utf8'))
+  graphCache = { key, data, index: null }
+  return graphCache
+}
+
+function buildGraphIndex(data) {
   const nodes = Array.isArray(data.nodes) ? data.nodes : []
   const links = Array.isArray(data.links) ? data.links : Array.isArray(data.edges) ? data.edges : []
-  if (!nodes.length) return { ok: false, error: '图谱为空' }
-
-  const tokens = tokenize(query)
-  if (!tokens.length) return { ok: false, error: '无有效检索词' }
-
   /** @type {Map<string, any>} */
   const byId = new Map()
   for (const n of nodes) {
     if (n?.id) byId.set(String(n.id), n)
   }
-
   /** @type {Map<string, string[]>} */
   const adj = new Map()
   for (const e of links) {
@@ -61,6 +61,28 @@ function queryGraphJson(graphPath, query, budget, needsUpdate) {
     adj.get(s).push(t)
     adj.get(t).push(s)
   }
+  return { nodes, links, byId, adj }
+}
+
+/**
+ * @param {string} graphPath
+ * @param {string} query
+ * @param {number} budget
+ * @param {boolean} needsUpdate
+ */
+async function queryGraphJson(graphPath, query, budget, needsUpdate) {
+  let cache
+  try {
+    cache = await readGraphJson(graphPath)
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+  if (!cache.index) cache.index = buildGraphIndex(cache.data)
+  const { nodes, byId, adj } = cache.index
+  if (!nodes.length) return { ok: false, error: '图谱为空' }
+
+  const tokens = tokenize(query)
+  if (!tokens.length) return { ok: false, error: '无有效检索词' }
 
   const scored = []
   for (const n of nodes) {

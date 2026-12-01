@@ -66,6 +66,7 @@ export function mergeLiveToolEventIntoAssistantMessages<
     agentTurn: {
       ...(last.agentTurn || {}),
       streamEvents: nextEvents,
+      ...(Array.isArray(event.todos) ? { todos: event.todos } : {}),
     },
   };
   return updated;

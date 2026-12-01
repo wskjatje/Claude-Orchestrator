@@ -154,8 +154,35 @@ export const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'propose_plan',
+      description: 'Save an actionable implementation plan for the user to review. Only use after reading project evidence. Give each step a stable ID and a concrete acceptance criterion. Does not change files.',
+      parameters: {
+        type: 'object',
+        properties: {
+          objective: { type: 'string' },
+          steps: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                title: { type: 'string' },
+                acceptance: { type: 'string' },
+                evidencePaths: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['id', 'title', 'acceptance', 'evidencePaths'],
+            },
+          },
+        },
+        required: ['objective', 'steps'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'todo_write',
-      description: 'Create or update the current turn task list. Use for multi-step work; keep at most one item in progress.',
+      description: 'Create tasks with id, title and status. Update existing tasks with id and status only; omitted tasks are retained in order. Keep at most one task in progress.',
       parameters: {
         type: 'object',
         properties: {
@@ -169,7 +196,7 @@ export const TOOLS = [
                 title: { type: 'string' },
                 status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] },
               },
-              required: ['id', 'title', 'status'],
+              required: ['id', 'status'],
             },
           },
         },
@@ -202,6 +229,14 @@ export const TOOLS = [
         type: 'object',
         properties: { extraArgs: { type: 'string', description: 'Optional args after pytest/npm test' }, timeoutMs: { type: 'number' } },
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'run_project',
+      description: 'Start the workspace project with its own detected command and return an openable preview URL. Never guess ports or entry files: the bridge probes the landing page. Use when the user asks to run/start the project or needs the app running.',
+      parameters: { type: 'object', properties: {} },
     },
   },
   {

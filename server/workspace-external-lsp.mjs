@@ -7,6 +7,8 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { loadWorkspace } from './store.mjs'
+import { IS_PACKAGED_RUNTIME } from './paths.mjs'
+import { discoverToolDirs } from './mcp-health.mjs'
 
 /** @typedef {'python' | 'go' | 'rust'} LspLang */
 
@@ -58,7 +60,12 @@ function defaultHint(id) {
 
 /** 缺命令时可行动安装说明（状态栏 title / toast） */
 function installHint(id) {
-  if (id === 'python') return '在应用仓库执行 npm i pyright（或 npm i -g pyright / pip install pyright）'
+  if (id === 'python') {
+    // 打包版没有源码仓库，提示用户全局安装；开发态可装进仓库依赖
+    return IS_PACKAGED_RUNTIME
+      ? '安装 pyright（npm i -g pyright 或 pip install pyright）后重启应用'
+      : '在应用仓库执行 npm i pyright（或 npm i -g pyright / pip install pyright）'
+  }
   if (id === 'go') return 'go install golang.org/x/tools/gopls@latest'
   return 'rustup component add rust-analyzer  或  brew install rust-analyzer'
 }
@@ -80,15 +87,8 @@ function detectProject(id, root) {
 function lspSearchEnv() {
   const env = { ...process.env }
   const sep = process.platform === 'win32' ? ';' : ':'
-  const extraDirs =
-    process.platform === 'win32'
-      ? [path.join(process.env.ProgramFiles || 'C:\\Program Files', 'nodejs')].filter(Boolean)
-      : [
-          '/opt/homebrew/bin',
-          '/usr/local/bin',
-          path.join(process.env.HOME || '', '.local', 'bin'),
-          path.join(process.env.HOME || '', '.cargo', 'bin'),
-        ]
+  // 与 MCP 健康检查共用同一套工具目录发现（homebrew / nvm / fnm / volta / asdf / mise …）
+  const extraDirs = discoverToolDirs()
   const cur = env.PATH || env.Path || ''
   const parts = String(cur)
     .split(sep)

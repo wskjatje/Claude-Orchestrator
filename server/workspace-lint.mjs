@@ -1,10 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { loadWorkspace } from './store.mjs'
 import { mergeProblems } from './workspace-problem-rules.mjs'
 import { tsDiagnosticsForAbsFiles } from './workspace-tsservice.mjs'
 import { externalLspDiagnosticsForAbsFiles } from './workspace-external-lsp.mjs'
+
+const execFileAsync = promisify(execFile)
 
 const CONFIG_NAMES = [
   'eslint.config.js',
@@ -78,7 +81,7 @@ export async function lintWorkspaceFiles(relPathsRaw, opts = {}) {
 
   for (const [eslintConfig, files] of eslintGroups) {
     const configDir = path.dirname(eslintConfig)
-    eslintProblems.push(...runEslintOnFiles(root, configDir, eslintConfig, files))
+    eslintProblems.push(...await runEslintOnFiles(root, configDir, eslintConfig, files))
   }
 
   const tsProblems = runTypeScriptDiagnostics(root, absFiles)
@@ -128,15 +131,16 @@ function resolveEslintBin(cwd) {
   return null
 }
 
-function runEslintOnFiles(root, configDir, eslintConfig, absFiles) {
+async function runEslintOnFiles(root, configDir, eslintConfig, absFiles) {
   const eslintBin = resolveEslintBin(configDir) || resolveEslintBin(root)
   const cmd = eslintBin || 'npx'
   const args = eslintBin
     ? ['--format', 'json', '--no-error-on-unmatched-pattern', '-c', eslintConfig, ...absFiles]
     : ['eslint', '--format', 'json', '--no-error-on-unmatched-pattern', '-c', eslintConfig, ...absFiles]
 
+  // ESLint 是外部进程，必须异步等待：同步等待会让整个 Bridge 在 lint 期间 /health 超时。
   try {
-    const stdout = execFileSync(cmd, args, {
+    const { stdout } = await execFileAsync(cmd, args, {
       cwd: configDir,
       encoding: 'utf8',
       maxBuffer: 4 * 1024 * 1024,

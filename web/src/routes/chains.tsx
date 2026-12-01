@@ -66,6 +66,7 @@ type ChainStep = {
   instruction: string;
   skills: string[];
   mcps: string[];
+  depends_on?: string[];
 };
 
 type CategoryFilter = "全部" | "单 Agent" | "流水线" | "自定义";
@@ -100,6 +101,7 @@ function validSteps(steps: ChainStep[], agents: ClaudeAgentRow[] = []): ChainSte
         instruction: s.instruction.trim(),
         skills: resolveChainStepSkills(agentName, agents),
         mcps: s.mcps.map((x) => x.trim()).filter(Boolean),
+        depends_on: s.depends_on,
       };
     })
     .filter((s) => s.agentName && s.instruction);
@@ -120,6 +122,7 @@ function normalizeSteps(
       mcps: Array.isArray(s.mcps)
         ? s.mcps.map((x) => String(x ?? "").trim()).filter(Boolean)
         : [],
+      depends_on: s.depends_on,
     };
   });
 }
@@ -1012,7 +1015,8 @@ function ChainStepsEditor({
   mcps,
   onStepsChange,
   disabled = false,
-  currentIndex = 0,
+  completedIds,
+  activeTaskId,
   running = false,
   showProgress = false,
 }: {
@@ -1022,7 +1026,8 @@ function ChainStepsEditor({
   mcps: ClaudeMcpRow[];
   onStepsChange: (s: ChainStep[]) => void;
   disabled?: boolean;
-  currentIndex?: number;
+  completedIds?: Set<string>;
+  activeTaskId?: string;
   running?: boolean;
   showProgress?: boolean;
 }) {
@@ -1035,8 +1040,8 @@ function ChainStepsEditor({
         const stepSkills = step.agentName
           ? suggestedSkillStemsForAgent(step.agentName, availableSkillStems, agentRow?.skills)
           : [];
-        const isDone = showProgress && i < currentIndex;
-        const isCurrent = showProgress && i === currentIndex && currentIndex < steps.length;
+        const isDone = showProgress && completedIds?.has(step.taskId);
+        const isCurrent = showProgress && step.taskId === activeTaskId;
         return (
           <div
             key={i}
@@ -1299,7 +1304,11 @@ function ChainDetailDrawer({
   onToggleEnabled: () => void;
 }) {
   const st = chainCardStatus(chain, { running, activeChainId });
-  const idx = chain.currentIndex ?? 0;
+  const completedIds = new Set(chain.state.steps.flatMap(step =>
+    step.taskId && step.execution?.status === "passed" ? [step.taskId] : [],
+  ));
+  const activeTaskId = chain.state.steps.find(step => step.taskId && !completedIds.has(step.taskId)
+    && (step.depends_on ?? []).every(id => completedIds.has(id)))?.taskId;
 
   return (
     <div className="fixed inset-0 z-50 flex">
@@ -1347,10 +1356,21 @@ function ChainDetailDrawer({
               mcps={mcps}
               onStepsChange={onStepsChange}
               disabled={running}
-              currentIndex={idx}
+              completedIds={completedIds}
+              activeTaskId={activeTaskId}
               running={running}
               showProgress
             />
+            {chain.state.steps.some(step => step.execution) ? (
+              <ul className="space-y-1 text-[12px] text-muted-foreground">
+                {chain.state.steps.filter(step => step.execution).map(step => (
+                  <li key={step.taskId}>
+                    {step.taskId} · {step.execution?.status === "passed" ? "已验收" : "未通过"} · {step.execution?.evidence}
+                    {step.execution?.artifacts.length ? ` · 产物：${step.execution.artifacts.join("、")}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         </div>
 
@@ -1366,7 +1386,7 @@ function ChainDetailDrawer({
               onClick={onRun}
               className="btn-gradient-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-semibold disabled:opacity-40"
             >
-              <Play className="h-3.5 w-3.5" /> 后台执行
+              <Play className="h-3.5 w-3.5" /> {["paused", "failed", "partial_success"].includes(chain.status) ? "继续执行" : "后台执行"}
             </button>
           )}
           <button type="button" disabled={saving || !dirty} onClick={onSave} className="btn-row">

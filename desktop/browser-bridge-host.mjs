@@ -2,12 +2,25 @@
  * Electron 主进程：向 Bridge WebSocket 注册 browser-host，供 Web 预览远程驱动 overlay 内嵌浏览器。
  */
 import { createRequire } from 'node:module'
+import path from 'node:path'
 import { getWorkbenchWsPort } from './bridge-constants.mjs'
 
 const require = createRequire(import.meta.url)
-const WS_PORT = getWorkbenchWsPort()
+let wsPort = getWorkbenchWsPort()
 
 let bridgeHostConnected = false
+/** @type {(() => void) | null} */
+let reconnectNow = null
+
+/**
+ * 打包版运行时可能改用动态 WS 端口；更新后立即断开当前连接让重连逻辑接管。
+ * @param {number} port
+ */
+export function setBrowserBridgeHostPort(port) {
+  if (!Number.isFinite(port) || port <= 0 || port === wsPort) return
+  wsPort = port
+  reconnectNow?.()
+}
 
 /** @param {import('./embedded-browser.mjs').EmbeddedBrowserManager} mgr */
 export function connectBrowserBridgeHost(mgr) {
@@ -51,8 +64,13 @@ export function connectBrowserBridgeHost(mgr) {
     try {
       WebSocketImpl = require('ws')
     } catch {
+      // 打包版兜底：asar 未带上依赖时，使用 Resources/backend/node_modules 内的副本
+      const packagedWs = process.resourcesPath
+        ? path.join(process.resourcesPath, 'backend', 'node_modules', 'ws')
+        : ''
       try {
-        WebSocketImpl = require('../node_modules/ws')
+        if (!packagedWs) throw new Error('no packaged ws path')
+        WebSocketImpl = require(packagedWs)
       } catch {
         console.warn('[browser-host] 未找到 ws 模块，Web 预览内嵌浏览器不可用')
         scheduleReconnect()
@@ -61,7 +79,7 @@ export function connectBrowserBridgeHost(mgr) {
     }
 
     try {
-      ws = new WebSocketImpl(`ws://127.0.0.1:${WS_PORT}`)
+      ws = new WebSocketImpl(`ws://127.0.0.1:${wsPort}`)
     } catch (e) {
       console.warn('[browser-host] WebSocket 连接失败:', e?.message || e)
       scheduleReconnect()
@@ -107,10 +125,20 @@ export function connectBrowserBridgeHost(mgr) {
     })
   }
 
+  reconnectNow = () => {
+    try {
+      ws?.close()
+    } catch {
+      /* ignore */
+    }
+    scheduleReconnect()
+  }
+
   connect()
 
   return () => {
     stopped = true
+    reconnectNow = null
     if (reconnectTimer) clearTimeout(reconnectTimer)
     try {
       ws?.close()

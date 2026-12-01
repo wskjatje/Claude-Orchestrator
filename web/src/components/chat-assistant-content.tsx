@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, ChevronDown, RotateCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { toastWorkspaceWriteSuccess } from "@/lib/toast-workspace-write";
 import { ChatFileEditCard } from "@/components/chat-file-edit-card";
@@ -10,6 +10,7 @@ import { ChatThoughtBlock } from "@/components/chat-thought-block";
 import {
   ChatEditedFileRow,
   ChatToolActivityGroup,
+  friendlyToolFailure,
   isFileEditTool,
   type ToolActivityItem,
 } from "@/components/chat-tool-activity";
@@ -60,7 +61,7 @@ import {
 } from "@/lib/workspace-write-checkpoint";
 import { applyUnifiedDiff } from "@/lib/apply-unified-diff";
 import { resolveWorkspaceEditContent } from "@/lib/resolve-workspace-edit-content";
-import { isPlanDocumentPath, requestPlanBuild } from "@/lib/plan-build-request";
+import { isPlanDocumentPath, requestPlanBuild, requestSavedPlanBuild, requestTaskResume } from "@/lib/plan-build-request";
 import { ComposerTurnFooterPanel } from "@/components/composer-turn-footer-panel";
 
 function sanitizeThoughtForUnit(body: string): string {
@@ -74,18 +75,19 @@ function sanitizeThoughtForUnit(body: string): string {
 function DockTerminalOutputBlock({
   title,
   body,
-  done,
+  status,
 }: {
   title: string;
   body: string;
-  done?: boolean;
+  status?: ToolActivityItem["status"];
 }) {
   const trimmed = body.trim();
   // 短结果（如 143 passed）直接露出，不必再套一层折叠
   const compact = trimmed.length > 0 && trimmed.length <= 80 && !trimmed.includes("\n");
   const lineCount = trimmed ? trimmed.replace(/\r\n/g, "\n").split("\n").length : 0;
+  const failed = status === "fail";
   return (
-    <div className="chat-terminal-output">
+    <div className={`chat-terminal-output${failed ? " chat-terminal-output--fail" : ""}`}>
       <div className="chat-terminal-output-head">
         <span className="chat-terminal-output-prompt" aria-hidden>
           &gt;_
@@ -101,7 +103,12 @@ function DockTerminalOutputBlock({
           <pre className="workbench-code m-0 whitespace-pre-wrap break-words">{trimmed}</pre>
       </ChatDockCollapsible>
       ) : null}
-      {done ? <div className="chat-terminal-output-done">DONE</div> : null}
+      {/* Cursor：成功不挂状态条；失败把真实错误收成一行红字，完整输出仍在正文 */}
+      {failed ? (
+        <div className="chat-terminal-output-fail" role="alert">
+          {friendlyToolFailure(trimmed) || "Command failed"}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -109,7 +116,7 @@ function DockTerminalOutputBlock({
 type RenderUnit =
   | { kind: "thought"; title: string; body: string }
   | { kind: "tools"; items: ToolActivityItem[] }
-  | { kind: "terminal"; title: string; body: string }
+  | { kind: "terminal"; title: string; body: string; status?: ToolActivityItem["status"] }
   | { kind: "markdown"; body: string }
   | { kind: "file-edit"; edit: ChatFileEdit }
   | { kind: "bulk-bar"; edits: ChatFileEdit[] };
@@ -136,9 +143,11 @@ function streamEventsToToolItems(events: StreamAgentEvent[]): ToolActivityItem[]
     .map((e) => {
       const path = e.path?.trim() || undefined;
       const arg = path || e.arg;
-      const output = summarizeToolOutput(e.output);
+      const output = e.output?.trim().slice(0, 8000);
       return {
         name: e.name || "Tool",
+        callId: e.callId,
+        tool: e.tool,
         arg,
         status: e.status === "running" ? "running" : e.status === "fail" ? "fail" : "ok",
         ...(output ? { output } : {}),
@@ -147,7 +156,7 @@ function streamEventsToToolItems(events: StreamAgentEvent[]): ToolActivityItem[]
 }
 
 function toolKey(t: ToolActivityItem): string {
-  return `${t.name}\0${(t.arg || "").trim()}`;
+  return t.callId || `${t.name}\0${(t.arg || "").trim()}`;
 }
 
 function dedupeToolItems(items: ToolActivityItem[]): ToolActivityItem[] {
@@ -169,10 +178,12 @@ function groupAgentTurnUnits(
   used: Set<string>,
   seq: { n: number },
   streamTools?: ToolActivityItem[],
+  foldProgressNotes = false,
 ): RenderUnit[] {
   const out: RenderUnit[] = [];
   let toolBuf: ToolActivityItem[] = [];
   const seenToolKeys = new Set<string>();
+  const progressNotes: string[] = [];
 
   const flushTools = () => {
     if (!toolBuf.length) return;
@@ -216,7 +227,18 @@ function groupAgentTurnUnits(
 
   const absorbTools = (items: ToolActivityItem[]) => {
     for (const t of items) {
-      if (/^(Edit|Write|MultiEdit|write_file|search_replace)$/i.test(t.name)) {
+      // Todo 由结构化任务面板单源展示，避免与工具流水账重复。
+      if (/^(Todo|todo_write)$/i.test(t.name) && t.status !== "fail") continue;
+      if (/^(Edit|Edited|Write|MultiEdit|write_file|search_replace)$/i.test(t.name)) {
+        // 失败/运行中的编辑必须保留真实状态；只有成功后才能生成 Edited/Diff 卡。
+        if (t.status !== "ok") {
+          const k = toolKey(t);
+          if (!seenToolKeys.has(k)) {
+            seenToolKeys.add(k);
+            toolBuf.push(t);
+          }
+          continue;
+        }
         // 可信路径 → Diff/Edit 卡；git 报错等垃圾 arg → 丢弃，勿渲染成「Edit fatal…」
         if (isFileEditTool(t.name, t.arg)) {
           flushTools();
@@ -226,7 +248,7 @@ function groupAgentTurnUnits(
         continue;
       }
       // Bash → 终端卡；无有效命令/结果则跳过（避免空 pytest+DONE）
-      if (/^(Bash|run_command|run_tests)$/i.test(t.name)) {
+      if (/^(Bash|Ran|run_command|run_tests)$/i.test(t.name)) {
         flushTools();
         const raw = (t.arg || "").trim();
         if (!raw && !t.output) continue;
@@ -235,20 +257,21 @@ function groupAgentTurnUnits(
         const title = (split?.[1] || raw || "命令").trim() || "命令";
         const fromArg = (split?.[2] || (/^\d+\s+passed/i.test(raw) ? raw : "")).trim();
         const body =
-          summarizeToolOutput(t.output) ||
+          t.output ||
           fromArg ||
-          (/passed|failed|error|===/i.test(raw) && raw !== title ? raw : "");
+          (/passed|failed|error|===/i.test(raw) && raw !== title ? summarizeToolOutput(raw) : "");
         // 合成的空 pytest：不展示
         if (!body && /^(pytest|python|命令)$/i.test(title) && raw.length < 24) {
           continue;
         }
-        const k = `Bash\0${title}\0${body}`;
+        const k = t.callId || `Bash\0${title}\0${body}`;
         if (seenToolKeys.has(k)) continue;
         seenToolKeys.add(k);
         out.push({
           kind: "terminal",
           title: title.length > 100 ? `${title.slice(0, 97)}…` : title,
           body,
+          status: t.status,
         });
         continue;
       }
@@ -267,20 +290,26 @@ function groupAgentTurnUnits(
 
   for (const b of blocks) {
     if (b.kind === "tool") {
-      absorbTools([{ name: b.name, arg: b.arg, status: b.status }]);
+      // 已有结构化事件时，正文里的 ⋯ 工具行只是同一事件的传输回声，禁止二次渲染。
+      if (!streamTools?.length) {
+        absorbTools([{ name: b.name, arg: b.arg, status: b.status }]);
+      }
       continue;
     }
     flushTools();
     if (b.kind === "thought") {
       const thoughtBody = sanitizeThoughtForUnit(b.body);
-      if (thoughtBody) out.push({ kind: "thought", title: b.title, body: thoughtBody });
+      if (thoughtBody && foldProgressNotes) progressNotes.push(thoughtBody);
+      else if (thoughtBody) out.push({ kind: "thought", title: b.title, body: thoughtBody });
     } else if (b.kind === "terminal") out.push({ kind: "terminal", title: b.title, body: b.body });
     else if (b.kind === "markdown") {
       const md = b.body.trim();
-      if (md) out.push({ kind: "markdown", body: b.body });
+      if (md && foldProgressNotes) progressNotes.push(md);
+      else if (md) out.push({ kind: "markdown", body: b.body });
     }
   }
   flushTools();
+  if (progressNotes.length) out.push({ kind: "thought", title: "Thought", body: progressNotes.join("\n\n") });
 
   for (const edit of edits) {
     const norm = edit.path.replace(/\\/g, "/").replace(/^\.\//, "");
@@ -553,12 +582,13 @@ function useFileEditActions(opts: {
   content: string;
   edits: ChatFileEdit[];
   filePatches?: AgentTurnMeta["filePatches"];
+  checkpointId?: string;
   onContentPatch?: (nextContent: string) => void | Promise<void>;
   onRejectedPaths?: (paths: string[]) => void;
   onUnrejectedPaths?: (paths: string[]) => void;
 }) {
   const ws = useWorkbenchWorkspaceOptional();
-  const { content, edits, filePatches, onContentPatch, onRejectedPaths, onUnrejectedPaths } =
+  const { content, edits, filePatches, checkpointId, onContentPatch, onRejectedPaths, onUnrejectedPaths } =
     opts;
   const [bulkBusy, setBulkBusy] = useState(false);
 
@@ -727,6 +757,25 @@ function useFileEditActions(opts: {
   const onRevert = useCallback(
     async (edit: ChatFileEdit): Promise<ChatFileEditActionResult> => {
       const api = getDesktop();
+      const undoPaths = edit.undoPaths?.length ? edit.undoPaths : [edit.path];
+      if (checkpointId && api?.workspaceRestoreAgentCheckpoint) {
+        try {
+          const restored = await api.workspaceRestoreAgentCheckpoint({
+            id: checkpointId,
+            paths: undoPaths,
+          });
+          if (restored.ok && restored.restored.length === undoPaths.length) {
+            void ws?.refreshFiles?.();
+            void ws?.refreshDiff?.();
+            return true;
+          }
+          toast.error(restored.error || "无法精确撤销：文件在 Agent 修改后已发生变化");
+          return false;
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : "精确撤销失败");
+          return false;
+        }
+      }
       // Cursor 对齐：Undo 仅还原写前快照；禁止默默 git discard 误伤同文件其它脏改动
       let snap = takeWorkspaceWriteCheckpoint(edit.path);
       if (snap === undefined && filePatches?.length) {
@@ -772,7 +821,7 @@ function useFileEditActions(opts: {
         return false;
       }
     },
-    [ws, filePatches],
+    [ws, filePatches, checkpointId],
   );
 
   const onBuildFromPlan = useCallback(
@@ -872,7 +921,7 @@ function DockAssistantContent({
               key={`term:${i}`}
               title={u.title}
               body={u.body}
-              done
+              status={u.status}
             />
           );
         }
@@ -906,6 +955,9 @@ function DockAssistantContent({
               <ChatEditedFileRow
                 key={e.id}
                 path={e.path}
+                added={e.added}
+                removed={e.removed}
+                created={e.isNewFile}
                 onOpen={() => void actions.onOpen?.(e)}
                 onBuildFromPlan={
                   showBuild ? () => void actions.onBuildFromPlan?.(e) : undefined
@@ -924,29 +976,90 @@ function DockAssistantContent({
   );
 }
 
-function AgentTodoProgress({ todos }: { todos: NonNullable<AgentTurnMeta["todos"]> }) {
+function AgentTodoProgress({
+  todos,
+  paused,
+  running,
+}: {
+  todos: NonNullable<AgentTurnMeta["todos"]>;
+  paused?: boolean;
+  running?: boolean;
+}) {
+  // Cursor：计划默认收起，只留一行计数；推进中有进行项时自动展开，手动切换优先。
+  const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   if (!todos.length) return null;
   const completed = todos.filter((item) => item.status === "completed").length;
+  const current = todos.find((item) => item.status === "in_progress");
+  const pending = todos.filter((item) => item.status === "pending").length;
+  const open = manualOpen ?? (Boolean(running) && Boolean(current));
   return (
     <section
-      className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2 text-xs"
+      className="chat-agent-plan"
+      data-open={open ? "true" : "false"}
       data-testid="agent-todo-progress"
       aria-label="任务进度"
     >
-      <div className="mb-1.5 font-medium text-foreground">
-        任务进度 {completed}/{todos.length}
-      </div>
-      <div className="flex flex-col gap-1">
-        {todos.map((item) => (
-          <div
-            key={item.id}
-            className={item.status === "completed" ? "text-muted-foreground line-through" : "text-foreground/85"}
-          >
-            <span aria-hidden="true">{item.status === "completed" ? "✓" : item.status === "in_progress" ? "●" : "○"}</span>{" "}
-            {item.title}
+      <button
+        type="button"
+        className="chat-agent-plan-head"
+        aria-expanded={open}
+        onClick={() => setManualOpen(!open)}
+      >
+        <span className="chat-agent-plan-title">执行计划</span>
+        <span className="chat-agent-plan-count">
+          {completed}/{todos.length} 已完成{pending ? ` · ${pending} 待处理` : ""}
+        </span>
+        <ChevronDown className="chat-agent-plan-chevron" aria-hidden="true" />
+      </button>
+      {open ? (
+        <>
+          {current ? (
+            <div className="chat-agent-plan-current">
+              <span className="chat-agent-plan-pulse" aria-hidden="true" />
+              <span>{paused ? "中断时的任务" : "当前任务"} · {current.title}</span>
+            </div>
+          ) : null}
+          <div className="chat-agent-plan-items">
+            {todos.map((item) => (
+              <div
+                key={item.id}
+                className="chat-agent-plan-item"
+                data-status={item.status}
+                title={
+                  item.status === "completed" ? "已完成" : item.status === "in_progress"
+                    ? paused ? "待继续" : "进行中" : "待处理"
+                }
+              >
+                <span className="chat-agent-plan-mark" aria-hidden="true">
+                  {item.status === "completed" ? "✓" : item.status === "in_progress" ? "●" : "○"}
+                </span>
+                <span className="chat-agent-plan-item-title">{item.title}</span>
+              </div>
+            ))}
           </div>
-        ))}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+function SavedAgentProposal({ proposal }: { proposal: NonNullable<AgentTurnMeta["proposal"]> }) {
+  return (
+    <section className="chat-agent-plan" aria-label="待审阅方案">
+      <div className="chat-agent-plan-head">
+        <strong className="chat-agent-plan-title break-words min-w-0">{proposal.objective}</strong>
+        <button type="button" className="rounded border px-2 py-1 text-xs whitespace-nowrap"
+          onClick={() => requestSavedPlanBuild(proposal)}>执行此方案</button>
       </div>
+      <ol className="list-decimal space-y-2 pl-7 pr-3 pb-3 text-sm">
+        {proposal.steps.map((step) => (
+          <li key={step.id}>
+            <div>{step.title}</div>
+            <div className="text-muted-foreground">验收 · {step.acceptance}</div>
+            {step.evidencePaths.length ? <small className="break-all">{step.evidencePaths.join("、")}</small> : null}
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
@@ -956,6 +1069,8 @@ export function ChatAssistantContent({
   onContentPatch,
   suppressFileEdits,
   agentTurn,
+  running,
+  resumeActionInline,
 }: {
   content: string;
   /** Accept 成功后写回会话历史（折叠围栏 + 【工作区已写入】） */
@@ -964,11 +1079,14 @@ export function ChatAssistantContent({
   suppressFileEdits?: boolean;
   /** 持久化过程轨迹（优先于正文内 stream-events） */
   agentTurn?: AgentTurnMeta | null;
+  running?: boolean;
+  /** 失败横幅已内联「继续此任务」chip（对齐 Cursor），不再重复渲染独立按钮 */
+  resumeActionInline?: boolean;
 }) {
   // 旧回合 / CLI 报告：展示层再 shape（有 backend 或报告特征即可，不单靠当前 mode）
   // 只读/Ask：禁止 shape 成 Edit 卡（底栏 Agent 也不例外）
   const shapedForDisplay = useMemo(() => {
-    if (suppressFileEdits) return null;
+    if (suppressFileEdits || running || agentTurn?.structuredResult) return null;
     let source = content;
     // 旧数据：用户方案被误塞进 <thinking> → 拉回外露再 shape
     const think = content.match(/<thinking>([\s\S]*?)<\/thinking>/i);
@@ -1015,23 +1133,19 @@ export function ChatAssistantContent({
       verified: agentTurn?.verified,
       summary: agentTurn?.summary,
     });
-  }, [agentTurn, content, suppressFileEdits]);
+  }, [agentTurn, content, suppressFileEdits, running]);
 
 
 
 
   const renderContent = shapedForDisplay?.content ?? content;
 
-  const streamEvents = useMemo(
-    () =>
-      mergeStreamEvents(
-        shapedForDisplay?.streamEvents,
-        agentTurn?.streamEvents,
-        parseStreamEventsBlock(renderContent),
-        trailLinesToStreamEvents(renderContent),
-      ),
-    [agentTurn?.streamEvents, shapedForDisplay?.streamEvents, renderContent],
-  );
+  const streamEvents = useMemo(() => {
+    if (agentTurn?.structuredResult) return mergeStreamEvents(agentTurn.streamEvents);
+    const actual = mergeStreamEvents(agentTurn?.streamEvents, parseStreamEventsBlock(renderContent));
+    if (actual.some((event) => event.type === "tool")) return actual;
+    return mergeStreamEvents(shapedForDisplay?.streamEvents, trailLinesToStreamEvents(renderContent));
+  }, [agentTurn?.streamEvents, agentTurn?.structuredResult, shapedForDisplay?.streamEvents, renderContent]);
   const streamTools = useMemo(
     () => dedupeToolItems(streamEventsToToolItems(streamEvents)),
     [streamEvents],
@@ -1044,8 +1158,8 @@ export function ChatAssistantContent({
     if (suppressFileEdits) {
       return { edits: [] as ChatFileEdit[], stripped: contentWithoutEvents };
     }
-    return parseChatFileEdits(contentWithoutEvents);
-  }, [contentWithoutEvents, suppressFileEdits]);
+    return parseChatFileEdits(contentWithoutEvents, { structured: agentTurn?.structuredResult });
+  }, [contentWithoutEvents, suppressFileEdits, agentTurn?.structuredResult]);
   const [edits, setEdits] = useState(parsedEdits);
   const [rejectedPaths, setRejectedPaths] = useState<string[]>([]);
   useEffect(() => {
@@ -1111,29 +1225,53 @@ export function ChatAssistantContent({
     content,
     edits: editsForUi,
     filePatches: agentTurn?.filePatches,
+    checkpointId: agentTurn?.checkpointId,
     onContentPatch,
     onRejectedPaths: (paths) =>
       setRejectedPaths((prev) => [...new Set([...prev, ...paths])]),
     onUnrejectedPaths: (paths) =>
       setRejectedPaths((prev) => prev.filter((p) => !paths.includes(p))),
   });
-  const blocks = useMemo(() => parseAssistantContent(stripped), [stripped]);
+  const blocks = useMemo<AssistantBlock[]>(() =>
+    agentTurn?.structuredResult ? [{ kind: "markdown", body: stripped }] : parseAssistantContent(stripped),
+  [stripped, agentTurn?.structuredResult]);
 
   // 正文 tool 行与 streamEvents 合并去重（不再互斥丢掉一方）
   const cursorUnits = useMemo(() => {
     const used = new Set<string>();
     const pool = buildEditPool(editsForUi);
     const seq = { n: 10_000 };
-    return groupAgentTurnUnits(blocks, editsForUi, pool, used, seq, streamTools);
-  }, [blocks, editsForUi, streamTools]);
+    return groupAgentTurnUnits(blocks, editsForUi, pool, used, seq, streamTools,
+      Boolean(running && streamTools.length));
+  }, [blocks, editsForUi, streamTools, running]);
 
   const agentMode = getWorkbenchInteractionMode() === "agent";
   const frozenFooter = agentTurn?.turnFooter;
   const showFrozenSignals = Boolean(frozenFooter?.canvas || frozenFooter?.terminals?.length);
   return (
     <div className="flex flex-col gap-2">
+      {agentTurn?.backend === "host" &&
+      agentTurn.status === "incomplete" &&
+      agentTurn.requestId &&
+      !resumeActionInline ? (
+        <button
+          type="button"
+          className="chat-resume-btn"
+          onClick={() => requestTaskResume(agentTurn.requestId!, agentTurn.execution?.interactionMode)}
+        >
+          <RotateCw className="h-3 w-3" aria-hidden />
+          继续此任务
+        </button>
+      ) : null}
+      {agentTurn?.proposal ? <SavedAgentProposal proposal={agentTurn.proposal} /> : null}
+      {agentTurn?.todos?.length ? (
+        <AgentTodoProgress
+          todos={agentTurn.todos}
+          running={running}
+          paused={agentTurn.status === "incomplete" || agentTurn.execution?.phase === "paused"}
+        />
+      ) : null}
       <DockAssistantContent units={cursorUnits} actions={actions} agentMode={agentMode} />
-      {agentTurn?.todos?.length ? <AgentTodoProgress todos={agentTurn.todos} /> : null}
       {showFrozenSignals ? (
         <ComposerTurnFooterPanel
           canvas={frozenFooter?.canvas}

@@ -30,8 +30,8 @@ assert.match(
 const chatSend = fs.readFileSync(new URL('../web/src/hooks/use-chat-send.ts', import.meta.url), 'utf8')
 assert.match(
   chatSend,
-  /hostToolTrace\s*=\s*Array\.isArray\(res\.toolTrace\)[\s\S]{0,300}if \(!res\?\.ok\) return;/,
-  'failed Host turns retain tool trace before returning to the error branch',
+  /hostToolTrace\s*=\s*Array\.isArray\(res\.toolTrace\)[\s\S]{0,480}normalizeWritePatches\(res\.filePatches\)/,
+  'failed Host turns retain both tool trace and visible committed file patches',
 )
 assert.match(chatSend, /failureStreamEvents\s*=\s*toolTraceToStreamEvents\(hostToolTrace\)/)
 

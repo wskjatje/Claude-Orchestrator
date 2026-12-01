@@ -20,7 +20,7 @@ import { DESKTOP_HYDRATING, TERMINAL_OFFLINE } from "@/lib/ui-copy";
 import {
   WORKBENCH_MONO_FONT,
   WORKBENCH_TERMINAL_LINE_HEIGHT,
-  readWorkbenchCodeFontSizePx,
+  readWorkbenchTerminalFontSizePx,
 } from "@/lib/workbench-fonts";
 import {
   connectWorkspaceTerminal,
@@ -174,6 +174,8 @@ export type WorkspaceTerminalHandle = {
   clear: () => void;
   /** 向 Shell 发送一行命令 */
   runCommand: (command: string) => boolean;
+  /** 向当前前台进程发送 Ctrl+C（重新运行项目前停掉上一次的服务） */
+  interrupt: () => boolean;
   /**
    * 将 Agent 已执行的命令与输出回显到终端（不重跑，避免双执行）。
    * 对齐 Cursor：底栏可见 Ran 轨迹。
@@ -228,6 +230,8 @@ export const WorkspaceTerminal = forwardRef<
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const sessionRef = useRef<ReturnType<typeof connectWorkspaceTerminal> | null>(null);
+  /** PTY 实际启动目录（terminal:started 回报），用于工作区切换时判断是否需要重启 */
+  const ptyCwdRef = useRef<string | null>(null);
   const mountGenRef = useRef(0);
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -311,6 +315,7 @@ export const WorkspaceTerminal = forwardRef<
       const api = getDesktop();
       const ws = api ? await api.getWorkspace() : null;
       if (mountGen !== mountGenRef.current) return;
+      ptyCwdRef.current = ws?.trim() || null;
       if (ws) {
         cwd = ws;
         setCwdFull(ws);
@@ -335,7 +340,7 @@ export const WorkspaceTerminal = forwardRef<
       cursorBlink: true,
       cursorStyle: "block",
       cursorWidth: 1,
-      fontSize: readWorkbenchCodeFontSizePx(),
+      fontSize: readWorkbenchTerminalFontSizePx(),
       lineHeight: WORKBENCH_TERMINAL_LINE_HEIGHT,
       fontFamily: WORKBENCH_MONO_FONT,
       letterSpacing: 0,
@@ -382,6 +387,7 @@ export const WorkspaceTerminal = forwardRef<
         }
       } else if (msg.type === "terminal:started") {
         setStatus("ready");
+        ptyCwdRef.current = String(msg.cwd || "").trim() || ptyCwdRef.current;
         const modeRaw = String(msg.mode || "").trim();
         const mode: TerminalPtyMode =
           modeRaw === "pty" || modeRaw === "python-pty" || modeRaw === "pipe" ? modeRaw : null;
@@ -526,6 +532,30 @@ export const WorkspaceTerminal = forwardRef<
     void mountTerminal(mountGen, { clearScreen: true });
   }, [active, hasDesktop, themeResolved]);
 
+  /**
+   * 工作区切换后，已打开的终端仍停在旧项目目录，用户在里面执行命令等于操作错项目。
+   * 按 Cursor 习惯：终端跟随工作区，在新项目根目录重启（原前台进程随 PTY 结束）。
+   */
+  useEffect(() => {
+    const api = getDesktop();
+    if (!api?.onWorkspaceChanged) return;
+    const off = api.onWorkspaceChanged((detail) => {
+      const next = String(detail?.workspace || "").trim();
+      if (!next || !activeRef.current) return;
+      const cur = ptyCwdRef.current;
+      if (!cur) return;
+      const same =
+        cur === next || cur.startsWith(`${next}/`) || next.startsWith(`${cur}/`);
+      if (same) return;
+      ptyCwdRef.current = next;
+      restart();
+      void import("sonner").then(({ toast }) => {
+        toast.message("工作区已切换，终端已在新项目根目录重启");
+      });
+    });
+    return off;
+  }, [restart]);
+
   const kill = useCallback(() => {
     sessionRef.current?.kill();
   }, []);
@@ -564,6 +594,14 @@ export const WorkspaceTerminal = forwardRef<
     [status],
   );
 
+  const interrupt = useCallback(() => {
+    if (status !== "ready" || !sessionRef.current) return false;
+    // 前台有 uvicorn/npm dev 时，直接写命令只会进入进程 stdin 而不执行；先 Ctrl+C 回到 Shell。
+    sessionRef.current.sendInput("\u0003");
+    termRef.current?.focus();
+    return true;
+  }, [status]);
+
   const echoAgentRun = useCallback(
     (command: string, output: string, ok: boolean) => {
       const term = termRef.current;
@@ -594,8 +632,8 @@ export const WorkspaceTerminal = forwardRef<
 
   useImperativeHandle(
     ref,
-    () => ({ restart, kill, dispose, focus, clear, runCommand, echoAgentRun, isReady }),
-    [restart, kill, dispose, focus, clear, runCommand, echoAgentRun, isReady],
+    () => ({ restart, kill, dispose, focus, clear, runCommand, interrupt, echoAgentRun, isReady }),
+    [restart, kill, dispose, focus, clear, runCommand, interrupt, echoAgentRun, isReady],
   );
 
   const addSelectionToChat = useCallback(() => {

@@ -1,9 +1,23 @@
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from 'electron'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { startPackagedRuntime, stopPackagedRuntime } from './runtime.mjs'
-import { EmbeddedBrowserManager, registerEmbeddedBrowserIpc } from './embedded-browser.mjs'
-import { connectBrowserBridgeHost } from './browser-bridge-host.mjs'
+import {
+  checkForUpdates,
+  disposeAutoUpdate,
+  initAutoUpdate,
+  openReleasesPage,
+  registerAutoUpdateIpc,
+} from './updater.mjs'
+import {
+  EmbeddedBrowserManager,
+  registerEmbeddedBrowserIpc,
+  wireEmbeddedBrowserRelayout,
+} from './embedded-browser.mjs'
+import {
+  connectBrowserBridgeHost,
+  setBrowserBridgeHostPort,
+} from './browser-bridge-host.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const isDev = !app.isPackaged
@@ -15,6 +29,8 @@ const appIcon = nativeImage.createFromPath(iconPath)
 const DEV_WEB_URL = process.env.CLAUDE_ORCHESTRATOR_URL || 'http://127.0.0.1:5188/'
 let appShellOrigin = new URL(DEV_WEB_URL).origin
 let packagedWebUrl = DEV_WEB_URL
+/** 打包版运行时动态选择的端口；preload 通过同步 IPC 取用，避免开发服务占用默认端口 */
+let packagedRuntimePorts = null
 
 /** 开发专用：打包版勿静态 import（会拉仓库 server/ 路径） */
 async function loadDevBridge() {
@@ -59,6 +75,9 @@ async function resolveWebUrl() {
   }
   const runtime = await startPackagedRuntime()
   packagedWebUrl = runtime.url
+  packagedRuntimePorts = runtime.ports
+  // 浏览器桥在 ready 时就已启动并会重连：改成动态端口后下一次重连即恢复
+  setBrowserBridgeHostPort(runtime.ports.wsPort)
   return runtime.url
 }
 
@@ -79,6 +98,9 @@ function createWindow() {
       sandbox: false,
     },
   })
+
+  /** 窗口最大化/缩放后主动让渲染进程重算内嵌浏览器 bounds（避免需刷新才铺满） */
+  wireEmbeddedBrowserRelayout(mainWindow)
 
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show()
@@ -154,6 +176,42 @@ function createWindow() {
   })
 }
 
+/**
+ * 应用菜单：保留系统标准分组，只补一个「检查更新…」入口。
+ * 自动更新本身在后台运行，这里用于让用户主动触发和确认当前版本。
+ */
+function buildApplicationMenu() {
+  /** @type {Electron.MenuItemConstructorOptions[]} */
+  const template = []
+  if (process.platform === 'darwin') template.push({ role: 'appMenu' })
+  template.push(
+    { role: 'fileMenu' },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+    {
+      role: 'help',
+      submenu: [
+        {
+          label: '检查更新…',
+          click: () => {
+            void checkForUpdates({ manual: true })
+          },
+        },
+        {
+          label: '打开下载页',
+          click: () => {
+            void openReleasesPage()
+          },
+        },
+        { type: 'separator' },
+        { role: 'about' },
+      ],
+    },
+  )
+  return Menu.buildFromTemplate(template)
+}
+
 function startBrowserHostMode() {
   embeddedBrowserManager = new EmbeddedBrowserManager(() => null)
   connectBrowserBridgeHost(embeddedBrowserManager)
@@ -161,6 +219,14 @@ function startBrowserHostMode() {
     app.dock.hide()
   }
 }
+
+// preload 在文档加载时同步取端口：打包版运行时使用动态端口（避开 dev 服务占用）
+ipcMain.on('workbench:runtime-ports', (event) => {
+  event.returnValue = packagedRuntimePorts
+})
+
+// 自动更新 IPC 与窗口同等生命周期：注册一次，渲染进程随时可查询/触发
+registerAutoUpdateIpc()
 
 ipcMain.handle('dialog:chooseReferenceFiles', async (_event, opts = {}) => {
   const win = BrowserWindow.getFocusedWindow() || mainWindow
@@ -178,6 +244,7 @@ ipcMain.handle('dialog:chooseReferenceFiles', async (_event, opts = {}) => {
 })
 
 app.on('before-quit', () => {
+  disposeAutoUpdate()
   embeddedBrowserManager?.destroyAll()
   if (isDev && !browserHostOnly) {
     void loadDevBridge()
@@ -200,7 +267,10 @@ if (gotSingleInstanceLock) {
     // 若放在 createWindow 内会二次 ipcMain.handle → Uncaught Exception。
     embeddedBrowserManager = registerEmbeddedBrowserIpc(() => mainWindow)
     connectBrowserBridgeHost(embeddedBrowserManager)
+    Menu.setApplicationMenu(buildApplicationMenu())
     createWindow()
+    // 打包版在后台自动检查更新；窗口就绪后再启动，避免抢启动资源
+    initAutoUpdate({ getWindow: () => mainWindow })
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()

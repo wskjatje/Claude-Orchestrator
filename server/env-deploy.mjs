@@ -2,9 +2,24 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execSync, spawn } from 'node:child_process'
+import { IS_PACKAGED_RUNTIME } from './paths.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PROJECT_ROOT = path.join(__dirname, '..')
+
+/** 打包版内置了全部运行时依赖，源码仓库的部署检查/安装不适用 */
+function packagedResult(extra = {}) {
+  return {
+    ok: true,
+    packaged: true,
+    message: '当前为打包版，运行时依赖已随应用内置，无需部署检查或安装。',
+    checks: [],
+    logs: ['打包版无需安装依赖。'],
+    summary: { total: 0, ok: 0, warn: 0, error: 0 },
+    projectRoot: PROJECT_ROOT,
+    ...extra,
+  }
+}
 
 /**
  * 检查单个依赖目录是否完整（检查 keyPackages 中每个包的 package.json 是否存在）
@@ -52,6 +67,7 @@ function getDiskFreeBytes(dir) {
  * 返回 { ok, checks, suggestions }。
  */
 export async function deployCheck() {
+  if (IS_PACKAGED_RUNTIME) return packagedResult()
   const checks = []
 
   // 1. Node.js
@@ -194,6 +210,9 @@ function resolveInstallTargets() {
  * 返回 { ok, summary, logs }。
  */
 export async function deployInstall() {
+  if (IS_PACKAGED_RUNTIME) {
+    return packagedResult({ recheck: [], summary: '当前为打包版，无需安装依赖。' })
+  }
   const targets = resolveInstallTargets()
   const logs = []
 
@@ -251,6 +270,7 @@ export async function deployInstall() {
  * 检查 Vite 构建是否能通过（用于部署验证）。
  */
 export async function deployVerify() {
+  if (IS_PACKAGED_RUNTIME) return packagedResult()
   const webDir = path.join(PROJECT_ROOT, 'web')
   const buildScript = 'build:dev'
   const logs = []

@@ -8,9 +8,12 @@ import http from 'node:http'
 import { WebSocketServer } from 'ws'
 import { createRequire } from 'node:module'
 import { broadcast, dispatchRpc } from './handlers.mjs'
+import { recoverDurableHostAgentRuns } from './host-agent-run-manager.mjs'
 import { runStartupMcpHealthCheck } from './mcp-health-persist.mjs'
+import { watchWorkspaceGraph } from './ensure-graphify.mjs'
 import { getWorkbenchHttpPort, getWorkbenchWsPort } from './bridge-constants.mjs'
 import { handleWorkbenchBrowserProxy } from './workbench-browser-proxy.mjs'
+import { handleOpenApiView } from './openapi-view.mjs'
 import {
   getWorkbenchBrowserCapabilities,
   handleBrowserWebSocketMessage,
@@ -38,7 +41,7 @@ function sendWs(obj) {
 
 // 将 store 层 broadcast 桥接到 WebSocket
 import { subscribeEvent } from './handlers.mjs'
-for (const ch of ['workspace:changed', 'workspace:rules-changed', 'chat-sessions:changed', 'chat-settings:changed', 'scheduler:toast', 'scheduled-tasks:changed', 'orchestration:chain-status', 'workspace:preview-changed', 'agent-exec:changed', 'mcp-health:changed', 'message_delta', 'agent_tool_event', ...EMBEDDED_BROWSER_CHANNELS]) {
+for (const ch of ['workspace:changed', 'workspace:rules-changed', 'workspace:graphify-changed', 'chat-sessions:changed', 'chat-settings:changed', 'scheduler:toast', 'scheduled-tasks:changed', 'orchestration:chain-status', 'workspace:preview-changed', 'agent-exec:changed', 'mcp-health:changed', 'message_delta', 'agent_tool_event', 'host_agent_run_state', ...EMBEDDED_BROWSER_CHANNELS]) {
   subscribeEvent(ch, (detail) => {
     sendWs({ type: 'event', channel: ch, detail })
   })
@@ -75,6 +78,11 @@ const httpServer = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && req.url?.startsWith('/workbench-browser/proxy')) {
     await handleWorkbenchBrowserProxy(req, res)
+    return
+  }
+
+  if (req.method === 'GET' && req.url?.startsWith('/workbench/openapi-view')) {
+    await handleOpenApiView(req, res)
     return
   }
 
@@ -204,6 +212,7 @@ function listenWithRetry(server, port, host, label) {
 await listenWithRetry(httpServer, HTTP_PORT, '127.0.0.1', 'HTTP')
 console.log(`[bridge] HTTP RPC http://127.0.0.1:${HTTP_PORT}/rpc`)
 scheduleStartupMcpHealthCheck()
+watchWorkspaceGraph(loadWorkspace())
 
 const wss = new WebSocketServer({ host: '127.0.0.1', port: WS_PORT })
 wss.on('error', (err) => {
@@ -238,6 +247,21 @@ wss.on('connection', (ws) => {
 })
 
 console.log(`[bridge] WebSocket ws://127.0.0.1:${WS_PORT}`)
+
+const recoveredHostRuns = recoverDurableHostAgentRuns({
+  onDelta: (requestId, chunk) => {
+    broadcast('message_delta', { requestId, content: chunk })
+  },
+  onToolEvent: (requestId, event) => {
+    broadcast('agent_tool_event', { requestId, event })
+  },
+  onState: (status) => {
+    broadcast('host_agent_run_state', status)
+  },
+})
+if (recoveredHostRuns.recovered > 0) {
+  console.log(`[bridge] 已恢复 ${recoveredHostRuns.recovered} 个未完成 Host Agent 任务`)
+}
 
 /** 启动时拉起 hybrid 语义索引。Claude CLI 已移除，不再探测或安装。 */
 void (async () => {

@@ -123,6 +123,22 @@ for (let i = 0; i < 3; i++) {
 const noEarly = compactMessagesIfNeeded(shortFat, { threshold: 100 })
 assert(!noEarly.compacted, 'short dialogue never auto-compacts even if over char threshold')
 
+const activeUser = { role: 'user', content: '保持原任务和已保存待办。' }
+const nativeCall = { role: 'assistant', content: '', tool_calls: [{ id: 'latest', function: { name: 'read_file' } }] }
+const toolResult = { role: 'tool', tool_call_id: 'latest', content: '真实文件内容' }
+const hostHistory = [
+  ...shortFat.map((message) => ({ ...message, content: message.content.slice(0, 1200) })),
+  { role: 'user', content: '另一个历史问题' + 'x'.repeat(1200) },
+  { role: 'assistant', content: '已经回答' + 'y'.repeat(1200) },
+  activeUser, nativeCall, toolResult,
+]
+const protectedResult = compactMessagesIfNeeded(hostHistory, {
+  protectedFrom: activeUser, contextLength: 8192, observedTokens: 7900,
+})
+assert(protectedResult.compacted, 'measured pressure compacts older dialogue')
+assert(hostHistory.at(-3) === activeUser && hostHistory.at(-2) === nativeCall &&
+  hostHistory.at(-1) === toolResult, 'compaction retains active request and native tool history')
+
 assert(isSummarizeSlashCommand('/summarize'), 'slash summarize')
 assert(isSummarizeSlashCommand('/压缩'), 'slash 压缩')
 assert(!isSummarizeSlashCommand('请 summarize'), 'not bare word')
@@ -135,6 +151,15 @@ for (let i = 0; i < 20; i++) {
 const slim = slimPriorMessagesForApi(prior, { keepRecent: 6, charCap: 500 })
 assert(slim.length === 6, `slim keep recent (${slim.length})`)
 assert(slim.every((m) => m.content.includes('prior truncated')), 'slim truncates long prior')
+const totalBounded = slimPriorMessagesForApi(prior, {
+  keepRecent: 12,
+  charCap: 6_000,
+  totalCharCap: 4_000,
+})
+assert(
+  totalBounded.reduce((sum, item) => sum + item.content.length, 0) <= 4_100,
+  'Host prior has a model-window total cap',
+)
 
 const askBudget = resolvePriorBudget({ forceDirectChat: true })
 const askSlim = slimPriorMessagesForApi(prior, askBudget)
@@ -159,6 +184,47 @@ const localCap = resolveCompactThresholds({
 assert(
   localCap.windowTokens === DEFAULT_LOCAL_CONTEXT_TOKENS,
   'local resolve uses DEFAULT_LOCAL window',
+)
+
+// 工具环内的尾部保留压缩：较早的 tool 结果进入摘要，最近的 tool_call/tool 必须成对保留。
+const loopMessages = [
+  { role: 'system', content: 'sys' },
+  { role: 'user', content: '修复路径遍历并验证' },
+]
+for (let i = 0; i < 8; i++) {
+  loopMessages.push({
+    role: 'assistant',
+    content: `第 ${i + 1} 轮：检查 app/user_manager.py`,
+    tool_calls: [{ id: `c${i}`, function: { name: 'read_file' } }],
+  })
+  loopMessages.push({ role: 'tool', tool_call_id: `c${i}`, content: `round-${i}-` + 'a'.repeat(7900) })
+}
+const tailUser = { role: 'user', content: '【待办推进】继续第 3 项' }
+const tailCall = { role: 'assistant', content: '', tool_calls: [{ id: 'tail', function: { name: 'search_replace' } }] }
+const tailTool = { role: 'tool', tool_call_id: 'tail', content: 'b'.repeat(7900) }
+loopMessages.push(tailUser, tailCall, tailTool)
+const beforeLoopChars = loopMessages.reduce((sum, m) => sum + String(m.content || '').length, 0)
+const loopCompact = compactMessagesIfNeeded(loopMessages, {
+  contextLength: 16_384,
+  keepRecentMessages: 10,
+  observedTokens: 15_000,
+})
+assert(loopCompact.compacted, 'in-run tail compaction fires under measured pressure')
+assert(loopMessages[0].role === 'system' && loopMessages[0].content === 'sys', 'system prompt survives')
+assert(loopMessages.some((m) => /会话摘要/.test(String(m.content))), 'older dialogue becomes a summary')
+assert(
+  loopMessages.at(-1) === tailTool &&
+    loopMessages.at(-2) === tailCall &&
+    loopMessages.at(-3).content === tailUser.content,
+  'latest tool_call / tool result pair is preserved verbatim',
+)
+assert(
+  loopCompact.afterChars < beforeLoopChars - 30_000,
+  `tail compaction actually frees the window (${loopCompact.beforeChars}→${loopCompact.afterChars})`,
+)
+assert(
+  loopMessages.filter((m) => m.role === 'tool' && String(m.content).length > 500).length <= 2,
+  'only the most recent tool results still occupy the window',
 )
 
 if (process.exitCode) {

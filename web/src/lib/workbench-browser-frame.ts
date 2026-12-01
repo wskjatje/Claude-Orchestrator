@@ -11,11 +11,22 @@ export function isBlankBrowserUrl(url: string): boolean {
   return !u || u === "about:blank";
 }
 
+/** 地址栏裸输入 → 判断是否应按 http 访问（本地 dev server 基本都不是 https） */
+function prefersHttpForBareInput(hostPart: string): boolean {
+  if (/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|::1)$/i.test(hostPart)) return true;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?$/.test(hostPart)) return true;
+  if (/\.(?:local|localhost)(?::\d{1,5})?$/i.test(hostPart)) return true;
+  // `host:端口` 形式（如 vite `localhost:5173`）一律 http
+  return /:\d{2,5}$/.test(hostPart);
+}
+
 /** 去掉协议相对等噪声后的原始 sanitize（不做代理壳解包） */
 function sanitizeBrowserNavigationUrlRaw(input: string): string {
   const trimmed = String(input || "").trim();
   if (!trimmed) return "about:blank";
   if (/^(https?:|blob:|data:|about:)/i.test(trimmed)) return trimmed;
+  const hostPart = trimmed.split(/[/?#]/, 1)[0];
+  if (prefersHttpForBareInput(hostPart)) return `http://${trimmed}`;
   return `https://${trimmed}`;
 }
 

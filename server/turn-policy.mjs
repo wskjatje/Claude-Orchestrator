@@ -8,6 +8,7 @@ export {
   isReadOnlyUserIntent,
   classifyTurnIntent,
   isExplicitToolInvocation,
+  isContinuationUserIntent,
   resolveTurnPolicy,
   effectiveWriteMode,
   cliPermissionModeFromWriteMode,

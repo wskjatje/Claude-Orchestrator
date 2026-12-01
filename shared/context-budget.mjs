@@ -98,10 +98,28 @@ export const MAX_MERGED_MCP_TOOLS = 48
 export const HOST_MAX_TURNS = 16
 export const HOST_VERIFY_EXTRA_TURNS = 4
 
-export const DEFAULT_REQUEST_TIMEOUT_MS = 180_000
+/** 云端请求等待 HTTP 响应头的上限 */
+export const DEFAULT_RESPONSE_HEADERS_TIMEOUT_MS = 60_000
+/** Ollama 可能在处理完输入并产出首块数据后才发送响应头 */
+export const DEFAULT_LOCAL_RESPONSE_HEADERS_TIMEOUT_MS = 180_000
+/** 流式传输中连续无新数据的上限；每收到一块数据重置 */
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 180_000
+/**
+ * @deprecated 请使用响应头超时与 DEFAULT_STREAM_IDLE_TIMEOUT_MS。
+ * 保留别名：数值对齐流式空闲超时，避免旧引用误当「整段墙钟三分钟」。
+ */
+export const DEFAULT_REQUEST_TIMEOUT_MS = DEFAULT_STREAM_IDLE_TIMEOUT_MS
 
 export const LOCAL_DIRECT_NUM_PREDICT = 8192
 export const LOCAL_DIRECT_NUM_CTX = 8192
+/**
+ * Host Agent 工具环的本地窗口。
+ * Tool 结果（单条 ≤8000 字符）+ 系统提示 + 多轮说明会稳定占满 8k：
+ * 实测 gemma4:26b 的 prompt 为 7975 tok / 8192，只剩 217 tok 输出，
+ * 本地模型在这些轮次里只产 thinking、没有正文或 tool_calls，被误判为「只说后续」。
+ * 工具环需要预留输出空间，因此单独给一个更宽的窗口（仅 Host 工具环使用）。
+ */
+export const LOCAL_AGENT_NUM_CTX = 16_384
 /** Ask 输出：4096 够中等答复；完整方案仍走 LOCAL_DIRECT / wantsFullPlan */
 export const LOCAL_ASK_NUM_PREDICT = 4096
 export const LOCAL_ASK_NUM_CTX = 8192

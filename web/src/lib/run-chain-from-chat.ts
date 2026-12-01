@@ -50,6 +50,9 @@ export async function handleChainChatCommand(
     };
   }
 
+  if (act.state?.steps?.length && act.state.steps.every((step) => step.execution?.status === "passed")) {
+    return { handled: true, assistantText: `任务链「${entry.name}」已完成，没有剩余步骤。` };
+  }
   await runChain({ skipConfirm: true });
   return {
     handled: true,

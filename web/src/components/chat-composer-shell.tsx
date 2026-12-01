@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowUp,
   FolderOpen,
+  GitBranch,
   Split,
   MoreHorizontal,
   Paperclip,
@@ -27,7 +28,7 @@ import { ComposerOrchHint } from "@/components/composer-orch-hint";
 import { ComposerContextUsageRing } from "@/components/composer-context-usage-ring";
 import { ComposerContextUsageBreakdown } from "@/components/composer-context-usage-breakdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { CodeIndexChip, GraphifyChip } from "@/components/chat/composer-chips";
+import { CodeIndexChip } from "@/components/chat/composer-chips";
 import {
   getLiveExecChannelState,
   subscribeLiveExecChannel,
@@ -128,6 +129,7 @@ export type ChatComposerShellProps = {
   onAgentChange: (basename: string) => void;
   cloudModels: string[];
   localModels: string[];
+  localModelError?: string;
   modelValue: string;
   modelFallback: string;
   onModelPick: (pick: ModelPick) => void;
@@ -193,6 +195,7 @@ export function ChatComposerShell({
   onAgentChange,
   cloudModels,
   localModels,
+  localModelError,
   modelValue,
   modelFallback,
   onModelPick,
@@ -229,12 +232,13 @@ export function ChatComposerShell({
     const mid = String(modelValue || modelFallback || "").trim();
     const snap = estimateContextUsage(sessionHistory, {
       contextLength: getCachedContextLength(mid),
-      isLocal: orchMode === "local-mcp",
+      modelId: mid,
+      isLocal: localModels.includes(mid) || (!cloudModels.includes(mid) && orchMode === "local-mcp"),
       prevSuggest: contextSuggestRef.current,
     });
     contextSuggestRef.current = snap.suggestSummarize;
     return snap;
-  }, [sessionHistory, modelValue, modelFallback, orchMode, orchModeReady, capsEpoch]);
+  }, [sessionHistory, modelValue, modelFallback, localModels, cloudModels, orchMode, orchModeReady, capsEpoch]);
   // Cursor：占比就地变；环可轻闪。仅 windowKind 真变才写「已切换通道窗口」（勿把本窗覆盖档位误报成切通道）。
   // 关闪 timer 独立 effect：避免 windowTokens 连跳时 cleanup 清掉关闪导致文案永久卡住。
   const prevWindowKindRef = useRef<"local" | "cloud" | null>(null);
@@ -321,11 +325,13 @@ export function ChatComposerShell({
     }
   }, [orchMode, hasDesktopApi, workflowBusy, modelValue, modelFallback]);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
-  const { health: graphHealth, buildGraph, openGraphHtml } = useGraphifyHealth();
+  const { health: graphHealth, openGraph } = useGraphifyHealth();
   const [codeIndex, setCodeIndex] = useState<{
     ready: boolean | null;
     hybrid: boolean;
     chunkCount?: number;
+    vectorCount?: number;
+    embeddingUnavailable?: boolean;
     error?: string | null;
     ensuring?: boolean;
   }>({ ready: null, hybrid: false });
@@ -338,6 +344,8 @@ export function ChatComposerShell({
   >(null);
   const mentionRangeRef = useRef<{ start: number; end: number } | null>(null);
   const codebaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const codebasePreviewRequest = useRef(0);
+  const codeIndexRequest = useRef(0);
   const priorityKey = mentionPriorityPaths.join("\0");
   const ws = useWorkbenchWorkspaceOptional();
   const codebaseSelected = useSyncExternalStore(
@@ -391,7 +399,8 @@ export function ChatComposerShell({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- priorityKey 已概括数组
   }, [hasDesktopApi, priorityKey]);
 
-  const refreshCodeIndex = useCallback(async () => {
+  const refreshCodeIndex = useCallback(async (buildError?: string) => {
+    const request = ++codeIndexRequest.current;
     const api = getDesktop();
     if (!api?.workspaceCodeIndexStatus) {
       setCodeIndex({ ready: false, hybrid: false, error: "索引接口不可用" });
@@ -399,14 +408,18 @@ export function ChatComposerShell({
     }
     try {
       const st = await api.workspaceCodeIndexStatus();
+      if (request !== codeIndexRequest.current) return;
       setCodeIndex({
         ready: Boolean(st?.ready),
         hybrid: Boolean(st?.hybrid),
         chunkCount: st?.chunkCount,
-        error: st?.error || null,
+        vectorCount: st?.vectorCount,
+        embeddingUnavailable: st?.embeddingUnavailable,
+        error: buildError || st?.error || null,
         ensuring: false,
       });
     } catch (e) {
+      if (request !== codeIndexRequest.current) return;
       setCodeIndex({
         ready: false,
         hybrid: false,
@@ -418,8 +431,10 @@ export function ChatComposerShell({
 
   useEffect(() => {
     if (!hasDesktopApi) return;
+    codebasePreviewRequest.current++;
+    setCodebasePreview(null);
     void refreshCodeIndex();
-  }, [hasDesktopApi, refreshCodeIndex]);
+  }, [hasDesktopApi, refreshCodeIndex, ws?.rootLabel]);
 
   const ensureCodeIndex = useCallback(async () => {
     const api = getDesktop();
@@ -430,22 +445,7 @@ export function ChatComposerShell({
     setCodeIndex((c) => ({ ...c, ensuring: true, error: null }));
     try {
       const r = await api.workspaceCodeIndexEnsureHybrid({});
-      if (!r?.ok) {
-        setCodeIndex((c) => ({
-          ...c,
-          ensuring: false,
-          error: r?.error || "索引构建失败",
-        }));
-        await refreshCodeIndex();
-        return;
-      }
-      setCodeIndex({
-        ready: true,
-        hybrid: Boolean(r.hybrid),
-        chunkCount: r.chunkCount,
-        ensuring: false,
-        error: null,
-      });
+      await refreshCodeIndex(r?.ok ? undefined : r?.error || "索引构建失败");
     } catch (e) {
       setCodeIndex((c) => ({
         ...c,
@@ -456,6 +456,7 @@ export function ChatComposerShell({
   }, [refreshCodeIndex]);
 
   const scheduleCodebasePreview = (query: string) => {
+    const request = ++codebasePreviewRequest.current;
     if (codebaseTimerRef.current) clearTimeout(codebaseTimerRef.current);
     const q = query.trim();
     if (!q || !hasDesktopApi) {
@@ -474,6 +475,7 @@ export function ChatComposerShell({
           ? api.workspaceCodeIndexSearch({ query: q, maxResults: 12 })
           : Promise.resolve(null),
       ]).then(([rg, sem]) => {
+        if (request !== codebasePreviewRequest.current) return;
         const merged = new Map<string, CodebaseHit>();
         for (const h of (sem?.hits || []) as CodebaseHit[]) {
           const key = `${h.relPath}:${h.line}`;
@@ -487,6 +489,11 @@ export function ChatComposerShell({
           query: q,
           groups: groupCodebaseHits([...merged.values()]),
         });
+        if (sem?.ok && sem.searchMode) {
+          setCodeIndex((current) => ({ ...current, embeddingUnavailable: sem.embeddingUnavailable }));
+        }
+      }).catch(() => {
+        if (request === codebasePreviewRequest.current) setCodebasePreview(null);
       });
     }, 280);
   };
@@ -494,6 +501,7 @@ export function ChatComposerShell({
   const updateMentionFromInput = (value: string, cursor: number) => {
     const at = detectAtMentionAtCursor(value, cursor);
     if (!at || !mentionPaths.length) {
+      codebasePreviewRequest.current++;
       setMentionOpen(false);
       mentionRangeRef.current = null;
       setCodebasePreview(null);
@@ -506,7 +514,10 @@ export function ChatComposerShell({
     mentionRangeRef.current = { start: at.start, end: cursor };
     const m = at.query.match(/^codebase:?([\s\S]*)$/i);
     if (m) scheduleCodebasePreview(m[1] || "");
-    else setCodebasePreview(null);
+    else {
+      codebasePreviewRequest.current++;
+      setCodebasePreview(null);
+    }
   };
 
   const insertMention = (path: string) => {
@@ -856,42 +867,33 @@ export function ChatComposerShell({
             orchMode={orchMode}
             cloudModels={cloudModels}
             localModels={localModels}
+            localModelError={localModelError}
             modelValue={modelValue}
             onModelPick={onModelPick}
             modelFallback={modelFallback}
             disabled={!hasDesktopApi || workflowBusy}
           />
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={(open) => {
+            if (open && !codeIndex.ensuring) void refreshCodeIndex();
+          }}>
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
                 className={cn(
                   "composer-chrome-chip relative",
-                  (graphHealth.needsUpdate ||
-                    graphHealth.buildError ||
-                    graphHealth.cli === false ||
-                    codeIndex.ready === false) &&
+                  (graphHealth.error || codeIndex.ready === false) &&
                     "text-amber-700 dark:text-amber-300",
                 )}
                 title={
-                  graphHealth.buildError
-                    ? `扩展 · 图谱：${graphHealth.buildError}`
-                    : graphHealth.needsUpdate
-                      ? "扩展 · 结构索引陈旧，请更新图谱"
-                      : graphHealth.cli === false
-                        ? "扩展 · 未安装 graphify"
-                        : codeIndex.ready === false
-                          ? "扩展 · 语义索引未就绪"
-                          : "扩展"
+                  graphHealth.error
+                    ? `扩展 · 图谱：${graphHealth.error}`
+                    : codeIndex.ready === false ? "扩展 · 语义索引未就绪" : "扩展"
                 }
                 aria-label="扩展：MCP 与图谱"
                 disabled={workflowBusy}
               >
                 <MoreHorizontal className="h-3 w-3" />
-                {graphHealth.needsUpdate ||
-                graphHealth.buildError ||
-                graphHealth.cli === false ||
-                codeIndex.ready === false ? (
+                {graphHealth.error || codeIndex.ready === false ? (
                   <span
                     className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-amber-500"
                     aria-hidden
@@ -905,26 +907,23 @@ export function ChatComposerShell({
               </DropdownMenuLabel>
               <div className="flex flex-wrap items-center gap-1 px-0.5 py-1">
                 <ComposerOrchHint orchMode={orchMode} />
-          <GraphifyChip
-            graphJson={graphHealth.graphJson}
-            graphHtml={graphHealth.graphHtml}
-                  needsUpdate={graphHealth.needsUpdate}
-                  cli={graphHealth.cli}
-            building={graphHealth.building}
-                  buildError={graphHealth.buildError}
-            onOpen={openGraphHtml}
-            onBuild={buildGraph}
-          />
                 <CodeIndexChip
                   ready={codeIndex.ready}
                   hybrid={codeIndex.hybrid}
                   chunkCount={codeIndex.chunkCount}
+                  vectorCount={codeIndex.vectorCount}
+                  embeddingUnavailable={codeIndex.embeddingUnavailable}
                   ensuring={codeIndex.ensuring}
                   error={codeIndex.error}
                   onEnsure={ensureCodeIndex}
                 />
               </div>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={openGraph} disabled={!hasDesktopApi} title={graphHealth.error ?? undefined}>
+                <GitBranch className="mr-2 h-3.5 w-3.5 opacity-70" aria-hidden />
+                项目图谱
+                {graphHealth.updating ? <span className="ml-auto text-xs text-muted-foreground">更新中</span> : null}
+              </DropdownMenuItem>
               {onParallelClick ? (
                 <DropdownMenuItem
                   disabled={!hasDesktopApi || workflowBusy}

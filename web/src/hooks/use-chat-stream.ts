@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { onBridgeEvent } from "@/lib/install-desktop-bridge";
+import { createDeltaCoalescer } from "@/lib/delta-coalescer";
 
 type MessageDeltaDetail = {
   requestId?: string;
@@ -24,9 +25,14 @@ export function useChatStream(opts: {
   useEffect(() => {
     if (!opts.enabled) return;
 
+    // 一帧内到达的多个分片合并成一次 onDelta，避免每个 token 都触发整页重渲染。
+    const coalescer = createDeltaCoalescer((requestId, text) => {
+      const { activeSessionId, onDelta } = optsRef.current;
+      onDelta(activeSessionId, text, requestId);
+    });
+
     const off = onBridgeEvent("message_delta", (detail) => {
-      const { activeSessionId, requestId, requestIdRef, matchRequestId, onDelta } =
-        optsRef.current;
+      const { requestId, requestIdRef, matchRequestId } = optsRef.current;
       const payload = (detail || {}) as MessageDeltaDetail;
       const incoming = payload.requestId ?? "";
       if (!incoming) return;
@@ -35,11 +41,14 @@ export function useChatStream(opts: {
         ? matchRequestId(incoming)
         : Boolean(liveRequestId) && incoming === liveRequestId;
       if (!matched) return;
-      const chunk = payload.content ?? "";
-      if (!chunk) return;
-      onDelta(activeSessionId, chunk, incoming);
+      coalescer.push(incoming, payload.content ?? "");
     });
 
-    return off;
+    return () => {
+      // 流式收尾/卸载：丢弃未排空的缓冲，不补发。最终正文由持久化结果统一覆盖，
+      // 补发会把后台节流期间积压的整段文本追加到已落定的气泡后面（内容重复）。
+      coalescer.discardAll();
+      off();
+    };
   }, [opts.enabled]);
 }

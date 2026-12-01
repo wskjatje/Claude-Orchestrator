@@ -101,7 +101,15 @@ function assertAsar(appPath) {
   })
   const out = `${list.stdout || ''}${list.stderr || ''}`
   if (list.status !== 0) throw new Error(`asar list 失败：${out}`)
-  for (const need of ['/bridge-constants.mjs', '/runtime.mjs', '/preload.cjs', '/main.mjs']) {
+  for (const need of [
+    '/bridge-constants.mjs',
+    '/runtime.mjs',
+    '/preload.cjs',
+    '/main.mjs',
+    '/shell-env.mjs',
+    '/updater.mjs',
+    '/node_modules/ws/package.json',
+  ]) {
     if (!out.includes(need)) throw new Error(`asar 缺少 ${need}`)
   }
   if (out.includes('/ensure-dev-bridge.mjs')) throw new Error('asar 不应包含 ensure-dev-bridge.mjs')

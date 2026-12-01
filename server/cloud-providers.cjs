@@ -1377,7 +1377,7 @@ function isLocalOllamaProvider(provider) {
   return id.includes("ollama") || /11434|localhost|127\.0\.0\.1/.test(url);
 }
 
-async function fetchOllamaModelTags(ollamaBase) {
+async function probeOllamaModelTags(ollamaBase) {
   const base = String(ollamaBase || "http://127.0.0.1:11434").replace(
     /\/$/,
     "",
@@ -1386,14 +1386,17 @@ async function fetchOllamaModelTags(ollamaBase) {
     const res = await fetch(`${base}/api/tags`, {
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) return [];
+    if (!res.ok) return { tags: [], error: `本地模型列表请求失败（HTTP ${res.status}）` };
     const data = await res.json();
-    return (data.models || [])
-      .map((m) => String(m.name || "").trim())
-      .filter(Boolean);
-  } catch {
-    return [];
+    if (!Array.isArray(data?.models)) return { tags: [], error: "本地模型服务返回了无效的列表" };
+    return { tags: data.models.map((m) => String(m?.name || "").trim()).filter(Boolean) };
+  } catch (error) {
+    return { tags: [], error: `无法取得本地模型列表（${error?.cause?.code || error?.message || error}）` };
   }
+}
+
+async function fetchOllamaModelTags(ollamaBase) {
+  return (await probeOllamaModelTags(ollamaBase)).tags;
 }
 
 function isLocalOllamaModel(modelId, ollamaTags) {
@@ -1454,11 +1457,10 @@ function filterLocalModelsToInstalled(models, ollamaTags) {
 /**
  * 聊天/配置本地池与本机 Ollama tags 求交（异步）。
  * 仅认本机 live /api/tags；不可达或空 tags → 本地池空（禁止用缓存标签冒充已安装）。
- * lastSuccessfulOllamaTags 仅由 getModelPools 在 tags 可达时落盘备查，不参与池过滤。
  */
 async function buildModelPoolsInstalled(settings) {
   const pools = buildModelPools(settings);
-  const tags = await fetchOllamaModelTags(settings?.ollamaBase);
+  const { tags, error } = await probeOllamaModelTags(settings?.ollamaBase);
   return {
     chat: {
       cloudModels: pools.chat.cloudModels,
@@ -1475,74 +1477,8 @@ async function buildModelPoolsInstalled(settings) {
     invokableProviderIds: pools.invokableProviderIds,
     catalogProviderIds: pools.catalogProviderIds,
     ollamaTags: tags,
+    ...(error ? { localModelError: error } : {}),
   };
-}
-
-/**
- * 本机 tags 可达时，持久化剔除设置里未安装的本地标签（编目/启用/偏好/默认 model）。
- * tags 空（Ollama 不可达）时不改设置，避免误清空。
- * @param {object} settings
- * @param {string[]} ollamaTags
- * @returns {{ settings: object, changed: boolean }}
- */
-function pruneLocalModelsAgainstInstalled(settings, ollamaTags) {
-  if (!settings || typeof settings !== "object") {
-    return { settings, changed: false };
-  }
-  const tags = Array.isArray(ollamaTags)
-    ? ollamaTags.map((t) => String(t || "").trim()).filter(Boolean)
-    : [];
-  if (!tags.length) return { settings, changed: false };
-
-  const keepList = (list) =>
-    filterLocalModelsToInstalled(
-      (list || []).map((m) => String(m || "").trim()).filter(Boolean),
-      tags,
-    );
-
-  let changed = false;
-  const next = { ...settings };
-  const nextCatalog = keepList(settings.localModelCatalog);
-  const nextEnabled = keepList(settings.chatEnabledLocalModels).filter((m) =>
-    nextCatalog.includes(m),
-  );
-  if (
-    JSON.stringify(nextCatalog) !==
-    JSON.stringify(settings.localModelCatalog || [])
-  ) {
-    next.localModelCatalog = nextCatalog;
-    changed = true;
-  }
-  if (
-    JSON.stringify(nextEnabled) !==
-    JSON.stringify(settings.chatEnabledLocalModels || [])
-  ) {
-    next.chatEnabledLocalModels = nextEnabled;
-    changed = true;
-  }
-
-  const prefer = String(settings.preferredLocalModel || "").trim();
-  if (prefer) {
-    const canon = resolveInstalledOllamaTag(prefer, tags);
-    const nextPrefer = canon && nextEnabled.includes(canon) ? canon : nextEnabled[0] || "";
-    if (nextPrefer !== prefer) {
-      next.preferredLocalModel = nextPrefer;
-      changed = true;
-    }
-  }
-
-  const mid = String(settings.model || "").trim();
-  if (mid && mid !== "auto") {
-    const wasLocal =
-      (settings.localModelCatalog || []).includes(mid) ||
-      (settings.chatEnabledLocalModels || []).includes(mid);
-    if (wasLocal && !resolveInstalledOllamaTag(mid, tags)) {
-      next.model = "auto";
-      changed = true;
-    }
-  }
-
-  return { settings: next, changed };
 }
 
 async function filterCloudModelList(models, settings = {}) {
@@ -1820,8 +1756,8 @@ module.exports = {
   providerSource,
   buildModelPools,
   buildModelPoolsInstalled,
-  pruneLocalModelsAgainstInstalled,
   fetchOllamaModelTags,
+  probeOllamaModelTags,
   isLocalOllamaModel,
   resolveInstalledOllamaTag,
   filterLocalModelsToInstalled,

@@ -10,7 +10,7 @@ const MAX_APPENDIX = 8_000;
  */
 export async function loadAgentContextAppendix(
   api: DesktopApi | null | undefined,
-  opts?: { workspacePath?: string | null },
+  opts?: { workspacePath?: string | null; includeCrossAgentContext?: boolean },
 ): Promise<string> {
   if (!api) return "";
   const parts: string[] = [];
@@ -24,7 +24,7 @@ export async function loadAgentContextAppendix(
     /* ignore */
   }
 
-  if (typeof api.getCrossAgentContext === "function") {
+  if (opts?.includeCrossAgentContext !== false && typeof api.getCrossAgentContext === "function") {
     try {
       const cx = await api.getCrossAgentContext(
         opts?.workspacePath ? { workspacePath: opts.workspacePath } : undefined,

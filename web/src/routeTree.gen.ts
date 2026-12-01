@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as WorkspacesRouteImport } from './routes/workspaces'
+import { Route as WorkspaceGraphRouteImport } from './routes/workspace-graph'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -27,6 +28,11 @@ import { Route as IndexRouteImport } from './routes/index'
 const WorkspacesRoute = WorkspacesRouteImport.update({
   id: '/workspaces',
   path: '/workspaces',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkspaceGraphRoute = WorkspaceGraphRouteImport.update({
+  id: '/workspace-graph',
+  path: '/workspace-graph',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UsageRoute = UsageRouteImport.update({
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/usage': typeof UsageRoute
+  '/workspace-graph': typeof WorkspaceGraphRoute
   '/workspaces': typeof WorkspacesRoute
 }
 export interface FileRoutesByTo {
@@ -125,6 +132,7 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/usage': typeof UsageRoute
+  '/workspace-graph': typeof WorkspaceGraphRoute
   '/workspaces': typeof WorkspacesRoute
 }
 export interface FileRoutesById {
@@ -142,6 +150,7 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/usage': typeof UsageRoute
+  '/workspace-graph': typeof WorkspaceGraphRoute
   '/workspaces': typeof WorkspacesRoute
 }
 export interface FileRouteTypes {
@@ -160,6 +169,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skills'
     | '/usage'
+    | '/workspace-graph'
     | '/workspaces'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -176,6 +186,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skills'
     | '/usage'
+    | '/workspace-graph'
     | '/workspaces'
   id:
     | '__root__'
@@ -192,6 +203,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skills'
     | '/usage'
+    | '/workspace-graph'
     | '/workspaces'
   fileRoutesById: FileRoutesById
 }
@@ -209,6 +221,7 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SkillsRoute: typeof SkillsRoute
   UsageRoute: typeof UsageRoute
+  WorkspaceGraphRoute: typeof WorkspaceGraphRoute
   WorkspacesRoute: typeof WorkspacesRoute
 }
 
@@ -219,6 +232,13 @@ declare module '@tanstack/react-router' {
       path: '/workspaces'
       fullPath: '/workspaces'
       preLoaderRoute: typeof WorkspacesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/workspace-graph': {
+      id: '/workspace-graph'
+      path: '/workspace-graph'
+      fullPath: '/workspace-graph'
+      preLoaderRoute: typeof WorkspaceGraphRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/usage': {
@@ -329,6 +349,7 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SkillsRoute: SkillsRoute,
   UsageRoute: UsageRoute,
+  WorkspaceGraphRoute: WorkspaceGraphRoute,
   WorkspacesRoute: WorkspacesRoute,
 }
 export const routeTree = rootRouteImport

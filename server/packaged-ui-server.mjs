@@ -21,9 +21,18 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const UI_PORT = Number(process.env.WORKBENCH_UI_PORT || 5188)
 const BRIDGE_PORT = getWorkbenchHttpPort()
-const STATIC_DIR = process.env.WEB_STATIC_DIR?.trim()
-  ? path.resolve(process.env.WEB_STATIC_DIR.trim())
-  : path.join(__dirname, '..', 'web', 'dist-electron')
+const STATIC_DIR = (() => {
+  const fromEnv = process.env.WEB_STATIC_DIR?.trim()
+  if (fromEnv) return path.resolve(fromEnv)
+  // 打包版布局：Resources/backend/web-dist；开发态：仓库 web/dist-electron
+  const candidates = [
+    path.join(__dirname, '..', 'web-dist'),
+    path.join(__dirname, '..', 'web', 'dist-electron'),
+  ]
+  return (
+    candidates.find((dir) => fs.existsSync(path.join(dir, 'index.html'))) || candidates[0]
+  )
+})()
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',

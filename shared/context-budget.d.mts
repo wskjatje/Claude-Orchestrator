@@ -34,9 +34,15 @@ export const MCP_PROP_DESC_MAX: number;
 export const MAX_MERGED_MCP_TOOLS: number;
 export const HOST_MAX_TURNS: number;
 export const HOST_VERIFY_EXTRA_TURNS: number;
+export const DEFAULT_RESPONSE_HEADERS_TIMEOUT_MS: number;
+export const DEFAULT_LOCAL_RESPONSE_HEADERS_TIMEOUT_MS: number;
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS: number;
+/** @deprecated 请使用响应头超时与 DEFAULT_STREAM_IDLE_TIMEOUT_MS */
 export const DEFAULT_REQUEST_TIMEOUT_MS: number;
 export const LOCAL_DIRECT_NUM_PREDICT: number;
 export const LOCAL_DIRECT_NUM_CTX: number;
+/** Host Agent 工具环专用窗口（需为工具输出预留空间） */
+export const LOCAL_AGENT_NUM_CTX: number;
 export const LOCAL_ASK_NUM_PREDICT: number;
 export const LOCAL_ASK_NUM_CTX: number;
 export const LOCAL_RECOVERY_NUM_PREDICT: number;

@@ -22,6 +22,8 @@ const RPC_BASE = "/api";
 
 const QUIET_RPC = new Set([
   "workspace:get",
+  "workspace:graphifyPreview",
+  "workspace:graphifyLabels",
   "workspace:history:get",
   "workspace:listPanelTree",
   "workspace:getShellSnapshot",
@@ -31,6 +33,7 @@ const QUIET_RPC = new Set([
   "workspace:getGitDiffVsBase",
   "workspace:gitCommit",
   "workspace:gitDiscardFile",
+  "workspace:restoreAgentCheckpoint",
   "workspace:gitRemoteSync",
   "ui-prefs:get",
   "chat-settings:get",
@@ -110,11 +113,39 @@ export async function pingWebBridgeHealth(): Promise<boolean> {
   }
 }
 
+/**
+ * Bridge 事件分发（message_delta / agent_tool_event / host_agent_run_state /
+ * workspace:changed 等）。桌面端与 Web 端必须都建立这条通道：
+ * 桌面 preload 只提供逐 API 的 onXxx，渲染层 onBridgeEvent 订阅没有其它生产者。
+ */
+const BRIDGE_EVENTS_SOCKET_KEY = "__WORKBENCH_BRIDGE_EVENTS_SOCKET__";
+const BRIDGE_EVENTS_DISPATCH_KEY = "__WORKBENCH_BRIDGE_EVENTS_DISPATCH__";
+
 function connectBridgeEvents() {
   if (typeof window === "undefined") return;
-  const wsUrl = getBridgeWsUrl();
-  try {
-    const ws = new WebSocket(wsUrl);
+  const w = window as unknown as Record<string, unknown>;
+  // 分发函数挂在 window 上：HMR 重新求值本模块后，已建立的 socket 仍指向最新订阅表。
+  w[BRIDGE_EVENTS_DISPATCH_KEY] = (channel: string, detail: unknown) =>
+    dispatchBridgeEvent(channel, detail);
+
+  const prev = w[BRIDGE_EVENTS_SOCKET_KEY] as WebSocket | undefined;
+  if (
+    prev &&
+    (prev.readyState === WebSocket.CONNECTING || prev.readyState === WebSocket.OPEN)
+  ) {
+    return;
+  }
+
+  const open = () => {
+    if (typeof window === "undefined") return;
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(getBridgeWsUrl());
+    } catch {
+      window.setTimeout(open, 3000);
+      return;
+    }
+    w[BRIDGE_EVENTS_SOCKET_KEY] = ws;
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data as string) as {
@@ -123,18 +154,20 @@ function connectBridgeEvents() {
           detail?: unknown;
         };
         if (msg.type === "event" && msg.channel) {
-          dispatchBridgeEvent(msg.channel, msg.detail);
+          const dispatch = w[BRIDGE_EVENTS_DISPATCH_KEY] as
+            | ((channel: string, detail: unknown) => void)
+            | undefined;
+          dispatch?.(msg.channel, msg.detail);
         }
       } catch {
         /* ignore */
       }
     };
     ws.onclose = () => {
-      window.setTimeout(connectBridgeEvents, 3000);
+      window.setTimeout(open, 3000);
     };
-  } catch {
-    window.setTimeout(connectBridgeEvents, 3000);
-  }
+  };
+  open();
 }
 
 /** 与 web:dev / 打包 Electron 共用的相对路径 RPC API（同源 /api/rpc） */
@@ -158,6 +191,8 @@ export function createDesktopRpcApi(): DesktopApi {
     workspaceStopPreview: () => rpc("workspace:stopPreview"),
     workspaceGetPreviewStatus: () => rpc("workspace:getPreviewStatus"),
     workspaceDetectRunPlan: (payload) => rpc("workspace:detectRunPlan", payload),
+    workspacePickLandingUrl: (payload) => rpc("workspace:pickLandingUrl", payload),
+    workspaceOpenApiSummary: (payload) => rpc("workspace:openApiSummary", payload),
     workspaceGetExecutionSnapshot: () => rpc("workspace:getExecutionSnapshot"),
     readWorkspaceTextFile: (relPath) => rpc("workspace:readTextFile", relPath),
     workspaceLintFiles: (relPaths, mode) => rpc("workspace:lintFiles", relPaths, mode),
@@ -178,6 +213,8 @@ export function createDesktopRpcApi(): DesktopApi {
     workspaceGraphifyQuery: (payload) => rpc("workspace:graphifyQuery", payload),
     graphifyStatus: () => rpc("workspace:graphifyStatus"),
     graphifyUpdateFiles: (payload) => rpc("workspace:graphifyUpdateFiles", payload || {}),
+    graphifyPreview: (payload) => rpc("workspace:graphifyPreview", payload || {}),
+    graphifyLabels: (payload) => rpc("workspace:graphifyLabels", payload || {}),
     workspaceCodeIndexBuild: (payload) =>
       rpc("workspace:codeIndexBuild", payload || {}),
     workspaceCodeIndexSearch: (payload) => rpc("workspace:codeIndexSearch", payload),
@@ -187,7 +224,10 @@ export function createDesktopRpcApi(): DesktopApi {
     workspaceCodeIndexEnsureHybrid: (payload) =>
       rpc("workspace:codeIndexEnsureHybrid", payload || {}),
     hostAgentPrompt: (payload) => rpc("host-agent:prompt", payload),
+    hostAgentClassifyIntent: (payload) => rpc("host-agent:classifyIntent", payload),
     hostAgentAbort: (request) => rpc("host-agent:abort", request),
+    hostAgentStatus: (request) => rpc("host-agent:status", request),
+    hostAgentResolveContinuation: (request) => rpc("host-agent:resolveContinuation", request),
     workspaceAbortRunCommand: (runId) =>
       rpc("workspace:abortRunCommand", runId ? { runId } : {}),
     claudeCodeEnsureCli: () => rpc("claude-code:ensureCli"),
@@ -224,10 +264,13 @@ export function createDesktopRpcApi(): DesktopApi {
       rpc("workspace:gitCommit", payload),
     workspaceGitDiscardFile: (payload: { path: string }) =>
       rpc("workspace:gitDiscardFile", payload),
+    workspaceRestoreAgentCheckpoint: (payload: { id: string; paths?: string[] }) =>
+      rpc("workspace:restoreAgentCheckpoint", payload),
     workspaceGitRemoteSync: (payload: { action: "fetch" | "pull" | "push" }) =>
       rpc("workspace:gitRemoteSync", payload),
     onWorkspaceChanged: (fn) => onBridgeEvent("workspace:changed", fn),
     onWorkspaceRulesChanged: (fn) => onBridgeEvent("workspace:rules-changed", fn),
+    onGraphifyChanged: (fn) => onBridgeEvent("workspace:graphify-changed", fn),
     getCrossAgentContext: (opts) =>
       rpc("memory:getCrossAgentContextText", opts || {}),
     getChatSettings: () => rpc("chat-settings:get"),
@@ -372,8 +415,12 @@ export function createDesktopRpcApi(): DesktopApi {
     onOrchestrationChainStatus: (fn) => onBridgeEvent("orchestration:chain-status", fn),
     getOpenclawGatewayToken: () =>
       Promise.resolve({ ok: false, error: "未配置", token: undefined }),
+    // 桌面端由 preload 提供；Web 走同源 RPC，避免「桌面有、Web 没有」的体验缺口
+    envDeployCheck: () => rpc("env:deployCheck"),
+    envDeployInstall: () => rpc("env:deployInstall"),
+    envDeployVerify: () => rpc("env:deployVerify"),
     fileStat: (relPath) => rpc("workspace:fileStat", relPath),
-    buildGraph: () => rpc("workspace:buildGraph"),
+    buildGraph: (payload) => rpc("workspace:buildGraph", payload),
     buildStatusViz: () => rpc("workspace:buildStatusViz"),
     nodeStatus: () => rpc("workspace:nodeStatus"),
     graphDecomposeAndExecute: (payload) => rpc("graph:decomposeAndExecute", payload),
@@ -431,6 +478,9 @@ export function installDesktopBridge() {
   if (typeof window === "undefined") return;
 
   const rpcApi = createDesktopRpcApi();
+  // 桌面端同样必须建立渲染层事件通道：message_delta / agent_tool_event /
+  // host_agent_run_state / workspace:changed 等没有其它生产者。
+  connectBridgeEvents();
 
   if (window.__ELECTRON_DESKTOP__) {
     const native: Partial<DesktopApi> = {};
@@ -455,7 +505,6 @@ export function installDesktopBridge() {
   window.__WEB_BRIDGE__ = true;
   attachDesktopApi(rpcApi);
   installEmbeddedBrowserBridge();
-  connectBridgeEvents();
 }
 
 /** HMR 时补全 window.desktop 上新增的 API（避免旧实例缺少新方法） */

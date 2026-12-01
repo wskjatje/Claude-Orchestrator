@@ -27,6 +27,7 @@ export type ModelPickerLeadingOption = {
 type Props = {
   cloudModels: string[];
   localModels: string[];
+  localModelError?: string;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -118,6 +119,7 @@ function ModelPickerRows({
 export function ChatEnabledModelPicker({
   cloudModels,
   localModels,
+  localModelError,
   value,
   onChange,
   disabled,
@@ -213,6 +215,9 @@ export function ChatEnabledModelPicker({
           </div>
         </div>
 
+        {localModelError ? (
+          <p role="status" className="px-3 pt-2 text-[12px] text-muted-foreground">{localModelError}</p>
+        ) : null}
         <div className="model-picker-list max-h-[min(50vh,18rem)] overflow-y-auto py-1 scrollbar-thin">
           <ModelPickerRows
             leadingOptions={leadingOptions}

@@ -4,6 +4,14 @@ export type ChatRouteSearch = {
   new: boolean | undefined
   /** 恢复 ~/.claude/projects/*.jsonl 中的 Claude CLI 会话 ID */
   claudeResume: string | undefined
+  graphView?: GraphView
+}
+
+const GRAPH_VIEWS = ["graph", "status", "completed", "in-progress", "pending", "optimizable"] as const
+export type GraphView = (typeof GRAPH_VIEWS)[number]
+
+export function parseGraphView(value: unknown): GraphView | undefined {
+  return GRAPH_VIEWS.find(view => view === value)
 }
 
 export const EMPTY_CHAT_SEARCH: ChatRouteSearch = {

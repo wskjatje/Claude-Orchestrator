@@ -36,7 +36,7 @@ function ensureDir(dir) {
   fs.mkdirSync(dir, { recursive: true })
 }
 
-function copyMarkdownTree(srcDir, destDir) {
+function copyMarkdownTree(srcDir, destDir, baseRoot = PROJECT_ROOT) {
   const copied = []
   if (!fs.existsSync(srcDir)) return copied
 
@@ -54,7 +54,7 @@ function copyMarkdownTree(srcDir, destDir) {
       const to = path.join(destDir, childRel)
       ensureDir(path.dirname(to))
       fs.copyFileSync(from, to)
-      copied.push(path.relative(PROJECT_ROOT, to).replace(/\\/g, '/'))
+      copied.push(path.relative(baseRoot, to).replace(/\\/g, '/'))
     }
   }
 
@@ -81,7 +81,7 @@ function sanitizeMcpServerConfig(cfg) {
   return normalizeMcpServerEntry(next)
 }
 
-function exportSanitizedMcpConfig(mcpDest) {
+function exportSanitizedMcpConfig(mcpDest, baseRoot = PROJECT_ROOT) {
   const settings = loadChatSettings()
   const read = readMcpConfigFile(settings.mcpConfigAbsolutePath)
   if (!read.ok) {
@@ -115,7 +115,7 @@ function exportSanitizedMcpConfig(mcpDest) {
   return {
     ok: true,
     exported: true,
-    path: path.relative(PROJECT_ROOT, mcpDest).replace(/\\/g, '/'),
+    path: path.relative(baseRoot, mcpDest).replace(/\\/g, '/'),
     serverCount: Object.keys(mcpServers).length,
   }
 }
@@ -171,7 +171,7 @@ function resetExportDir(dir) {
   ensureDir(dir)
 }
 
-function exportOrchestrationChains(chainsDest) {
+function exportOrchestrationChains(chainsDest, baseRoot = PROJECT_ROOT) {
   const srcDir = orchestrationChainsDir()
   if (!fs.existsSync(srcDir)) {
     return { ok: true, exported: false, chains: [], count: 0, reason: '无任务链目录' }
@@ -196,7 +196,7 @@ function exportOrchestrationChains(chainsDest) {
       if (!sanitized || !sanitized.state.steps.length) continue
       const dest = path.join(chainsDest, `${sanitized.id}.json`)
       fs.writeFileSync(dest, `${JSON.stringify(sanitized, null, 2)}\n`, 'utf8')
-      const rel = path.relative(PROJECT_ROOT, dest).replace(/\\/g, '/')
+      const rel = path.relative(baseRoot, dest).replace(/\\/g, '/')
       copied.push(rel)
       summaries.push({
         id: sanitized.id,
@@ -244,14 +244,14 @@ function exportOrchestrationChains(chainsDest) {
 
   const indexDest = path.join(chainsDest, 'index.json')
   fs.writeFileSync(indexDest, `${JSON.stringify(indexPayload, null, 2)}\n`, 'utf8')
-  copied.push(path.relative(PROJECT_ROOT, indexDest).replace(/\\/g, '/'))
+  copied.push(path.relative(baseRoot, indexDest).replace(/\\/g, '/'))
 
   return {
     ok: true,
     exported: true,
     chains: copied,
     count: summaries.length,
-    path: path.relative(PROJECT_ROOT, chainsDest).replace(/\\/g, '/'),
+    path: path.relative(baseRoot, chainsDest).replace(/\\/g, '/'),
   }
 }
 
@@ -265,14 +265,15 @@ function exportOrchestrationChains(chainsDest) {
 export function exportPersonalGithubArtifacts(opts = {}) {
   const { personalRoot } = opts
   const { agentsDest, skillsDest, chainsDest, mcpDest } = personalDestPaths(personalRoot)
+  const baseRoot = personalRoot || PROJECT_ROOT
 
   ensureDir(agentsDest)
   ensureDir(skillsDest)
 
-  const agents = copyMarkdownTree(AGENTS_SRC, agentsDest)
-  const skills = copyMarkdownTree(SKILLS_SRC, skillsDest)
-  const chains = exportOrchestrationChains(chainsDest)
-  const mcp = exportSanitizedMcpConfig(mcpDest)
+  const agents = copyMarkdownTree(AGENTS_SRC, agentsDest, baseRoot)
+  const skills = copyMarkdownTree(SKILLS_SRC, skillsDest, baseRoot)
+  const chains = exportOrchestrationChains(chainsDest, baseRoot)
+  const mcp = exportSanitizedMcpConfig(mcpDest, baseRoot)
   const appsDoc = exportFrontendAppsDoc(undefined, personalRoot)
 
   const paths = [...agents, ...skills, ...(chains.chains || [])]

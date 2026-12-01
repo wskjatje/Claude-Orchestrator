@@ -54,7 +54,8 @@ function copyMarkdownTree(srcDir, destDir) {
       const to = path.join(destDir, childRel)
       ensureDir(path.dirname(to))
       fs.copyFileSync(from, to)
-      copied.push(path.relative(PROJECT_ROOT, to).replace(/\\/g, '/'))
+      // 目标是本机 ~/.claude 运行目录，按 home 相对展示（旧实现按 PROJECT_ROOT 计算，打包版会得到越界相对路径）
+      copied.push(path.relative(os.homedir(), to).replace(/\\/g, '/'))
     }
   }
 

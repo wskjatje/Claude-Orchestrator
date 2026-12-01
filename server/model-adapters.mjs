@@ -5,8 +5,8 @@ const nativeProtocols = require('./model-tool-adapters.cjs')
 
 const adapters = Object.freeze({
   anthropic: Object.freeze({
-    buildRequest: (messages, tools, toolChoice, model) =>
-      nativeProtocols.toAnthropicRequest(messages, tools, toolChoice, model),
+    buildRequest: (messages, tools, toolChoice, model, options) =>
+      nativeProtocols.toAnthropicRequest(messages, tools, toolChoice, model, options),
     readStream: (response, options) =>
       nativeProtocols.readNativeStream(response, 'anthropic', options),
   }),

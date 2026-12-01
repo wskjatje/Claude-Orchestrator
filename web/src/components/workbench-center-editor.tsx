@@ -18,6 +18,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -79,6 +82,10 @@ import {
   isFileTab,
   type WorkbenchEditorTab,
 } from "@/types/workbench-editor";
+
+/** 对齐 Cursor 浏览器的缩放预设（50%–150%），默认 100% */
+const BROWSER_ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5] as const;
+const BROWSER_ZOOM_DEFAULT = 1;
 
 export function WorkbenchCenterEditor() {
   const ws = useWorkbenchWorkspace();
@@ -632,10 +639,14 @@ function BrowserTabContent({
   const [frameState, setFrameState] = useState<"idle" | "loading" | "loaded" | "error">(() =>
     isBlankBrowserUrl(sanitizeBrowserNavigationUrl(tab.url)) ? "idle" : "loading",
   );
+  /** 加载长时间不结束（常见于 /docs 依赖的 Swagger CDN 被拦截）时给出可操作提示 */
+  const [loadStalled, setLoadStalled] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const [hostConnecting, setHostConnecting] = useState(false);
+  /** 页面缩放由工作台记录并在每次导航后恢复，避免 Chromium 按 host 遗留放大状态 */
+  const [zoom, setZoom] = useState<number>(BROWSER_ZOOM_DEFAULT);
 
   const syncPageUrl = useCallback(
     (logicalUrl: string) => {
@@ -811,6 +822,15 @@ function BrowserTabContent({
     }
     void runNavigation(resolved);
   }, [api, iframeMode, onNavigate, runNavigation, shellReady, tab.id, tab.url]);
+
+  useEffect(() => {
+    if (frameState !== "loading") {
+      setLoadStalled(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setLoadStalled(true), 15_000);
+    return () => window.clearTimeout(timer);
+  }, [frameState]);
 
   useEffect(() => {
     if (!iframeMode) return;
@@ -1109,6 +1129,7 @@ function BrowserTabContent({
           iframeRef={iframeRef}
           iframeKey={iframeKey}
           overlayVisible={overlayVisible}
+          zoomFactor={zoom}
           onIframeLoad={iframeMode ? handleIframeLoad : undefined}
         />
       </>
@@ -1151,13 +1172,30 @@ function BrowserTabContent({
             type="text"
             value={address}
             autoComplete="off"
-            onFocus={() => {
+            onFocus={(e) => {
               addressEditingRef.current = true;
               setAddressFocused(true);
+              // Cursor 行为：点进地址栏全选，直接输入新地址即可替换
+              e.currentTarget.select();
             }}
             onBlur={() => {
               addressEditingRef.current = false;
               setAddressFocused(false);
+            }}
+            onKeyDown={(e) => {
+              // 不依赖表单隐式提交：显式处理回车，避免被外层快捷键/焦点状态吞掉
+              if (e.key === "Enter") {
+                if (e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                go(e.currentTarget.value);
+                return;
+              }
+              if (e.key === "Escape") {
+                addressEditingRef.current = false;
+                setAddressFocused(false);
+                setAddress(pageUrl === "about:blank" ? "" : pageUrl);
+                e.currentTarget.blur();
+              }
             }}
             onChange={(e) => setAddress(e.target.value)}
             placeholder={iframeMode ? "URL（代理预览，Cookie 受限）" : "输入 URL 后回车"}
@@ -1196,6 +1234,24 @@ function BrowserTabContent({
               <RotateCw className="mr-2 h-3.5 w-3.5" />
               刷新
             </DropdownMenuItem>
+            {!iframeMode ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
+                  缩放
+                </DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={String(zoom)}
+                  onValueChange={(value) => setZoom(Number(value))}
+                >
+                  {BROWSER_ZOOM_PRESETS.map((preset) => (
+                    <DropdownMenuRadioItem key={preset} value={String(preset)}>
+                      {Math.round(preset * 100)}%
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </>
+            ) : null}
             <DropdownMenuItem disabled={showBlank} onClick={openExternal}>
               <ExternalLink className="mr-2 h-3.5 w-3.5" />
               在系统浏览器打开
@@ -1203,6 +1259,27 @@ function BrowserTabContent({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {loadStalled && frameState === "loading" ? (
+        <div className="relative z-30 flex shrink-0 items-center gap-2 border-b border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-700 dark:text-amber-300">
+          <span className="min-w-0 flex-1 truncate">
+            页面加载超过 15 秒：可能依赖的外部资源（如 Swagger CDN）被拦截
+          </span>
+          <button
+            type="button"
+            className="shrink-0 rounded border border-border px-1.5 py-0.5 hover:bg-secondary"
+            onClick={reload}
+          >
+            重新加载
+          </button>
+          <button
+            type="button"
+            className="shrink-0 rounded border border-border px-1.5 py-0.5 hover:bg-secondary"
+            onClick={openExternal}
+          >
+            在系统浏览器打开
+          </button>
+        </div>
+      ) : null}
       <BrowserInspectorHost native={!iframeMode && shellReady} iframe={renderFrame()} />
     </div>
   );

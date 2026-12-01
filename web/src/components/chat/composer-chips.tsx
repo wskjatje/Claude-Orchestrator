@@ -1,12 +1,10 @@
 import { cn } from "@/lib/utils";
 import {
-  AlertCircle,
   AlignJustify,
   AlignLeft,
   Check,
   ChevronDown,
   Disc,
-  GitBranch,
   Loader,
   Menu,
   Paperclip,
@@ -229,138 +227,13 @@ export function LengthChip({ open, setOpen, length, setLength }: { open: boolean
   );
 }
 
-export function GraphifyChip({
-  graphJson,
-  graphHtml,
-  needsUpdate,
-  cli,
-  building,
-  buildError,
-  onOpen,
-  onBuild,
-}: {
-  graphJson: boolean | null;
-  graphHtml: boolean | null;
-  needsUpdate?: boolean;
-  cli?: boolean | null;
-  building?: boolean;
-  buildError?: string | null;
-  onOpen?: () => void;
-  onBuild?: () => void;
-}) {
-  if (graphJson === null) {
-    return (
-      <span className="composer-chrome-chip inline-flex items-center gap-1">
-        <GitBranch className="h-3 w-3" />
-        图谱
-        <span className="ml-0.5 h-3 w-3 animate-pulse rounded-full bg-muted-foreground/20" />
-      </span>
-    );
-  }
-
-  if (building) {
-    return (
-      <span className="composer-chrome-chip composer-chrome-chip--active inline-flex items-center gap-1">
-        <Loader className="h-3 w-3 animate-spin" />
-        构建中…
-      </span>
-    );
-  }
-
-  if (buildError && cli !== false && onBuild && graphJson !== false) {
-    return (
-      <button
-        type="button"
-        onClick={onBuild}
-        title={buildError}
-        className="composer-chrome-chip inline-flex max-w-[11rem] items-center gap-1 text-destructive"
-      >
-        <AlertCircle className="h-3 w-3 shrink-0" />
-        <span className="truncate">图谱失败</span>
-      </button>
-    );
-  }
-
-  if (cli === false && onBuild) {
-    return (
-      <button
-        type="button"
-        onClick={onBuild}
-        title={buildError || "未安装 graphify：pip install graphifyy 或设置 WORKBENCH_GRAPHIFY"}
-        className="composer-chrome-chip inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"
-      >
-        <Plus className="h-3 w-3" />
-        安装图谱工具
-      </button>
-    );
-  }
-
-  if (graphJson === false && onBuild) {
-    return (
-      <button
-        type="button"
-        onClick={onBuild}
-        title={buildError || "结构索引未就绪：点击生成（否则 @codebase 不准）"}
-        className="composer-chrome-chip inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"
-      >
-        <Plus className="h-3 w-3" />
-        索引未就绪
-      </button>
-    );
-  }
-
-  if (needsUpdate && onBuild) {
-    return (
-      <button
-        type="button"
-        onClick={onBuild}
-        title={buildError || "结构索引陈旧，点击更新（否则 @codebase 会失败）"}
-        className="composer-chrome-chip inline-flex items-center gap-1 text-amber-700 dark:text-amber-300"
-      >
-        <RefreshCw className="h-3 w-3" />
-        索引已陈旧
-      </button>
-    );
-  }
-
-  if (graphJson === true && graphHtml !== true) {
-    return (
-      <button
-        type="button"
-        onClick={onBuild}
-        title={buildError || "导出图谱页"}
-        className="composer-chrome-chip composer-chrome-chip--active inline-flex items-center gap-1"
-      >
-        <GitBranch className="h-3 w-3" />
-        导出图谱页
-      </button>
-    );
-  }
-
-  const viewerReady = graphHtml === true && !!onOpen;
-  return (
-    <button
-      type="button"
-      disabled={!viewerReady}
-      onClick={viewerReady ? onOpen : undefined}
-      title={buildError || (viewerReady ? "查看结构索引图谱" : undefined)}
-      className={cn(
-        "composer-chrome-chip inline-flex items-center gap-1",
-        viewerReady && "composer-chrome-chip--active",
-        !viewerReady && "cursor-default opacity-60",
-      )}
-    >
-      <GitBranch className="h-3 w-3" />
-      图谱
-    </button>
-  );
-}
-
 /** @codebase 语义索引健康：BM25 / hybrid；缺失时一键 Ensure */
 export function CodeIndexChip({
   ready,
   hybrid,
   chunkCount,
+  vectorCount,
+  embeddingUnavailable,
   ensuring,
   error,
   onEnsure,
@@ -368,6 +241,8 @@ export function CodeIndexChip({
   ready: boolean | null;
   hybrid: boolean;
   chunkCount?: number;
+  vectorCount?: number;
+  embeddingUnavailable?: boolean;
   ensuring?: boolean;
   error?: string | null;
   onEnsure?: () => void;
@@ -418,12 +293,21 @@ export function CodeIndexChip({
     );
   }
 
+  const coverage = `${vectorCount ?? 0}/${chunkCount ?? 0}`;
+  if (embeddingUnavailable) {
+    return (
+      <span className="composer-chrome-chip composer-chrome-chip--warn" title={`嵌入服务不可用；索引向量覆盖 ${coverage}`}>
+        BM25 · 嵌入不可用
+      </span>
+    );
+  }
+
   return (
     <span
       className="composer-chrome-chip composer-chrome-chip--active inline-flex items-center gap-1"
-      title={error || `语义索引 · hybrid · ${chunkCount ?? 0} chunks`}
+      title={error || `向量覆盖 ${coverage} 个代码片段`}
     >
-      hybrid
+      hybrid {coverage}
     </span>
   );
 }

@@ -9,6 +9,7 @@ import {
   suggestPlanDocumentRelPath,
   effectiveWriteMode,
   cliPermissionModeFromWriteMode,
+  isContinuationUserIntent,
 } from '../server/turn-policy.mjs'
 
 function assert(cond, msg) {
@@ -46,6 +47,85 @@ assert(classifyTurnIntent('开始执行优化方案') === 'write', 'start execut
 assert(classifyTurnIntent('请按方案改代码并落盘') === 'write', '改代码落盘 → write')
 assert(classifyTurnIntent('执行P2') === 'write', '执行P2 → write')
 assert(classifyTurnIntent('你好') === 'chat', 'hi stays chat')
+assert(isContinuationUserIntent('继续未完成的任务'), 'continuation speech act detected')
+assert(isContinuationUserIntent('接着完成剩余工作'), 'continuation synonym detected')
+assert(!isContinuationUserIntent('继续说说架构'), 'continue explanation is not task resume')
+const semanticVoiceWrite = resolveTurnPolicy({
+  displayLine: '帮我完整建议执行任务',
+  interactionMode: 'agent',
+  isGeneralTurn: true,
+  semanticIntent: 'write',
+})
+assert(
+  semanticVoiceWrite.allowWrites && semanticVoiceWrite.allowTools,
+  'semantic voice intent overrides ambiguous surface wording',
+)
+const semanticVoiceContinue = resolveTurnPolicy({
+  displayLine: '接着弄完',
+  interactionMode: 'agent',
+  isGeneralTurn: true,
+  hasPendingAgentWork: true,
+  semanticIntent: 'chat',
+  semanticContinuation: true,
+})
+assert(
+  semanticVoiceContinue.resumePendingAgentWork && semanticVoiceContinue.allowWrites,
+  'semantic continuation still requires persisted pending state',
+)
+const semanticContinueWithoutState = resolveTurnPolicy({
+  displayLine: '接着弄完',
+  interactionMode: 'agent',
+  isGeneralTurn: true,
+  hasPendingAgentWork: false,
+  semanticIntent: 'chat',
+  semanticContinuation: true,
+})
+assert(
+  !semanticContinueWithoutState.resumePendingAgentWork && !semanticContinueWithoutState.allowWrites,
+  'semantic continuation cannot invent missing work',
+)
+const modelDrivenAgent = resolveTurnPolicy({
+  displayLine: '刚才那个问题为什么会发生？',
+  interactionMode: 'agent',
+  isGeneralTurn: true,
+  modelDriven: true,
+})
+assert(
+  modelDrivenAgent.modelDriven &&
+    !modelDrivenAgent.allowWrites &&
+    modelDrivenAgent.allowTools &&
+    !modelDrivenAgent.forceDirectChat &&
+    modelDrivenAgent.contextLevel === 'agent-full' &&
+    /完整会话/.test(modelDrivenAgent.systemConstraint),
+  'model-driven Agent keeps inspection tools and honors a read-only question',
+)
+const modelDrivenAsk = resolveTurnPolicy({
+  displayLine: '帮我修改 README',
+  interactionMode: 'ask',
+  isGeneralTurn: true,
+  modelDriven: true,
+})
+assert(
+  modelDrivenAsk.modelDriven &&
+    !modelDrivenAsk.allowWrites &&
+    modelDrivenAsk.allowTools &&
+    !modelDrivenAsk.forceDirectChat &&
+    /禁止修改/.test(modelDrivenAsk.systemConstraint),
+  'model-driven Ask exposes read tools but keeps a hard no-write boundary',
+)
+const modelDrivenPlan = resolveTurnPolicy({
+  displayLine: '设计新的认证流程',
+  interactionMode: 'plan',
+  isGeneralTurn: true,
+  modelDriven: true,
+})
+assert(
+  modelDrivenPlan.allowWrites &&
+    !modelDrivenPlan.autoApplyWrites &&
+    modelDrivenPlan.allowTools &&
+    /不得改业务源码/.test(modelDrivenPlan.systemConstraint),
+  'model-driven Plan researches with tools and waits for Build before implementation',
+)
 assert(!isPlanDocumentRequest('给我一个合理优化方案'), 'oral plan ≠ plan-doc write')
 assert(!isPlanDocumentRequest('根据以上优化给我一个优化方案'), 'oral follow-up ≠ plan-doc')
 assert(!isPlanDocumentRequest('告诉我这个项目是做什么的'), 'product Q not plan-doc')
@@ -122,6 +202,68 @@ const agentExec = resolveTurnPolicy({
 assert(
   agentExec.allowWrites && agentExec.autoApplyWrites && !agentExec.forceDirectChat,
   'Agent+按方案执行 → write tools',
+)
+const resumePending = resolveTurnPolicy({
+  displayLine: '继续未完成的任务',
+  interactionMode: 'agent',
+  isGeneralTurn: true,
+  hasPendingAgentWork: true,
+})
+assert(
+  resumePending.intent === 'write' &&
+    resumePending.allowWrites &&
+    resumePending.allowTools &&
+    resumePending.autoApplyWrites &&
+    resumePending.requireAppliedWrite &&
+    resumePending.resumePendingAgentWork &&
+    !resumePending.forceDirectChat &&
+    resumePending.contextLevel === 'agent-full' &&
+    /持久化的未完成 Agent 状态/.test(resumePending.systemConstraint),
+  'Agent+真实未完成状态+继续 → Host 写工具续跑',
+)
+const resumeAnalysis = resolveTurnPolicy({
+  displayLine: '继续',
+  interactionMode: 'agent',
+  modelDriven: true,
+  hasPendingAgentWork: true,
+  pendingAgentIntent: 'readonly',
+  semanticContinuation: true,
+})
+assert(
+  resumeAnalysis.resumePendingAgentWork && resumeAnalysis.allowTools &&
+  resumeAnalysis.intent === 'readonly' && !resumeAnalysis.allowWrites && !resumeAnalysis.requireAppliedWrite,
+  '原只读任务继续时不增加写入授权或文件写入验收要求',
+)
+
+const resumeWithoutState = resolveTurnPolicy({
+  displayLine: '继续未完成的任务',
+  interactionMode: 'agent',
+  isGeneralTurn: true,
+  hasPendingAgentWork: false,
+})
+assert(
+  !resumeWithoutState.resumePendingAgentWork && resumeWithoutState.forceDirectChat,
+  '没有持久化未完成状态时不得凭“继续”猜任务',
+)
+const continueExplanation = resolveTurnPolicy({
+  displayLine: '继续说说架构',
+  interactionMode: 'agent',
+  isGeneralTurn: true,
+  hasPendingAgentWork: true,
+})
+assert(
+  !continueExplanation.resumePendingAgentWork && !continueExplanation.allowWrites,
+  '继续说明不误触发历史任务写入',
+)
+const askResumePending = resolveTurnPolicy({
+  displayLine: '继续未完成的任务',
+  interactionMode: 'ask',
+  isGeneralTurn: true,
+  hasPendingAgentWork: true,
+})
+assert(
+  askResumePending.forceDirectChat && !askResumePending.allowWrites,
+  'Ask 即使存在未完成状态也保持只读',
 )
 const planExecByAdvice = resolveTurnPolicy({
   displayLine: '帮我按照建议进行优化',
@@ -224,7 +366,8 @@ const askMcpRead = resolveTurnPolicy({
   interactionMode: 'ask',
   isGeneralTurn: true,
 })
-assert(askMcpRead.forceDirectChat && !askMcpRead.allowTools, 'Ask+调用 memory → still direct')
+assert(!askMcpRead.forceDirectChat && askMcpRead.allowTools && !askMcpRead.allowWrites,
+  'Ask+调用 memory → 允许只读工具，禁止写入')
 const howToCall = resolveTurnPolicy({
   displayLine: '怎么调用 memory',
   interactionMode: 'agent',

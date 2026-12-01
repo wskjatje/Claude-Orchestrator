@@ -10,6 +10,12 @@ declare global {
     __ELECTRON_DESKTOP__?: boolean
     /** window.desktop 只读锁死时的旁路（install-desktop-bridge） */
     __DESKTOP_API_FALLBACK__?: DesktopApi
+    /** 打包版 Electron 运行时动态端口（preload 注入，避开 dev 服务占用的默认端口） */
+    __WORKBENCH_RUNTIME_PORTS__?: {
+      httpPort?: number;
+      uiPort?: number;
+      wsPort?: number;
+    }
   }
 }
 

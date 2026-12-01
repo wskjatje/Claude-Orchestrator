@@ -38,6 +38,7 @@ import { runScmDiffCodeReview } from "@/lib/scm-run-code-review";
 import {
   CONTENT_LOADING,
   DESKTOP_HYDRATING,
+  EXPLORER_TREE_TRUNCATED,
   MSG_API_NOT_READY,
   WORKBENCH_SIDEPANEL_OFFLINE,
 } from "@/lib/ui-copy";
@@ -166,6 +167,9 @@ function FileTreePanel() {
       </div>
 
       {ws.filesErr ? <p className="px-3 py-2 text-[11px] text-destructive">{ws.filesErr}</p> : null}
+      {ws.treeTruncated ? (
+        <p className="px-3 py-2 text-[11px] text-muted-foreground">{EXPLORER_TREE_TRUNCATED}</p>
+      ) : null}
       {ws.loadingFiles && !ws.tree.length ? (
         <p className="px-3 py-2 text-[11px] text-muted-foreground">{CONTENT_LOADING}</p>
       ) : null}

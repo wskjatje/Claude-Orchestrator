@@ -7,9 +7,11 @@ export type McpHealthSummary = {
   total: number;
   missing: boolean;
   ready: boolean;
+  checkedAt?: string;
+  toolSuccessCount: number;
 };
 
-const EMPTY: McpHealthSummary = { okCount: 0, total: 0, missing: false, ready: false };
+const EMPTY: McpHealthSummary = { okCount: 0, total: 0, missing: false, ready: false, toolSuccessCount: 0 };
 
 /** 只读：拉取 mcpGetHealthSnapshot（不触发全量探活） */
 export function useMcpHealthSummary(enabled = true) {
@@ -32,7 +34,9 @@ export function useMcpHealthSummary(enabled = true) {
         okCount,
         total,
         missing: Boolean(r.missing),
-        ready: true,
+        ready: Boolean(r.snapshot),
+        checkedAt: r.snapshot?.checkedAt,
+        toolSuccessCount: Object.values(r.toolResults ?? {}).filter(result => result.status === "ok").length,
       });
     } catch {
       setSummary(EMPTY);

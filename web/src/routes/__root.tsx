@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Outlet, Link, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { Outlet, Link, createRootRoute, HeadContent, Scripts, useRouterState } from "@tanstack/react-router";
 import { EMPTY_CHAT_SEARCH } from "@/lib/chat-route-search";
 import { isBrowserProxyShellPath } from "@/lib/workbench-app-shell-guard";
 
@@ -95,6 +95,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootComponent() {
+  const graphPage = useRouterState({ select: state => state.location.pathname === "/workspace-graph" });
   useEffect(() => {
     if (isBrowserProxyShellPath(window.location.pathname)) {
       window.location.replace("/");
@@ -104,18 +105,16 @@ function RootComponent() {
   return (
     <ThemeProvider>
       <DesktopHydrationProvider>
-        <OrchestrationExecutionProvider>
+        {graphPage ? <><Outlet /><Toaster position="bottom-center" /></> : <OrchestrationExecutionProvider>
           <ChatStateProvider>
           <TooltipProvider delayDuration={150}>
-            <>
               <Outlet />
               <GlobalChatPanel />
               <SchedulerNotifications />
               <Toaster position="bottom-center" duration={2200} richColors={false} closeButton visibleToasts={1} />
-            </>
           </TooltipProvider>
           </ChatStateProvider>
-        </OrchestrationExecutionProvider>
+        </OrchestrationExecutionProvider>}
       </DesktopHydrationProvider>
     </ThemeProvider>
   );

@@ -26,6 +26,7 @@ function assert(cond, msg) {
 }
 
 assert(/requireAppliedWrite/.test(closeSrc), 'close-loop has requireAppliedWrite')
+assert(/alreadyApplied/.test(closeSrc), 'close-loop accepts exact idempotent completion without fake writes')
 assert(/本轮需要改文件，但未写入任何内容/.test(closeSrc), 'zero-write error copy (user-facing)')
 assert(/softenStoredRequestError/.test(closeSrc), 'stored protocol banners hidden')
 assert(/softenStoredAssistantFailure/.test(closeSrc), 'stored connection failures softened')
@@ -35,6 +36,7 @@ assert(
   'requestError does not force readonly sanitize',
 )
 assert(/requireAppliedWrite/.test(sendSrc), 'use-chat-send passes requireAppliedWrite')
+assert(/alreadyApplied:\s*hostAlreadyAppliedPaths/.test(sendSrc), 'send forwards idempotent completion evidence')
 assert(/intent === ["']write["']/.test(sendSrc), 'require write only on mutation intent')
 assert(!/上一轮未成功落盘|只重新输出一个/.test(sendSrc), 'zero-write 不得回落到围栏修复')
 assert(/ensureLocalCodingTools/.test(orchSrc), 'local coding tools injected')

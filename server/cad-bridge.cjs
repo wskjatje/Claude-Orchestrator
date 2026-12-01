@@ -9,6 +9,7 @@ const { promisify } = require('node:util')
 const execFileAsync = promisify(execFile)
 
 const CAD = path.join(__dirname, 'vendor/cad')
+const { hostResultPresentation } = require('./agent-result-presentation.cjs')
 const workspaceWrite = require('./workspace-write.cjs')
 const projectPreview = require('./project-preview.cjs')
 const chatImages = require('./chat-images.cjs')
@@ -18,7 +19,6 @@ const agentExecRegistry = require('./agent-exec-registry.cjs')
 const projectLogs = require('./project-logs.cjs')
 const orchestrationChains = require('./orchestration-chains.cjs')
 const cloudProviders = require('./cloud-providers.cjs')
-const { chainStepTimeoutMs } = require('./claude-cli.mjs')
 const {
   isAutoModelSelection,
   loadChatModelPools,
@@ -27,20 +27,15 @@ const {
 } = require('./resolve-execution-model.mjs')
 const {
   resolveTurnPolicy,
-  classifyTurnIntent,
   effectiveWriteMode,
-  cliPermissionModeFromWriteMode,
 } = require('./turn-policy.mjs')
 
 const {
   applyWorkspaceWriteFenceItems,
   ingestTextAndApplyWorkspaceWrite,
   bulkIngestAssistantTexts,
-  collapseWrittenSummary,
-  extractInvolvedSectionPaths,
   stripFakeWorkspaceWriteClaims,
   stripWorkspaceWriteFencesForDisplay,
-  MISSING_WRITE_FENCE_ERROR,
 } = workspaceWrite
 
 /** 只读回合：剥写盘围栏与「已完成 N 处改动」，避免前端旧包仍刷 Edit 卡 */
@@ -64,10 +59,8 @@ const { runLocalMcpOrchestration: runLocalMcpOrchestrationRaw } = require(
 /** 所有本地编排入口：未出现在本机 Ollama tags 的模型一律硬失败 */
 async function runLocalMcpOrchestration(opts) {
   const base = opts?.ollamaBase
-  const tags =
-    typeof cloudProviders.fetchOllamaModelTags === 'function'
-      ? await cloudProviders.fetchOllamaModelTags(base)
-      : []
+  const { tags, error } = await cloudProviders.probeOllamaModelTags(base)
+  if (error) return { ok: false, content: '', error, aborted: false }
   const wanted = typeof opts?.orchestratorModel === 'string' ? opts.orchestratorModel.trim() : ''
   const canon =
     typeof cloudProviders.resolveInstalledOllamaTag === 'function'
@@ -87,7 +80,6 @@ const {
   parseDelegationEnvelope,
   normalizeDelegationSteps,
   buildExecutableDelegationInstruction,
-  buildTaskChainExecutableInstruction,
   appendStepSkillFilesToInstruction,
   appendStepMcpsToInstruction,
   appendStepChainMetaToInstruction,
@@ -98,7 +90,6 @@ const {
   classifyChainError,
   retryDelayMs,
   shouldRetry,
-  isMaxRetries,
   retryHint,
 } = require('./chain-error-classify.js')
 
@@ -225,30 +216,10 @@ function loadOrchestrationState() {
         return { ok: false, error: '无活跃任务链', state: null }
       }
     }
-    const state = JSON.parse(fs.readFileSync(primary, 'utf8'))
-    return { ok: true, state, error: null }
-  } catch (e) {
-    return { ok: false, error: e?.message || String(e), state: null }
-  }
-}
-
-function advanceOrchestrationState() {
-  try {
-    const { primary } = orchestrationFile()
-    if (!primary || !fs.existsSync(primary)) return { ok: false, error: '无活跃任务链', state: null }
-    const state = JSON.parse(fs.readFileSync(primary, 'utf8'))
-    if (!Array.isArray(state.steps)) return { ok: false, error: '链格式无效', state: null }
-    const fromStatus = (state.status || 'idle').trim()
-    const isLastStep = (state.currentIndex ?? 0) + 1 >= state.steps.length
-    const toStatus = isLastStep ? 'completed' : 'running'
-    const invalid = validateStateTransition(fromStatus, toStatus)
-    if (invalid) {
-      return { ok: false, error: invalid, state: null }
-    }
-    state.currentIndex = (state.currentIndex ?? 0) + 1
-    if (state.currentIndex >= state.steps.length) state.status = 'completed'
-    orchestrationChains.syncOrchestrationChainState(state)
-    return { ok: true, state: JSON.parse(fs.readFileSync(primary, 'utf8')), error: null }
+    const activeId = orchestrationChains.getActiveOrchestrationChainId()
+    const record = activeId ? orchestrationChains.getOrchestrationChain(activeId) : null
+    const state = record?.ok ? record.chain.state : JSON.parse(fs.readFileSync(primary, 'utf8'))
+    return { ok: true, state: orchestrationChains.normalizeState(state), error: null }
   } catch (e) {
     return { ok: false, error: e?.message || String(e), state: null }
   }
@@ -258,82 +229,34 @@ function newRequestId() {
   return `chain-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 }
 
-async function runClaudeChainStep(agentName, taskId, instruction, modelId, requestId) {
-  const settings = loadChatSettings()
-  const userLine = `【任务链 Agent 路由】global://${agentName}（任务 ${taskId || '—'}）\n${instruction}${CHAIN_REPLY_HINT}`
-  const writeMode = writeModeFromWorkspace()
-  const resolved = cloudProviders.resolveEnvForModel(modelId?.trim() || settings.model?.trim())
-  const timeoutMs = chainStepTimeoutMs(resolved.env || {})
-  const model = modelId?.trim() || settings.model?.trim() || undefined
-  const r = await deps.runClaudeCodePrint({
-    prompt: userLine,
-    model,
-    requestId,
-    timeoutMs,
-    permissionMode: cliPermissionModeFromWriteMode(writeMode),
-  })
-  const out = (r.content || '').trim()
-  if (!r.ok) {
-    return { ok: false, error: r.error || out || 'Claude Code CLI 执行失败', output: out }
-  }
-  const workspaceDir = loadWorkspace()
-  const fin = await finalizeChainStepWrite({
-    reply: out,
-    workspaceDir,
-      agentName,
-      taskId,
-    instruction,
-    applyWrites: writeMode === 'agent',
-    retryOnce: async (nudge) => {
-      const cont = await deps.runClaudeCodePrint({
-        prompt: `${userLine}\n\n${nudge}`,
-        model,
-        requestId,
-        timeoutMs,
-        permissionMode: cliPermissionModeFromWriteMode(writeMode),
-      })
-      return {
-        ok: Boolean(cont?.ok),
-        output: String(cont?.content || '').trim(),
-        error: cont?.error,
-      }
-    },
-  })
-  if (!fin.ok) {
-    return { ok: false, error: fin.error, output: fin.reply }
-  }
-  return { ok: true, output: fin.reply, error: null, writtenPaths: fin.written }
-}
+const CHAIN_RESULT_PREFIX = 'CHAIN_STEP_RESULT:'
+const CHAIN_RESULT_INSTRUCTION =
+  '\n\n涉及工作区或 MCP 时，使用已提供的工具取得真实证据；涉及文件变更时，使用 Host 编辑与验证工具。' +
+  '最后单独输出一行 CHAIN_STEP_RESULT: {"status":"passed","evidence":"具体完成结果及验收证据"}。' +
+  '任何验收未满足、做不到或未验证的情况都用 status 为 failed，并如实写明原因。'
 
-async function runLocalChainStep({ priorMessages, userLine, modelId, requestId, agentName, allowedMcpServers }) {
-  const interactionMode = readWorkspaceInteractionMode()
-  const policy = resolveTurnPolicy({
-    displayLine: userLine,
-    interactionMode,
-    isGeneralTurn: false,
-    isNamedAgent: Boolean(agentName),
-  })
-  return runLocalOrch({
-    priorMessages,
-    userLine,
-    languageSourceLine: userLine,
-    orchestratorModel: modelId,
-    requestId,
-    agentBasenameOverride: agentName ? `${agentName}.md` : undefined,
-    allowedMcpServers,
-    interactionMode: policy.interactionMode,
-    allowWrites: policy.allowWrites,
-    autoApplyWrites: policy.autoApplyWrites,
-    readOnlyTurn: !policy.allowWrites,
-    forceDirectChat: policy.forceDirectChat,
-    systemConstraint: policy.systemConstraint,
-  })
+function readChainStepResult(reply) {
+  const display = String(reply || '').trim()
+  const lines = display.split(/\r?\n/)
+  const prose = lines.filter((line) => !line.trim().startsWith(CHAIN_RESULT_PREFIX)).join('\n').trim()
+  const last = lines.at(-1)?.trim() || ''
+  if (last.startsWith(CHAIN_RESULT_PREFIX)) {
+    try {
+      const result = JSON.parse(last.slice(CHAIN_RESULT_PREFIX.length))
+      const evidence = typeof result?.evidence === 'string' ? result.evidence.trim() : ''
+      if (evidence && ['passed', 'failed'].includes(result.status)) {
+        return { status: result.status, evidence, display: prose }
+      }
+    } catch { /* 无有效验收结果 */ }
+  }
+  return { status: 'failed', evidence: '步骤没有返回有效的结构化验收结果', display: prose }
 }
 
 async function orchestrationChainLoop() {
   chainRunState.running = true
   chainRunState.stopRequested = false
   chainRunState.lastError = null
+  chainRunState.retryCounts = {}
   emitChainRunStatus()
 
   try {
@@ -342,8 +265,8 @@ async function orchestrationChainLoop() {
       chainRunState.pinnedSessionId = disk0.activeId || disk0.sessions?.[0]?.id || 's0'
     }
     const settings = loadChatSettings()
-    const mode = settings.orchestrationMode === 'local-mcp' ? 'local-mcp' : 'claude-code'
     const modelPools = await loadChatModelPools(settings)
+    const { startDurableHostAgentRun, getDurableHostAgentRunStatus } = await import('./host-agent-run-manager.mjs')
 
     while (!chainRunState.stopRequested) {
       const pinnedId = chainRunState.pinnedSessionId
@@ -367,10 +290,16 @@ async function orchestrationChainLoop() {
 
       const state = loaded.state
       const steps = state.steps ?? []
+      if (state.runWorkspace !== loadWorkspace()) {
+        chainRunState.lastError = '工作区已切换，任务链已暂停。请切回原工作区继续。'
+        state.status = 'paused'
+        orchestrationChains.syncOrchestrationChainState(state)
+        break
+      }
 
-      // ---- 依赖图并行调度 ----
+      // 按依赖选择步骤，每步单独提交检查点。
       function stepDone(s) {
-        return s && (s._completed === true || s.skipped === true)
+        return s?.execution?.status === 'passed'
       }
       function depsMet(s) {
         const deps = Array.isArray(s.depends_on) ? s.depends_on : []
@@ -381,28 +310,36 @@ async function orchestrationChainLoop() {
         }
         return true
       }
+      if (new Set(steps.map(step => step.taskId)).size !== steps.length) {
+        chainRunState.lastError = '任务链包含重复的任务 ID'
+        state.status = 'failed'
+        orchestrationChains.syncOrchestrationChainState(state)
+        break
+      }
       const readySteps = steps.filter((s) => !stepDone(s) && depsMet(s))
       if (!readySteps.length) {
         const allDone = steps.every((s) => stepDone(s))
         if (allDone) {
           appendAppLog('[chain-run] 任务链已全部执行完毕')
-          if (state.status !== 'completed') {
-            const invalid = validateStateTransition(state.status, 'completed')
-            if (!invalid) {
-              state.status = 'completed'
-              orchestrationChains.syncOrchestrationChainState(state)
-            }
-          }
+          state.status = 'completed'
+          state.currentIndex = steps.length
+          orchestrationChains.syncOrchestrationChainState(state)
           break
         }
         chainRunState.lastError = '存在未就绪步骤（可能死锁：相互依赖或缺少步骤）'
+        state.status = steps.some(stepDone) ? 'partial_success' : 'failed'
+        state.currentIndex = steps.filter(stepDone).length
+        orchestrationChains.syncOrchestrationChainState(state)
         appendAppLog(`[chain-run] ${chainRunState.lastError}`)
         break
       }
 
-      // 批量执行就绪步骤
+      state.status = 'running'
+      state.currentIndex = steps.filter(stepDone).length
+      orchestrationChains.syncOrchestrationChainState(state)
+      emitChainRunStatus()
       let batchFailed = false
-      for (const step of readySteps) {
+      for (const step of readySteps.slice(0, 1)) {
         const agentName = String(step.agentName ?? '').trim()
         const taskId = String(step.taskId ?? '').trim()
         const instruction = String(step.instruction ?? '').trim()
@@ -429,6 +366,7 @@ async function orchestrationChainLoop() {
             ...hist,
             {
               role: 'assistant',
+              chainRun: true,
               content:
                 `任务链步骤 ${taskId || '?'} 无法启动（流程未完成，已暂停）：${chainRunState.lastError}\n` +
                 `请在「设置 → 模型与连接」添加模型，或将会话模型从 Auto 改为具体模型后点击「继续执行」。`,
@@ -442,8 +380,9 @@ async function orchestrationChainLoop() {
           break
         }
         const execModelId = resolvedModel.modelId
+        const mode = resolvedModel.mode
 
-        const workspaceDir = loadWorkspace()
+        const workspaceDir = state.runWorkspace
         let instructionWithMeta = appendStepChainMetaToInstruction(instruction, step)
         if (workspaceDir) {
           instructionWithMeta = expandChainStepInstructionWithWorkspaceReads(
@@ -453,8 +392,7 @@ async function orchestrationChainLoop() {
             { taskId },
           )
         }
-        const execInstruction = buildTaskChainExecutableInstruction(agentName, taskId, instructionWithMeta)
-        const routedExecInstruction = buildAgentRoutedInstruction(agentName, execInstruction, mode)
+        const routedExecInstruction = `【任务链步骤】${agentName} · ${taskId}\n${instructionWithMeta}${CHAIN_RESULT_INSTRUCTION}`
         const stepIdx = steps.indexOf(step)
         const stepMarker = `【任务链】第 ${stepIdx + 1}/${steps.length} 步 · ${agentName}`
         const lastMsg = hist.length ? hist[hist.length - 1] : null
@@ -467,6 +405,7 @@ async function orchestrationChainLoop() {
             ...hist,
             {
               role: 'user',
+              chainRun: true,
               content: `${stepMarker} · ${taskId || '—'}${
                 stepOneLine
                   ? `\n${stepOneLine}${instruction.trim().length > 160 ? '…' : ''}`
@@ -482,12 +421,11 @@ async function orchestrationChainLoop() {
         if (chainRunState.stopRequested) break
 
         const agentStem = agentStemFromName(agentName)
-        {
-          const md = support.readClaudeAgentMarkdownContent(`${agentStem}.md`)
-          if (md && !support.parseMarkdownEnabled(md)) {
-            chainRunState.lastError = `智能体「${agentStem}」已停用`
-            break
-          }
+        const agentMarkdown = support.readClaudeAgentMarkdownContent(`${agentStem}.md`)
+        if (agentMarkdown && !support.parseMarkdownEnabled(agentMarkdown)) {
+          chainRunState.lastError = `智能体「${agentStem}」已停用`
+          batchFailed = true
+          break
         }
         appendMemoryEventRow({
           type: 'agent_exec',
@@ -499,34 +437,87 @@ async function orchestrationChainLoop() {
         })
 
         const chainStarted = Date.now()
-        let res
-
-        if (mode === 'claude-code') {
-          const reqId = newRequestId()
-          chainRunState.activeRequestId = reqId
-          res = await runClaudeChainStep(agentName, taskId, routedExecInstruction, execModelId, reqId)
-          chainRunState.activeRequestId = null
-        } else {
-          const reqId = newRequestId()
-          chainRunState.activeRequestId = reqId
-          const priorForApi = hist.map((m) => ({
-            role: m.role === 'assistant' ? 'assistant' : 'user',
-            content: String(m.content || ''),
-          }))
-          res = await runLocalChainStep({
-            priorMessages: priorForApi,
-            userLine: routedExecInstruction,
-            modelId: execModelId,
-            requestId: reqId,
-            agentName,
-            allowedMcpServers: Array.isArray(step.mcps)
-              ? step.mcps.map((x) => String(x ?? '').trim()).filter(Boolean)
-              : undefined,
-          })
-          chainRunState.activeRequestId = null
+        const validating = step.execution?.phase === 'acceptance'
+        const originalRun = validating ? getDurableHostAgentRunStatus(step.runRequestId) : null
+        if (validating && originalRun?.state !== 'succeeded') {
+          chainRunState.lastError = '任务链找不到待验收的原运行，步骤已暂停。'
+          batchFailed = true
+          break
         }
+        const stagedWrites = validating ? originalRun.result.deferredWrites || [] : []
+        if (stagedWrites.length) {
+          const { resolveSafeWorkspacePath } = require('./edit-engine.cjs')
+          const pending = stagedWrites.some(({ path: relative, content }) => {
+            const absolute = resolveSafeWorkspacePath(workspaceDir, relative, { normalizeModelPaths: false })
+            try { return !absolute || fs.readFileSync(absolute, 'utf8') !== content } catch { return true }
+          })
+          if (pending) {
+            chainRunState.lastError = '原步骤仍有待应用的改动，请先审阅并处理原运行中的变更。'
+            batchFailed = true
+            break
+          }
+        }
+        if (validating && originalRun.result.checkpointId) {
+          const { loadWorkspaceCheckpoint, checkWorkspaceCheckpoint } = require('./workspace-checkpoint.cjs')
+          const { PROJECT_DATA_DIR } = require('./project-data-path.cjs')
+          const checkpoint = loadWorkspaceCheckpoint(PROJECT_DATA_DIR, originalRun.result.checkpointId)
+          const checked = checkWorkspaceCheckpoint(checkpoint)
+          if (!checked.ok || checkpoint.workspaceRoot !== workspaceDir) {
+            chainRunState.lastError = checked.failed.map(({ path: file, error }) => [file, error].filter(Boolean).join(' · '))
+              .join('、') || '待验收检查点属于其他工作区'
+            batchFailed = true
+            break
+          }
+        }
+        const savedRequestId = validating ? step.acceptanceRequestId : step.runRequestId
+        const resumeStep = Boolean(savedRequestId)
+        const reqId = savedRequestId || newRequestId()
+        if (validating) step.acceptanceRequestId = reqId
+        else step.runRequestId = reqId
+        orchestrationChains.syncOrchestrationChainState(state)
+        const priorForApi = hist.map((m) => ({
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          content: String(m.content || ''),
+        }))
+        const allowedMcpServers = Array.isArray(step.mcps) ? step.mcps : []
+        if (workspaceDir !== loadWorkspace()) continue
+        chainRunState.activeRequestId = reqId
+        const policy = resolveTurnPolicy({ displayLine: instruction, interactionMode: readWorkspaceInteractionMode() })
+        const res = await startDurableHostAgentRun({
+          workspaceRoot: workspaceDir,
+          priorMessages: priorForApi,
+          userLine: validating ? [
+            '只验收原步骤。核对当前文件及已留存的工具结果。任何缺失的验收证据必须明确指出。',
+            instruction,
+            JSON.stringify({
+              writtenPaths: [...new Set([...(originalRun.result.writtenPaths || []), ...stagedWrites.map((write) => write.path)])],
+              verified: originalRun.result.verified,
+              verification: originalRun.progress?.verification,
+              commands: originalRun.result.toolTrace?.filter(({ tool }) =>
+                tool === 'run_command' || tool === 'run_tests').map(({ detail, exitCode, ok }) => ({ detail, exitCode, ok })),
+            }),
+            CHAIN_RESULT_INSTRUCTION,
+          ].join('\n\n') : routedExecInstruction,
+          contextAppendix: agentMarkdown || '',
+          model: execModelId,
+          modelMode: mode,
+          requestId: reqId,
+          sessionId: pinnedId,
+          allowWrites: !validating && policy.allowWrites,
+          autoApplyWrites: !validating && policy.autoApplyWrites,
+          requireAppliedWrite: !validating && policy.autoApplyWrites && policy.requireAppliedWrite,
+          interactionMode: validating ? 'ask' : policy.interactionMode,
+          turnIntent: validating ? 'readonly' : policy.intent,
+          ...(validating ? {} : { systemConstraint: policy.systemConstraint }),
+          mcpIntentText: validating ? '' : instruction,
+          allowedMcpServers,
+          resumePendingAgentWork: resumeStep,
+          captureFinalResponse: true,
+        })
+        chainRunState.activeRequestId = null
 
         if (chainRunState.stopRequested || res?.aborted) {
+          chainRunState.stopRequested = true
           appendMemoryEventRow({
             type: 'agent_exec',
             agent: agentStem,
@@ -538,9 +529,22 @@ async function orchestrationChainLoop() {
           break
         }
 
+        if (workspaceDir !== loadWorkspace()) {
+          chainRunState.stopRequested = true
+          chainRunState.lastError = '工作区已切换，任务链已暂停。请切回原工作区继续。'
+          break
+        }
+
         // 错误处理 + 自动重试
-        if (!res?.ok) {
-          const errorMsg = res.error || '未知错误'
+        if (!res?.ok || res.truncated) {
+          step.execution = {
+            status: 'failed',
+            ...(validating ? { phase: 'acceptance' } : {}),
+            artifacts: validating ? step.execution.artifacts : res?.writtenPaths || [],
+            evidence: res?.error || '',
+            ...(res?.execution?.stopReason ? { stopReason: res.execution.stopReason } : {}),
+          }
+          const errorMsg = res?.error || (res?.truncated ? '达到工具轮次上限' : '未知错误')
           const errorKind = classifyChainError(errorMsg)
           const stepKey = `${agentName}:${taskId}`
           if (!chainRunState.retryCounts) chainRunState.retryCounts = {}
@@ -548,29 +552,24 @@ async function orchestrationChainLoop() {
           chainRunState.retryCounts[stepKey] = attempts
           chainRunState.lastError = `${errorMsg}（${retryHint(errorKind, attempts)}）`
 
-          if (shouldRetry(errorKind) && attempts <= 3) {
+          if (!['no-progress', 'mcp-outcome-unknown', 'tool-turn-limit', 'verification-unavailable', 'verification-failed'].includes(res?.errorType) &&
+              shouldRetry(errorKind) && attempts <= 3) {
             const delay = retryDelayMs(attempts)
             appendAppLog(`[chain-run] step ${taskId} ${retryHint(errorKind, attempts)}，等待 ${delay}ms 后重试`)
             hist = [
               ...hist,
               {
                 role: 'assistant',
+              chainRun: true,
                 content: `【${stepMarker} · ${taskId || '—'}】执行${errorKind === 'timeout' ? '超时' : '异常'}（${retryHint(errorKind, attempts)}），等待 ${Math.round(delay / 1000)}s 后自动重试…`,
                 ts: Date.now(),
                 requestError: true,
+                agentTurn: hostResultPresentation(res || {}, { ok: false }).agentTurn,
               },
             ]
             const nextSessions = sessions.map((s) => (s.id === pinnedId ? { ...s, history: hist } : s))
             saveChatSessionsDisk(pinnedId, nextSessions)
             await new Promise((r) => setTimeout(r, delay))
-            // 重试当前步骤（不标记完成）
-            step._completed = false
-            // 更新状态机状态
-            const invalidRetry = validateStateTransition(state.status, 'retrying')
-            if (!invalidRetry) {
-              state.status = 'retrying'
-              orchestrationChains.syncOrchestrationChainState(state)
-            }
             continue
           }
 
@@ -578,12 +577,14 @@ async function orchestrationChainLoop() {
             ...hist,
             {
               role: 'assistant',
+              chainRun: true,
               content:
                 `任务链步骤 ${taskId || '?'} 执行失败（流程未完成，已暂停）：${errorMsg}\n` +
                 `错误类型：${retryHint(errorKind, attempts)}\n` +
                 `可修复后点击「继续执行」，将从当前退出点继续。`,
               ts: Date.now(),
               requestError: true,
+              agentTurn: hostResultPresentation(res || {}, { ok: false }).agentTurn,
             },
           ]
           const nextSessions = sessions.map((s) => (s.id === pinnedId ? { ...s, history: hist } : s))
@@ -602,83 +603,53 @@ async function orchestrationChainLoop() {
           break
         }
 
-        let reply =
-          mode === 'claude-code'
-            ? String(res.output || '')
-            : String(res.content || '')
-
-        let mergedWritten = [
-            ...new Set([
-            ...(Array.isArray(res.writtenPaths) ? res.writtenPaths : []),
-              ...(Array.isArray(res.toolWrittenPaths) ? res.toolWrittenPaths : []),
-          ]),
-        ]
-
-        // claude-code 已在 runClaudeChainStep 内 finalize；本地在此 finalize（含缺围栏续写）
-        if (mode !== 'claude-code' && workspaceDir) {
-          const fin = await finalizeChainStepWrite({
-            reply,
-            workspaceDir,
-            agentName,
-            taskId,
-            instruction: routedExecInstruction,
-            toolWrittenPaths: res.toolWrittenPaths,
-            applyWrites: writeModeFromWorkspace() === 'agent',
-            retryOnce: async (nudge) => {
-              const priorForApi = [
-                ...hist.map((m) => ({
-                  role: m.role === 'assistant' ? 'assistant' : 'user',
-                  content: String(m.content || ''),
-                })),
-                { role: 'assistant', content: reply },
-              ]
-              const cont = await runLocalChainStep({
-                priorMessages: priorForApi,
-                userLine: nudge,
-                modelId: execModelId,
-                requestId: newRequestId(),
-                agentName,
-                allowedMcpServers: Array.isArray(step.mcps)
-                  ? step.mcps.map((x) => String(x ?? '').trim()).filter(Boolean)
-                  : undefined,
-              })
-              return {
-                ok: Boolean(cont?.ok),
-                content: String(cont?.content || ''),
-                error: cont?.error,
-              }
-            },
-          })
-          if (!fin.ok) {
-            hist = [
-              ...hist,
-              {
-                role: 'assistant',
-                content:
-                  `任务链步骤 ${taskId || '?'} 写盘失败（流程未完成，已暂停）：${fin.error}\n` +
-                  `请补齐合法 workspace-write JSON 后点「继续执行」。`,
-                ts: Date.now(),
-                requestError: true,
-              },
-            ]
-            const nextSessionsFail = sessions.map((s) =>
-              s.id === pinnedId ? { ...s, history: hist } : s,
-            )
-            saveChatSessionsDisk(pinnedId, nextSessionsFail)
-            chainRunState.lastError = fin.error
-            batchFailed = true
-            break
-          }
-          reply = fin.reply
-          mergedWritten = fin.written
-        } else if (!workspaceDir) {
-          reply = support.stripLargeAssistantArtifactsMain(reply)
+        let reply = String(res.content || '')
+        const acceptance = readChainStepResult(res.finalResponse)
+        if (res.deferredWrites?.length) {
+          acceptance.status = 'failed'
+          acceptance.evidence = '步骤仍有待确认的变更，请审阅并应用后继续验收'
+          acceptance.display = reply.split('\n').filter(line => !line.trim().startsWith(CHAIN_RESULT_PREFIX)).join('\n')
+        } else if (acceptance.status === 'passed' && policy.requireAppliedWrite && !policy.autoApplyWrites) {
+          acceptance.status = 'failed'
+          acceptance.evidence = '此步骤需要实际修改文件，当前交互模式未授权自动应用'
         }
 
-          if (mergedWritten.length) {
-            appendAppLog(`[chain-run] wrote ${mergedWritten.join(', ')}`)
-          }
-        if (workspaceDir && mergedWritten.length) {
+        const mergedWritten = [...new Set(validating
+          ? [...step.execution.artifacts, ...stagedWrites.map((write) => write.path)]
+          : res.writtenPaths || [])]
+
+        if (acceptance.status !== 'passed') {
+          step.execution = { status: 'failed', phase: 'acceptance', evidence: acceptance.evidence, artifacts: mergedWritten }
+          // 下次只重新验收。保留原运行和已写文件。
+          delete step.acceptanceRequestId
+          chainRunState.lastError = acceptance.evidence
+          hist.push({
+            role: 'assistant',
+              chainRun: true,
+            ...hostResultPresentation(res, { ok: false, content: acceptance.display || acceptance.evidence }),
+            ts: Date.now(),
+            requestError: !res.deferredWrites?.length,
+            requestErrorDetail: acceptance.evidence,
+          })
+          saveChatSessionsDisk(pinnedId, sessions.map((s) => s.id === pinnedId ? { ...s, history: hist } : s))
+          appendMemoryEventRow({ type: 'agent_exec', agent: agentStem, phase: 'end', source: 'chain_step', taskId, error: acceptance.evidence })
+          batchFailed = true
+          break
+        }
+        reply = reply.includes(CHAIN_RESULT_PREFIX)
+          ? reply.split('\n').filter(line => !line.trim().startsWith(CHAIN_RESULT_PREFIX)).join('\n').trim()
+          : reply
+        reply ||= acceptance.evidence
+
+        step.execution = { status: 'passed', evidence: acceptance.evidence, artifacts: mergedWritten }
+        delete step.acceptanceRequestId
+        state.currentIndex = steps.filter(stepDone).length
+        orchestrationChains.syncOrchestrationChainState(state)
+        chainRunState.lastError = null
+        emitChainRunStatus()
+
+        if (mergedWritten.length) {
+          appendAppLog(`[chain-run] wrote ${mergedWritten.join(', ')}`)
           try {
             const { updateNodesStatus, STATUS_COMPLETED } = require(path.join(CAD, 'node-status-tracker.js'))
             updateNodesStatus(workspaceDir, mergedWritten, STATUS_COMPLETED, {
@@ -694,7 +665,8 @@ async function orchestrationChainLoop() {
           ...hist,
           {
             role: 'assistant',
-            content: reply,
+              chainRun: true,
+            ...hostResultPresentation(res, { content: reply }),
             ts: Date.now(),
             latencyMs: Math.max(0, Date.now() - chainStarted),
           },
@@ -710,27 +682,35 @@ async function orchestrationChainLoop() {
           taskId,
           latencyMs: Math.max(0, Date.now() - chainStarted),
         })
-
-        if (chainRunState.stopRequested) break
-        step._completed = true
       }
 
-      if (chainRunState.stopRequested) break
+      if (chainRunState.stopRequested) {
+        state.status = 'paused'
+        orchestrationChains.syncOrchestrationChainState(state)
+        break
+      }
       if (batchFailed) {
+        const failedStep = readySteps[0]
+        failedStep.execution = {
+          ...failedStep.execution,
+          status: 'failed',
+          evidence: chainRunState.lastError || '步骤执行失败',
+          artifacts: failedStep.execution?.artifacts || [],
+        }
         // 部分完成 → partial_success 或 failed
-        const anyCompleted = steps.some((s) => s._completed)
+        const anyCompleted = steps.some(stepDone)
         const endStatus = anyCompleted ? 'partial_success' : 'failed'
         const invalidEnd = validateStateTransition(state.status, endStatus)
         if (!invalidEnd) {
           state.status = endStatus
         }
-        state.currentIndex = steps.filter((s) => s._completed).length
+        state.currentIndex = steps.filter(stepDone).length
         orchestrationChains.syncOrchestrationChainState(state)
         break
       }
 
       // 更新 chain 状态：修正 completed 和 currentIndex
-      state.currentIndex = steps.filter((s) => s._completed).length
+      state.currentIndex = steps.filter(stepDone).length
       if (state.currentIndex >= steps.length) {
         const invalidDone = validateStateTransition(state.status, 'completed')
         if (!invalidDone) {
@@ -769,7 +749,7 @@ async function orchestrationChainLoop() {
           ].join('\n')
           hist = [
             ...(Array.isArray(sess.history) ? sess.history : []),
-            { role: 'assistant', content: summary, ts: Date.now() },
+            { role: 'assistant', chainRun: true, content: summary, ts: Date.now() },
           ]
           const nextSessions = sessions.map((s) => (s.id === pinnedId ? { ...s, history: hist } : s))
           saveChatSessionsDisk(pinnedId, nextSessions)
@@ -800,11 +780,8 @@ async function orchestrationChainLoop() {
             }
 
             // 2. 后台更新知识图谱
-            execFile('graphify', ['update', gWorkspace, '--no-cluster'], {
-              timeout: 30_000,
-              windowsHide: true,
-              stdio: 'ignore',
-            }).then(() => {
+            import('./ensure-graphify.mjs').then(({ updateWorkspaceGraphAst }) => updateWorkspaceGraphAst(gWorkspace)).then(result => {
+              if (!result.ok) throw new Error(result.error)
               appendAppLog('[chain-run] 知识图谱已更新')
               // 3. 分支存档（基于新图）
               try {
@@ -841,6 +818,8 @@ async function orchestrationChainLoop() {
     chainRunState.lastError = e?.message || String(e)
     appendAppLog(`[chain-run] exception: ${chainRunState.lastError}`)
     try {
+      const { state } = loadOrchestrationState()
+      if (state?.status === 'running') orchestrationChains.syncOrchestrationChainState({ ...state, status: 'paused' })
       const pinnedId = chainRunState.pinnedSessionId
       const disk = loadChatSessionsDisk()
       const sessions = Array.isArray(disk.sessions) ? [...disk.sessions] : []
@@ -850,6 +829,7 @@ async function orchestrationChainLoop() {
           ...(Array.isArray(sess.history) ? sess.history : []),
           {
             role: 'assistant',
+              chainRun: true,
             content:
               `任务链执行异常（流程未完成，已暂停）：${chainRunState.lastError || '未知异常'}\n` +
               `可修复后点击「继续执行」，将从当前退出点继续。`,
@@ -869,105 +849,6 @@ async function orchestrationChainLoop() {
     chainRunState.activeRequestId = null
     emitChainRunStatus()
   }
-}
-
-const CHAIN_REPLY_HINT =
-  '\n\n【任务链·可见回复】面向对话窗口的输出须为简体中文短要点（代码/路径/API 名除外）；' +
-  '禁止英文 Implementation Plan / Execution 等长篇计划标题；' +
-  '【写盘·Cursor】变更须用真工具 Edit/Write，或仅 ```workspace-write``` JSON（{"path":"...","content":"..."}；也接受 contents）；' +
-  '禁止 YAML path:/content:、禁止缺 path 猜 docs、禁止无围栏时系统默认落盘；' +
-  '【写盘内容·Cursor】贴合仓库风格，禁教学式适配示例/注释墙/整文件注水；收尾 1～3 句，禁下一步推销；' +
-  'Plan 模式须围栏待 Accept；Ask 只读勿写盘；勿在正文整段粘贴伪工具 JSON。'
-
-const CHAIN_WRITE_FENCE_NUDGE =
-  '【系统·写盘】上一步未包含合法 ```workspace-write``` JSON（须显式 path 与 content|contents）。' +
-  '已禁止猜路径与默认产物兜底。请只输出围栏（可附 1～3 句收尾），path 必须写明。'
-
-/**
- * 链步落盘：仅 JSON 围栏；变更意图且 0 写入时续写一轮；仍 0 → 硬失败。
- * @param {{
- *   reply: string,
- *   workspaceDir: string | null,
- *   agentName: string,
- *   taskId?: string,
- *   instruction: string,
- *   toolWrittenPaths?: string[],
- *   applyWrites: boolean,
- *   retryOnce?: (nudge: string) => Promise<{ ok: boolean, output?: string, content?: string, error?: string }>,
- * }} opts
- */
-async function finalizeChainStepWrite(opts) {
-  const applyWrites = opts.applyWrites === true
-  const workspaceDir = opts.workspaceDir
-  const toolWritten = Array.isArray(opts.toolWrittenPaths)
-    ? opts.toolWrittenPaths.filter(Boolean)
-    : []
-  let reply = String(opts.reply || '')
-  let wr =
-    workspaceDir && applyWrites
-      ? ingestTextAndApplyWorkspaceWrite(reply, workspaceDir, {
-          agentName: opts.agentName,
-          taskId: opts.taskId,
-          applyWrites: true,
-        })
-      : workspaceDir && !applyWrites
-        ? ingestTextAndApplyWorkspaceWrite(reply, workspaceDir, {
-            agentName: opts.agentName,
-            taskId: opts.taskId,
-            applyWrites: false,
-          })
-        : { ok: true, written: [], displayText: reply, missingWriteFence: true }
-
-  let written = [...new Set([...(wr.written || []), ...toolWritten])]
-  const needsWrite =
-    applyWrites && classifyTurnIntent(String(opts.instruction || '')) === 'write'
-
-  if (needsWrite && written.length === 0 && typeof opts.retryOnce === 'function') {
-    const nudged = await opts.retryOnce(CHAIN_WRITE_FENCE_NUDGE)
-    if (nudged?.ok) {
-      const extra = String(nudged.output || nudged.content || '').trim()
-      if (extra && workspaceDir) {
-        const wr2 = ingestTextAndApplyWorkspaceWrite(extra, workspaceDir, {
-          agentName: opts.agentName,
-          taskId: opts.taskId,
-          applyWrites: true,
-        })
-        written = [...new Set([...(wr2.written || []), ...toolWritten])]
-        reply = `${reply}\n\n${extra}`.trim()
-        wr = wr2.written?.length
-          ? {
-              ...wr2,
-              displayText:
-                wr2.displayText ||
-                collapseWrittenSummary(reply, wr2.written, {
-                  claimedPaths: extractInvolvedSectionPaths(reply),
-                }),
-            }
-          : wr2
-      }
-    }
-  }
-
-  if (needsWrite && written.length === 0) {
-    const err = MISSING_WRITE_FENCE_ERROR || '变更步骤未写入任何文件'
-    return {
-      ok: false,
-      error: err,
-      reply: wr.displayText || reply,
-      written: [],
-    }
-  }
-
-  if (wr.displayText) {
-    reply = wr.displayText
-  } else if (written.length) {
-    reply = collapseWrittenSummary(reply, written, {
-      claimedPaths: extractInvolvedSectionPaths(reply),
-    })
-  } else {
-    reply = support.stripLargeAssistantArtifactsMain(reply)
-  }
-  return { ok: true, reply, written, error: null }
 }
 
 function init(dependencies) {
@@ -1021,8 +902,12 @@ function agentStemFromName(name) {
 function appendMemoryEventRow(obj) {
   const row = { ts: new Date().toISOString(), ...obj, hook: obj.hook ?? 'web-bridge' }
   const dir = path.join(os.homedir(), '.claude', 'memory')
-  fs.mkdirSync(dir, { recursive: true })
-  fs.appendFileSync(path.join(dir, 'events.jsonl'), `${JSON.stringify(row)}\n`, 'utf8')
+  try {
+    fs.mkdirSync(dir, { recursive: true })
+    fs.appendFileSync(path.join(dir, 'events.jsonl'), `${JSON.stringify(row)}\n`, 'utf8')
+  } catch (error) {
+    appendAppLog(`[agent-exec] 运行轨迹写入失败：${error?.message || error}`)
+  }
   try {
     agentDailyReports.appendAgentDailyActivity(deps.dailyReportsDir?.(), row)
   } catch {
@@ -1308,6 +1193,7 @@ function writeModeFromWorkspace() {
 
 async function runLocalOrch(payload) {
   const settings = loadChatSettings()
+  const workspaceRoot = loadWorkspace()
   const requestId = typeof payload?.requestId === 'string' ? payload.requestId.trim() : ''
   /** @type {{ cancelled: boolean; controllers: AbortController[] }} */
   const state = { cancelled: false, controllers: [] }
@@ -1432,11 +1318,53 @@ async function runLocalOrch(payload) {
     }
   }
   const userLine = enriched.userLine
+  if (!forceDirectChat && turnPolicy.allowTools) {
+    try {
+      if (state.cancelled) return { ok: false, aborted: true, error: '执行已取消' }
+      const hostPayload = {
+        workspaceRoot, model: orchestratorModel, modelMode: 'local-mcp', userLine,
+        priorMessages: prior, requestId, allowedMcpServers,
+        contextAppendix: [agentMarkdown, payload.contextAppendix].filter(Boolean).join('\n\n'),
+        mcpIntentText: languageSourceLine, turnIntent: turnPolicy.intent, systemConstraint,
+        interactionMode, allowWrites: !readOnlyTurn && allowWrites,
+        autoApplyWrites: !readOnlyTurn && autoApplyWrites, readOnlyTurn,
+        requireAppliedWrite: !readOnlyTurn && autoApplyWrites && turnPolicy.requireAppliedWrite,
+        onDelta: requestId ? (content) => broadcast('message_delta', { requestId, content }) : undefined,
+        onToolEvent: requestId ? (event) => broadcast('agent_tool_event', { requestId, event }) : undefined,
+      }
+      // 有 requestId 时统一走持久化运行管理器：任务状态、检查点和恢复记录
+      // 与单 Agent / 多 Agent / 任务链共用同一份 host-agent-run 记录。
+      const result = requestId
+        ? await (await import('./host-agent-run-manager.mjs')).startDurableHostAgentRun({
+            ...hostPayload,
+            sessionId: typeof payload?.sessionId === 'string' ? payload.sessionId : undefined,
+          }, {
+            onDelta: (id, content) => broadcast('message_delta', { requestId: id, content }),
+            onToolEvent: (id, event) => broadcast('agent_tool_event', { requestId: id, event }),
+          })
+        : await (await import('./host-agent-loop.mjs')).runHostAgentLoop(hostPayload)
+      return {
+        ...result,
+        ...hostResultPresentation(result),
+        toolWrittenPaths: result.writtenPaths || [],
+        deferredWritePaths: (result.deferredWrites || []).map(({ path }) => path),
+        writeMode,
+      }
+    } finally {
+      if (requestId) activeLocalOrchestrationRequests.delete(requestId)
+    }
+  }
+  const trackWrite = createTrackingWorkspaceWriter(
+    toolPending,
+    writeMode,
+    writeMode === 'agent' ? toolWritten : undefined,
+    writeMode === 'agent' ? toolPatches : undefined,
+  )
 
   try {
     const r = await runLocalMcpOrchestration({
       bundledMcpServerJs: support.bundledOllamaMcpServerPath(),
-      workspaceRoot: loadWorkspace() || undefined,
+      workspaceRoot: workspaceRoot || undefined,
       ollamaBase: settings.ollamaBase,
       mcpConfigAbsolutePath: settings.mcpConfigAbsolutePath || '',
       orchestratorModel,
@@ -1462,7 +1390,7 @@ async function runLocalOrch(payload) {
       allowedMcpServers,
       // 规则/记忆走跨 Agent 上下文，不进 userLine（避免寒暄误判需工具）
       crossAgentContext: [
-        buildCrossAgentContextMarkdown({ workspaceRoot: loadWorkspace() }),
+        buildCrossAgentContextMarkdown({ workspaceRoot }),
         typeof payload?.contextAppendix === 'string' ? payload.contextAppendix.trim() : '',
       ]
         .filter(Boolean)
@@ -1475,12 +1403,9 @@ async function runLocalOrch(payload) {
         if (ac && typeof ac.abort === 'function') state.controllers.push(ac)
       },
       // 只读/Plan：writer 拒绝或暂存；Agent：真落盘并记入 toolWritten + patches
-      applyWorkspaceWriteItems: createTrackingWorkspaceWriter(
-        toolPending,
-        writeMode,
-        writeMode === 'agent' ? toolWritten : undefined,
-        writeMode === 'agent' ? toolPatches : undefined,
-      ),
+      applyWorkspaceWriteItems: (items) => workspaceRoot === loadWorkspace()
+        ? trackWrite(items)
+        : { ok: false, error: '运行中工作区已切换', written: [] },
       onDelta: requestId
         ? (chunk) => {
             broadcast('message_delta', { requestId, content: chunk })
@@ -1544,6 +1469,87 @@ async function getClaudeCliVersionSnapshot() {
   } catch (e) {
     return { ok: false, versionLine: '', error: e?.message || String(e) }
   }
+}
+
+async function runWorkspaceSubagent({
+  workspaceDir, agentName, instruction, selected, policy, userLine = instruction,
+  synthesis, allowedMcpServers, requestId = newRequestId(), sessionId, resume,
+}) {
+  if (!workspaceDir) return { ok: false, error: '未选择工作区' }
+  if (loadWorkspace() !== workspaceDir) return { ok: false, error: '运行中工作区已切换' }
+  const agentMarkdown = support.readClaudeAgentMarkdownContent(agentName + '.md') || ''
+  if (agentMarkdown && !support.parseMarkdownEnabled(agentMarkdown)) {
+    return { ok: false, error: '智能体「' + agentName + '」已停用' }
+  }
+  const turn = policy || resolveTurnPolicy({
+    displayLine: instruction, interactionMode: readWorkspaceInteractionMode(),
+    isNamedAgent: true, isGeneralTurn: false,
+  })
+  const allowWrites = !synthesis && turn.allowWrites
+  const run = sessionId
+    ? (await import('./host-agent-run-manager.mjs')).startDurableHostAgentRun
+    : (await import('./host-agent-loop.mjs')).runHostAgentLoop
+  return run({
+    workspaceRoot: workspaceDir,
+    userLine: buildAgentRoutedInstruction(agentName, userLine, selected.mode),
+    contextAppendix: agentMarkdown,
+    model: selected.modelId,
+    modelMode: selected.mode,
+    requestId,
+    sessionId,
+    mcpIntentText: synthesis ? '' : instruction,
+    allowedMcpServers: synthesis ? [] : allowedMcpServers,
+    resumePendingAgentWork: resume === true,
+    allowWrites,
+    autoApplyWrites: allowWrites && turn.autoApplyWrites,
+    readOnlyTurn: !allowWrites,
+    interactionMode: allowWrites ? turn.interactionMode : 'ask',
+    turnIntent: synthesis ? 'readonly' : turn.intent,
+    ...(synthesis ? {} : { systemConstraint: turn.systemConstraint }),
+    requireAppliedWrite: Boolean(allowWrites && turn.autoApplyWrites && turn.requireAppliedWrite),
+  })
+}
+
+async function executeWorkspaceFanout({ payload, agents, task, agentTasks, workspaceDir }) {
+  if (!workspaceDir) return { ok: false, status: 'failed', outputs: [], error: '未选择工作区' }
+  if (payload.workspacePath && path.resolve(payload.workspacePath) !== path.resolve(workspaceDir)) {
+    return { ok: false, status: 'failed', outputs: [], error: '请切回并行任务的原工作区后继续' }
+  }
+  const settings = loadChatSettings()
+  const policy = resolveTurnPolicy({
+    displayLine: task,
+    interactionMode: readWorkspaceInteractionMode(),
+    isGeneralTurn: true,
+  })
+  const selected = await resolveExecutionModel({ settings, sessionModelId: payload.modelId, turnPolicy: policy })
+  if (!selected.ok) return { ok: false, status: 'failed', outputs: [], error: selected.error }
+  const { executeFanout } = require('./workspace-fanout.cjs')
+  const runId = String(payload.runId || '').trim()
+  const result = await executeFanout({
+    agents,
+    task,
+    agentTasks,
+    needSynthesis: payload.needSynthesis !== false,
+    synthesisStem: String(payload.synthesisStem || 'project-manager').trim(),
+    serializeBranches: policy.autoApplyWrites,
+    runAgent: ({ agentName, instruction, synthesis }) => {
+      const durable = Boolean(runId && payload.sessionId)
+      const requestId = durable
+        ? require('node:crypto').createHash('sha256').update(JSON.stringify([
+            workspaceDir, payload.sessionId, runId, agents, task, agentTasks || null,
+            agentName, synthesis ? instruction : null,
+          ])).digest('hex')
+        : newRequestId()
+      return runWorkspaceSubagent({
+        workspaceDir, agentName, instruction, selected, policy, synthesis, requestId,
+        userLine: synthesis ? `【并行执行汇总】\n原任务：${task}\n\n${instruction}\n\n根据各分支的实际结果归纳结论、分歧和未完成事项。` : instruction,
+        sessionId: durable ? payload.sessionId : undefined, resume: payload.resume === true,
+      })
+    },
+  })
+  const completed = result.outputs.filter((output) => output.ok).length
+  appendAppLog(`[parallel-run] ${payload.resume === true ? 'resume' : 'start'} status=${result.status} branches=${completed}/${result.outputs.length}`)
+  return result
 }
 
 function createHandlers() {
@@ -1614,12 +1620,49 @@ function createHandlers() {
       const payload = args?.[0] || {}
       const workspaceDir = loadWorkspace()
       if (!workspaceDir) return { ok: false, error: '未选择工作区' }
-      return projectPreview.detectProjectRunPlan(workspaceDir, {
+      const plan = projectPreview.detectProjectRunPlan(workspaceDir, {
         hint: payload.hint,
         userLine: payload.userLine || payload.hint,
         preferStatic: Boolean(payload.preferStatic),
         preferPython: Boolean(payload.preferPython),
       })
+      // 在集成终端运行时需要一条可直接执行的命令（端口提前换成空闲端口）
+      if (payload.allocatePort) return projectPreview.prepareTerminalCommand(plan)
+      return plan
+    },
+
+    // 为「在集成终端运行」的服务挑选用户真正能打开的入口地址（根路径常是 404）
+    'workspace:pickLandingUrl': async (args) => {
+      const payload = args?.[0] || {}
+      const raw = typeof payload.url === 'string' ? payload.url.trim() : ''
+      let parsed
+      try {
+        parsed = new URL(raw)
+      } catch {
+        return { ok: false, error: 'URL 格式无效' }
+      }
+      if (!/^https?:$/.test(parsed.protocol)) return { ok: false, error: '仅支持 http/https 地址' }
+      const localHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+      if (!localHosts.has(parsed.hostname)) return { ok: false, error: '仅支持本机地址' }
+      const base = raw.replace(/\/+$/, '')
+      const landing = await projectPreview.pickLandingUrl(base)
+      return { ok: true, ...landing }
+    },
+
+    // /docs 依赖 cdn.jsdelivr.net；不可达时对话里回退展示 openapi.json 的接口清单
+    'workspace:openApiSummary': async (args) => {
+      const payload = args?.[0] || {}
+      const raw = typeof payload.url === 'string' ? payload.url.trim() : ''
+      let parsed
+      try {
+        parsed = new URL(raw)
+      } catch {
+        return { ok: false, error: 'URL 格式无效' }
+      }
+      if (!/^https?:$/.test(parsed.protocol)) return { ok: false, error: '仅支持 http/https 地址' }
+      const localHosts = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+      if (!localHosts.has(parsed.hostname)) return { ok: false, error: '仅支持本机地址' }
+      return projectPreview.fetchOpenApiSummary(raw.replace(/\/+$/, ''))
     },
 
     'workspace:startPreview': async (args) => {
@@ -1672,59 +1715,29 @@ function createHandlers() {
           }
         }
       }
-      return { ok: Boolean(st) }
+      const host = id && st ? (await import('./host-agent-loop.mjs')).abortHostAgent(id, { source: 'user-stop' }) : null
+      return { ok: Boolean(st || host?.ok) }
     },
 
     'claude-code:runChainStep': async (args) => {
       const payload = args?.[0] || {}
-      const step = payload?.step && typeof payload.step === 'object' ? payload.step : {}
-      const agentName = String(step.agentName ?? '').trim()
-      const taskId = String(step.taskId ?? '').trim()
-      const instruction = String(step.instruction ?? '').trim()
+      const step = payload.step || {}
+      const agentName = String(step.agentName || '').trim()
+      const instruction = String(step.instruction || '').trim()
       if (!agentName || !instruction) {
         return { ok: false, error: '缺少 agentName 或 instruction', output: '' }
       }
-      const settings = loadChatSettings()
-      const writeMode = writeModeFromWorkspace()
-      const userLine = `【任务链 Agent 路由】global://${agentName}（任务 ${taskId || '—'}）\n${instruction}${CHAIN_REPLY_HINT}`
-      const r = await deps.runClaudeCodePrint({
-        prompt: userLine,
-        model: settings.model?.trim() || undefined,
-        requestId: undefined,
-        timeoutMs: 0,
-        permissionMode: cliPermissionModeFromWriteMode(writeMode),
+      const selected = await resolveExecutionModel({
+        settings: loadChatSettings(),
+        agentBasename: agentName + '.md',
+        readAgentMarkdown: support.readClaudeAgentMarkdownContent,
       })
-      const out = (r.content || '').trim()
-      if (!r.ok) {
-        return { ok: false, error: r.error || out || 'Claude Code CLI 执行失败', output: out }
-      }
-      const workspaceDir = loadWorkspace()
-      const fin = await finalizeChainStepWrite({
-        reply: out,
-        workspaceDir,
-          agentName,
-          taskId,
-        instruction,
-        applyWrites: writeMode === 'agent',
-        retryOnce: async (nudge) => {
-          const cont = await deps.runClaudeCodePrint({
-            prompt: `${userLine}\n\n${nudge}`,
-            model: settings.model?.trim() || undefined,
-            requestId: undefined,
-            timeoutMs: 0,
-            permissionMode: cliPermissionModeFromWriteMode(writeMode),
-          })
-          return {
-            ok: Boolean(cont?.ok),
-            output: String(cont?.content || '').trim(),
-            error: cont?.error,
-          }
-        },
+      if (!selected.ok) return { ok: false, error: selected.error, output: '' }
+      const result = await runWorkspaceSubagent({
+        workspaceDir: loadWorkspace(), agentName, instruction, selected, allowedMcpServers: step.mcps,
       })
-      if (!fin.ok) {
-        return { ok: false, error: fin.error, output: fin.reply, writtenPaths: [] }
-      }
-      return { ok: true, output: fin.reply, error: null, writtenPaths: fin.written }
+      const { content, agentTurn } = hostResultPresentation(result)
+      return { ok: result.ok, output: content, error: result.error, writtenPaths: result.writtenPaths, agentTurn }
     },
 
     'claude-code:cliUpdate': async () => {
@@ -1768,388 +1781,64 @@ function createHandlers() {
 
     'multi-agent:executeDelegation': async (args) => {
       const payload = args?.[0] || {}
-      const settings = loadChatSettings()
-      const mode = settings.orchestrationMode === 'local-mcp' ? 'local-mcp' : 'claude-code'
-      const rawOrchestratorModel =
-        typeof payload?.orchestratorModel === 'string' && payload.orchestratorModel.trim()
-          ? payload.orchestratorModel.trim()
-          : settings.model?.trim() || ''
-      const modelPools = await loadChatModelPools(settings)
-      const resolvedOrchestrator = await resolveExecutionModel({
-        settings,
-        sessionModelId: rawOrchestratorModel,
-        pools: modelPools,
-        readAgentMarkdown: (basename) => support.readClaudeAgentMarkdownContent(basename),
-      })
-      if (!resolvedOrchestrator.ok) {
-        return {
-          ok: false,
-          error: resolvedOrchestrator.error || '无法解析执行模型',
-          stepResults: [],
-          synthesis: null,
-        }
-      }
-      const orchestratorModel = resolvedOrchestrator.modelId
-
-      const rawText = typeof payload?.rawText === 'string' ? payload.rawText : ''
-      let parsedObj =
-        payload?.delegation && typeof payload.delegation === 'object' ? payload.delegation : null
-
-      if (!parsedObj && rawText) {
-        const pr = parseDelegationEnvelope(rawText)
-        if (!pr.ok) {
-          return { ok: false, error: pr.error || '无法解析委派 JSON', stepResults: [], synthesis: null }
-        }
-        parsedObj = pr.obj
-      }
-      if (!parsedObj) {
-        return {
-          ok: false,
-          error: '缺少 delegation 对象或 rawText',
-          stepResults: [],
-          synthesis: null,
-        }
-      }
-
-      const normalized = normalizeDelegationSteps(parsedObj)
+      const workspaceDir = loadWorkspace()
+      const raw = payload.delegation && typeof payload.delegation === 'object'
+        ? { ok: true, obj: payload.delegation }
+        : parseDelegationEnvelope(typeof payload.rawText === 'string' ? payload.rawText : '')
+      if (!raw.ok) return { ok: false, error: raw.error, stepResults: [], synthesis: null }
+      const normalized = normalizeDelegationSteps(raw.obj)
       if (!normalized.steps.length) {
-        return {
-          ok: false,
-          error: 'delegate_to / steps 为空',
-          stepResults: [],
-          synthesis: null,
-        }
+        return { ok: false, error: 'delegate_to / steps 为空', stepResults: [], synthesis: null }
       }
+      const selected = await resolveExecutionModel({
+        settings: loadChatSettings(), sessionModelId: payload.orchestratorModel,
+      })
+      if (!selected.ok) return { ok: false, error: selected.error, stepResults: [], synthesis: null }
 
-      /** @type {{ agentName: string, taskId: string, ok: boolean, output: string, error: string | null }[]} */
       const stepResults = []
-      const delegationWorkspaceDir = loadWorkspace()
-
-      for (let i = 0; i < normalized.steps.length; i++) {
-        const step = normalized.steps[i]
-        let execInstr = buildExecutableDelegationInstruction(step)
-        if (delegationWorkspaceDir) {
-          execInstr = expandChainStepInstructionWithWorkspaceReads(
-            execInstr,
-            step.agentName,
-            delegationWorkspaceDir,
-            { taskId: step.taskId },
-          )
-        }
-        const routed = buildAgentRoutedInstruction(step.agentName, execInstr, mode)
-
-        if (mode === 'claude-code') {
-          const writeMode = writeModeFromWorkspace()
-          const userLine = `【任务链 Agent 路由】global://${step.agentName}（任务 ${step.taskId || '—'}）\n${routed}${CHAIN_REPLY_HINT}`
-          const r = await deps.runClaudeCodePrint({
-            prompt: userLine,
-            model: orchestratorModel || undefined,
-            requestId: undefined,
-            timeoutMs: 0,
-            permissionMode: cliPermissionModeFromWriteMode(writeMode),
-          })
-          const out = (r.content || '').trim()
-          let displayOutput = out
-          let stepOk = Boolean(r.ok)
-          let stepErr = r.ok ? null : r.error || out || 'Claude Code CLI 失败'
-          if (r.ok) {
-            const fin = await finalizeChainStepWrite({
-              reply: out,
-              workspaceDir: loadWorkspace(),
-                agentName: step.agentName,
-                taskId: step.taskId,
-              instruction: routed,
-              applyWrites: writeMode === 'agent',
-              retryOnce: async (nudge) => {
-                const cont = await deps.runClaudeCodePrint({
-                  prompt: `${userLine}\n\n${nudge}`,
-                  model: orchestratorModel || undefined,
-                  requestId: undefined,
-                  timeoutMs: 0,
-                  permissionMode: cliPermissionModeFromWriteMode(writeMode),
-                })
-                return {
-                  ok: Boolean(cont?.ok),
-                  output: String(cont?.content || '').trim(),
-                  error: cont?.error,
-                }
-              },
-            })
-            displayOutput = fin.reply
-            if (!fin.ok) {
-              stepOk = false
-              stepErr = fin.error
-            }
-          }
-          stepResults.push({
-            agentName: step.agentName,
-            taskId: step.taskId,
-            ok: stepOk,
-            output: displayOutput,
-            error: stepErr,
-          })
-          if (!stepOk) {
-            return {
-              ok: false,
-              error: `委派在第 ${i + 1} 步失败（${step.agentName}）`,
-              stepResults,
-              synthesis: null,
-            }
-          }
-        } else {
-          const agentBasenameForRead = `${step.agentName}.md`
-          const state = { cancelled: false, controllers: [] }
-          const requestId = `delegation-${Date.now()}-${i}`
-          activeLocalOrchestrationRequests.set(requestId, state)
-          try {
-            const stepPending = []
-            const stepToolWritten = []
-            const writeMode = writeModeFromWorkspace()
-            const stepPolicy = resolveTurnPolicy({
-              displayLine: routed,
-              interactionMode:
-                writeMode === 'ask' ? 'ask' : writeMode === 'plan' ? 'plan' : 'agent',
-              isGeneralTurn: false,
-              isNamedAgent: true,
-            })
-            const stepWriteMode = effectiveWriteMode(stepPolicy)
-            const r = await runLocalMcpOrchestration({
-              bundledMcpServerJs: support.bundledOllamaMcpServerPath(),
-              workspaceRoot: loadWorkspace() || undefined,
-              ollamaBase: settings.ollamaBase,
-              mcpConfigAbsolutePath: settings.mcpConfigAbsolutePath || '',
-              orchestratorModel,
-              priorMessages: [],
-              userLine: routed,
-              languageSourceLine: routed,
-              readOnlyTurn: !stepPolicy.allowWrites,
-              forceDirectChat: stepPolicy.forceDirectChat,
-              systemConstraint: stepPolicy.systemConstraint,
-              interactionMode: stepPolicy.interactionMode,
-              allowWrites: stepPolicy.allowWrites,
-              modelCapabilityOverrides: settings.modelCapabilityOverrides || {},
-              agentMarkdown: support.readClaudeAgentMarkdownContent(agentBasenameForRead),
-              lockedAgentStem: support.stemFromAgentBasenameForOrchestration(agentBasenameForRead),
-              crossAgentContext: buildCrossAgentContextMarkdown({ workspaceRoot: loadWorkspace() }),
-              defaultOllamaModelHint: settings.localOllamaModel || '',
-              devMcpOrchDebug: Boolean(settings.devMcpOrchDebug),
-              shouldAbort: () => state.cancelled,
-              bindAbortController: (ac) => {
-                if (ac && typeof ac.abort === 'function') state.controllers.push(ac)
-              },
-              applyWorkspaceWriteItems: createTrackingWorkspaceWriter(
-                stepPending,
-                stepWriteMode,
-                stepWriteMode === 'agent' ? stepToolWritten : undefined,
-              ),
-            })
-            const out = appendDeferredWriteFences(String(r.content || '').trim(), stepPending)
-            let displayOutput = out
-            let stepOk = Boolean(r.ok)
-            let stepErr = r.ok ? null : r.error || null
-            if (r.ok) {
-              const fin = await finalizeChainStepWrite({
-                reply: out,
-                workspaceDir: loadWorkspace(),
-                  agentName: step.agentName,
-                  taskId: step.taskId,
-                instruction: routed,
-                toolWrittenPaths: [
-                  ...stepToolWritten,
-                  ...stepPending
-                    .map((p) => (p && typeof p.path === 'string' ? p.path : ''))
-                    .filter(Boolean),
-                ],
-                applyWrites: stepWriteMode === 'agent',
-                retryOnce: async (nudge) => {
-                  const cont = await runLocalMcpOrchestration({
-                    bundledMcpServerJs: support.bundledOllamaMcpServerPath(),
-                    workspaceRoot: loadWorkspace() || undefined,
-                    ollamaBase: settings.ollamaBase,
-                    mcpConfigAbsolutePath: settings.mcpConfigAbsolutePath || '',
-                    orchestratorModel,
-                    priorMessages: [
-                      { role: 'user', content: routed },
-                      { role: 'assistant', content: out },
-                    ],
-                    userLine: nudge,
-                    languageSourceLine: routed,
-                    readOnlyTurn: !stepPolicy.allowWrites,
-                    forceDirectChat: stepPolicy.forceDirectChat,
-                    systemConstraint: stepPolicy.systemConstraint,
-                    interactionMode: stepPolicy.interactionMode,
-                    allowWrites: stepPolicy.allowWrites,
-                    modelCapabilityOverrides: settings.modelCapabilityOverrides || {},
-                    agentMarkdown: support.readClaudeAgentMarkdownContent(agentBasenameForRead),
-                    lockedAgentStem: support.stemFromAgentBasenameForOrchestration(agentBasenameForRead),
-                    crossAgentContext: buildCrossAgentContextMarkdown({
-                      workspaceRoot: loadWorkspace(),
-                    }),
-                    defaultOllamaModelHint: settings.localOllamaModel || '',
-                    shouldAbort: () => state.cancelled,
-                    applyWorkspaceWriteItems: createTrackingWorkspaceWriter(
-                      stepPending,
-                      stepWriteMode,
-                      stepWriteMode === 'agent' ? stepToolWritten : undefined,
-                    ),
-                  })
-                  return {
-                    ok: Boolean(cont?.ok),
-                    content: String(cont?.content || ''),
-                    error: cont?.error,
-                  }
-                },
-              })
-              displayOutput = fin.reply
-              if (!fin.ok) {
-                stepOk = false
-                stepErr = fin.error
-              }
-            }
-            stepResults.push({
-              agentName: step.agentName,
-              taskId: step.taskId,
-              ok: stepOk,
-              output: displayOutput,
-              error: stepErr,
-            })
-            if (!stepOk) {
-              return {
-                ok: false,
-                error: `委派在第 ${i + 1} 步失败：${stepErr || ''}`,
-                stepResults,
-                synthesis: null,
-              }
-            }
-          } finally {
-            activeLocalOrchestrationRequests.delete(requestId)
-          }
-        }
+      for (const step of normalized.steps) {
+        const instruction = buildExecutableDelegationInstruction(step)
+        const userLine = workspaceDir ? expandChainStepInstructionWithWorkspaceReads(
+          instruction, step.agentName, workspaceDir, { taskId: step.taskId },
+        ) : instruction
+        const result = await runWorkspaceSubagent({
+          workspaceDir, agentName: step.agentName, instruction, userLine, selected, allowedMcpServers: step.mcps,
+        })
+        const { content, agentTurn } = hostResultPresentation(result)
+        stepResults.push({ agentName: step.agentName, taskId: step.taskId, ok: result.ok,
+          output: content, error: result.error, agentTurn })
+        if (!result.ok) return { ok: false, error: result.error, stepResults, synthesis: null }
       }
 
       let synthesis = null
-      if (normalized.synthesize && stepResults.length) {
-        const { buildConsensusReport } = require(path.join(CAD, 'dedup-agent-outputs.js'))
-        const agg = stepResults
-          .map(
-            (r) =>
-              `### ${r.agentName}（${r.taskId}）${r.ok ? '' : ' [失败]'}\n${r.ok ? r.output : r.error || ''}`,
-          )
-          .join('\n\n')
-        const consensusReport = buildConsensusReport(
-          stepResults.filter((r) => r.ok).map((r) => ({ agentName: r.agentName, output: r.output })),
-        )
-        const synBody = `【委派执行结果汇总】\n\n${consensusReport}\n\n### 各 Agent 详细输出\n${agg}\n\n【汇总指令】\n${normalized.synthesizeInstruction}`
-        const synRouted = buildAgentRoutedInstruction(normalized.synthesizeStem, synBody, mode)
-
-        if (mode === 'claude-code') {
-          const userLine = `【任务链 Agent 路由】global://${normalized.synthesizeStem}（委派汇总）\n${synRouted}${CHAIN_REPLY_HINT}`
-          const r = await deps.runClaudeCodePrint({
-            prompt: userLine,
-            model: orchestratorModel || undefined,
-            requestId: undefined,
-            timeoutMs: 0,
-          })
-          const out = (r.content || '').trim()
-          synthesis = {
-            ok: Boolean(r.ok),
-            agentName: normalized.synthesizeStem,
-            output: r.ok ? support.stripLargeAssistantArtifactsMain(out) : out,
-            error: r.ok ? null : r.error || null,
-          }
-        } else {
-          const stem = normalized.synthesizeStem
-          const requestId = `delegation-synth-${Date.now()}`
-          const state = { cancelled: false, controllers: [] }
-          activeLocalOrchestrationRequests.set(requestId, state)
-          try {
-            const synthPending = []
-            const r = await runLocalMcpOrchestration({
-              bundledMcpServerJs: support.bundledOllamaMcpServerPath(),
-              workspaceRoot: loadWorkspace() || undefined,
-              ollamaBase: settings.ollamaBase,
-              mcpConfigAbsolutePath: settings.mcpConfigAbsolutePath || '',
-              orchestratorModel,
-              priorMessages: [],
-              userLine: synRouted,
-              modelCapabilityOverrides: settings.modelCapabilityOverrides || {},
-              agentMarkdown: support.readClaudeAgentMarkdownContent(`${stem}.md`),
-              lockedAgentStem: support.stemFromAgentBasenameForOrchestration(`${stem}.md`),
-              crossAgentContext: buildCrossAgentContextMarkdown({ workspaceRoot: loadWorkspace() }),
-              defaultOllamaModelHint: settings.localOllamaModel || '',
-              devMcpOrchDebug: Boolean(settings.devMcpOrchDebug),
-              shouldAbort: () => state.cancelled,
-              bindAbortController: (ac) => {
-                if (ac && typeof ac.abort === 'function') state.controllers.push(ac)
-              },
-              applyWorkspaceWriteItems: createTrackingWorkspaceWriter(
-                synthPending,
-                writeModeFromWorkspace(),
-              ),
-            })
-            synthesis = {
-              ok: Boolean(r.ok),
-              agentName: stem,
-              output: appendDeferredWriteFences(String(r.content || '').trim(), synthPending),
-              error: r.ok ? null : r.error || null,
-            }
-          } finally {
-            activeLocalOrchestrationRequests.delete(requestId)
-          }
-        }
+      if (normalized.synthesize) {
+        const agentName = normalized.synthesizeStem
+        const reports = stepResults.map((step) => '### ' + step.agentName + ' · ' + step.taskId + '\n' + step.output)
+        const instruction = [...reports, normalized.synthesizeInstruction].join('\n\n')
+        const result = await runWorkspaceSubagent({ workspaceDir, agentName, instruction, selected, synthesis: true })
+        const { content, agentTurn } = hostResultPresentation(result)
+        synthesis = { ok: result.ok, agentName, output: content, error: result.error, agentTurn }
       }
-
-      return { ok: true, stepResults, synthesis, error: null }
+      return { ok: synthesis?.ok !== false, stepResults, synthesis, error: synthesis?.error || null }
     },
 
     'multi-agent:executeParallel': async (args) => {
-      const { executeParallelFanout } = require(path.join(CAD, 'parallel-runtime.js'))
       const payload = args?.[0] || {}
-      const settings = loadChatSettings()
-      const rawModel =
-        typeof payload?.modelId === 'string' && payload.modelId.trim()
-          ? payload.modelId.trim()
-          : settings.model?.trim() || ''
-      const agents = Array.isArray(payload?.agents) ? payload.agents.filter(Boolean) : []
+      const agents = Array.isArray(payload.agents) ? [...new Set(payload.agents.map(String).map(s => s.trim()).filter(Boolean))] : []
       const task = String(payload?.task || '').trim()
-      if (!agents.length || !task) {
-        return { ok: false, error: '缺少 agents 或 task', outputs: [], synthesis: null }
+      if (agents.length < 2 || !task) {
+        return { ok: false, status: 'failed', error: '需要至少两个不同的 Agent 和一项任务', outputs: [], synthesis: null }
       }
       try {
-        const mode = settings.orchestrationMode === 'local-mcp' ? 'local-mcp' : 'claude-code'
-        const localMcpConfig = loadWorkspace()
-          ? {
-              bundledMcpServerJs: support.bundledOllamaMcpServerPath(),
-              ollamaBase: settings.ollamaBase || '',
-              mcpConfigAbsolutePath: settings.mcpConfigAbsolutePath || '',
-              defaultOllamaModelHint: settings.localOllamaModel || '',
-              crossAgentContext: buildCrossAgentContextMarkdown({ workspaceRoot: loadWorkspace() }),
-            }
-          : undefined
-        const result = await executeParallelFanout({
-          agents,
-          task,
-          mode,
-          localMcpConfig,
-          workspaceDir: loadWorkspace(),
-          modelId: rawModel,
-          deps: {
-            runClaudeCodePrint: deps.runClaudeCodePrint,
-            runLocalMcpOrchestration: deps.runLocalMcpOrchestration,
-          },
-          needSynthesis: payload?.needSynthesis !== false,
-          synthesisStem: String(payload?.synthesisStem || 'project-manager').trim(),
-        })
-        return { ok: result.ok, outputs: result.outputs, synthesis: result.synthesis, totalElapsed: result.totalElapsed }
+        return await executeWorkspaceFanout({ payload, agents, task, workspaceDir: loadWorkspace() })
       } catch (e) {
-        return { ok: false, error: e?.message || String(e), outputs: [], synthesis: null }
+        return { ok: false, status: 'failed', error: e?.message || String(e), outputs: [], synthesis: null }
       }
     },
 
     /** 图谱驱动并行执行：自动分解社区 → 按 Agent 分配不同指令 → 并行执行 → 汇总 */
     'graph:decomposeAndExecute': async (args) => {
       const { decomposeGraphForParallelTask } = require(path.join(CAD, 'graph-task-decomposer.js'))
-      const { executeParallelFanout } = require(path.join(CAD, 'parallel-runtime.js'))
       const payload = args?.[0] || {}
       const userTask = String(payload?.task || '').trim()
       const workspaceDir = loadWorkspace()
@@ -2161,13 +1850,6 @@ function createHandlers() {
       if (!decomposed.ok) {
         return { ok: false, error: decomposed.error || '图谱分解失败', subtasks: [], outputs: [], synthesis: null }
       }
-
-      const settings = loadChatSettings()
-      const rawModel =
-        typeof payload?.modelId === 'string' && payload.modelId.trim()
-          ? payload.modelId.trim()
-          : settings.model?.trim() || ''
-      const mode = settings.orchestrationMode === 'local-mcp' ? 'local-mcp' : 'claude-code'
 
       // Step 2: 构建 per-agent instructions
       /** @type {Record<string, string>} */
@@ -2182,36 +1864,20 @@ function createHandlers() {
         return { ok: false, error: '无可执行的 Agent 社区', subtasks: decomposed.subtasks, outputs: [], synthesis: null }
       }
 
-      const localMcpConfig = workspaceDir
-        ? {
-            bundledMcpServerJs: support.bundledOllamaMcpServerPath(),
-            ollamaBase: settings.ollamaBase || '',
-            mcpConfigAbsolutePath: settings.mcpConfigAbsolutePath || '',
-            defaultOllamaModelHint: settings.localOllamaModel || '',
-            crossAgentContext: buildCrossAgentContextMarkdown({ workspaceRoot: loadWorkspace() }),
-          }
-        : undefined
-
       // Step 3: 并行执行（每个 Agent 拿到不同的社区指令）
       try {
-        const result = await executeParallelFanout({
+        const result = await executeWorkspaceFanout({
+          payload,
           agents: agentNames,
-          task: userTask, // fallback
-          agentTasks: perAgentTasks, // per-agent custom instructions
-          mode,
-          localMcpConfig,
+          task: userTask,
+          agentTasks: perAgentTasks,
           workspaceDir,
-          modelId: rawModel,
-          deps: {
-            runClaudeCodePrint: deps.runClaudeCodePrint,
-            runLocalMcpOrchestration: deps.runLocalMcpOrchestration,
-          },
-          needSynthesis: payload?.needSynthesis !== false,
-          synthesisStem: String(payload?.synthesisStem || 'project-manager').trim(),
         })
 
         return {
           ok: result.ok,
+          status: result.status,
+          error: result.error,
           subtasks: decomposed.subtasks,
           agentTasks: decomposed.agentTasks,
           levels: decomposed.levels,
@@ -2421,57 +2087,25 @@ category: 通用
     },
 
     'orchestration:loadChain': async () => {
-      try {
-        const { primary, legacy } = orchestrationFile()
-        if (!fs.existsSync(primary)) {
-          if (legacy && fs.existsSync(legacy)) {
-            fs.mkdirSync(path.dirname(primary), { recursive: true })
-            fs.copyFileSync(legacy, primary)
-          } else {
-            return {
-              ok: false,
-              error: '无活跃任务链',
-              state: null,
-            }
-          }
-        }
-        const state = JSON.parse(fs.readFileSync(primary, 'utf8'))
-        return { ok: true, state, error: null }
-      } catch (e) {
-        return { ok: false, error: e?.message || String(e), state: null }
-      }
+      return loadOrchestrationState()
     },
 
     'orchestration:advanceChain': async () => {
-      try {
-        const { primary } = orchestrationFile()
-        if (!fs.existsSync(primary)) return { ok: false, error: '无活跃任务链', state: null }
-        const state = JSON.parse(fs.readFileSync(primary, 'utf8'))
-        if (!Array.isArray(state.steps)) return { ok: false, error: '链格式无效', state: null }
-        state.currentIndex = (state.currentIndex ?? 0) + 1
-        if (state.currentIndex >= state.steps.length) state.status = 'completed'
-        fs.mkdirSync(path.dirname(primary), { recursive: true })
-        fs.writeFileSync(primary, JSON.stringify(state, null, 2), 'utf8')
-        return { ok: true, state, error: null }
-      } catch (e) {
-        return { ok: false, error: e?.message || String(e), state: null }
-      }
+      return { ok: false, error: '步骤通过验收后由任务链自动推进', state: null }
     },
 
     'orchestration:saveChain': async (args) => {
+      if (chainRunState.running) return { ok: false, error: '请先停止正在执行的任务链' }
       try {
         const state = args?.[0]?.state
         if (!state || !Array.isArray(state.steps) || !state.steps.length) {
           return { ok: false, error: 'steps 须为非空数组', path: null, state: null }
         }
-        const normalized = {
-          status: typeof state.status === 'string' ? state.status : 'idle',
-          currentIndex: 0,
-          steps: state.steps.map((s) => ({
-            agentName: String(s.agentName ?? '').trim(),
-            taskId: String(s.taskId ?? '').trim(),
-            instruction: String(s.instruction ?? '').trim(),
-          })),
+        const normalized = orchestrationChains.normalizeState({ status: 'idle', steps: state.steps })
+        for (const step of normalized.steps) {
+          delete step.execution
+          delete step.runRequestId
+          delete step.acceptanceRequestId
         }
         const { primary } = orchestrationFile()
         fs.mkdirSync(path.dirname(primary), { recursive: true })
@@ -2487,6 +2121,7 @@ category: 通用
     },
 
     'orchestration:clearChain': async () => {
+      if (chainRunState.running) return { ok: false, error: '请先停止正在执行的任务链' }
       try {
         const { primary } = orchestrationFile()
         if (primary && fs.existsSync(primary)) fs.unlinkSync(primary)
@@ -2524,6 +2159,7 @@ category: 通用
     },
 
     'orchestration:updateChain': async (args) => {
+      if (chainRunState.running) return { ok: false, error: '请先停止正在执行的任务链', chain: null }
       const payload = args?.[0] && typeof args[0] === 'object' ? args[0] : {}
       const id = String(payload.id ?? '').trim()
       if (!id) return { ok: false, error: '缺少 id', chain: null }
@@ -2533,6 +2169,7 @@ category: 通用
     },
 
     'orchestration:deleteChain': async (args) => {
+      if (chainRunState.running) return { ok: false, error: '请先停止正在执行的任务链' }
       const id = String(args?.[0]?.id ?? args?.[0] ?? '').trim()
       if (!id) return { ok: false, error: '缺少 id' }
       const r = orchestrationChains.deleteOrchestrationChain(id)
@@ -2541,6 +2178,7 @@ category: 通用
     },
 
     'orchestration:activateChain': async (args) => {
+      if (chainRunState.running) return { ok: false, error: '请先停止正在执行的任务链', state: null }
       const id = String(args?.[0]?.id ?? args?.[0] ?? '').trim()
       if (!id) return { ok: false, error: '缺少 id', state: null }
       const r = orchestrationChains.activateOrchestrationChain(id)
@@ -2563,8 +2201,29 @@ category: 通用
         return { ok: false, error: '任务链已在服务端执行中', started: false }
       }
       const payload = args?.[0] && typeof args[0] === 'object' ? args[0] : {}
-      const pinned = String(payload.pinnedSessionId ?? '').trim()
-      if (pinned) chainRunState.pinnedSessionId = pinned
+      const loaded = loadOrchestrationState()
+      if (!loaded.ok || !loaded.state?.steps?.length) {
+        return { ok: false, started: false, error: loaded.error || '无可用任务链' }
+      }
+      const workspace = loadWorkspace()
+      if (!workspace) return { ok: false, started: false, error: '未选择工作区' }
+      if (loaded.state.runWorkspace && loaded.state.runWorkspace !== workspace) {
+        return { ok: false, started: false, error: '请切回此任务链的原工作区后继续' }
+      }
+      if (payload.resumeOnly === true && loaded.state.runSessionId !== payload.pinnedSessionId) {
+        return { ok: false, started: false, error: '当前会话没有可继续的任务链' }
+      }
+      if (loaded.state.steps.every((step) => step.execution?.status === 'passed')) {
+        return { ok: true, started: false, completed: true, error: null }
+      }
+      const disk = loadChatSessionsDisk()
+      const pinned = loaded.state.runSessionId || String(payload.pinnedSessionId ?? '').trim()
+        || disk.activeId || disk.sessions?.[0]?.id
+      if (!disk.sessions?.some(session => session.id === pinned)) {
+        return { ok: false, started: false, error: '绑定的会话不存在，无法读取此任务链的上下文' }
+      }
+      orchestrationChains.syncOrchestrationChainState({ ...loaded.state, runWorkspace: workspace, runSessionId: pinned })
+      chainRunState.pinnedSessionId = pinned
       void orchestrationChainLoop()
       return { ok: true, started: true, error: null }
     },
@@ -2587,6 +2246,8 @@ category: 通用
         if (typeof deps.abortClaudeCode === 'function') {
           deps.abortClaudeCode(id)
         }
+        const { abortDurableHostAgentRun } = await import('./host-agent-run-manager.mjs')
+        abortDurableHostAgentRun(id, { source: 'chain-stop' })
       }
       emitChainRunStatus()
       return { ok: true }

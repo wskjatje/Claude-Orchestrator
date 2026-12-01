@@ -12,6 +12,9 @@ export type AgentFilePatch = {
   beforeTruncated?: boolean;
   afterTruncated?: boolean;
   isNewFile?: boolean;
+  operation?: "create" | "edit" | "delete" | "move";
+  /** 一次 Undo 必须共同恢复的路径；移动操作包含源与目标。 */
+  undoPaths?: string[];
 };
 
 // Preview excerpts include omission markers in addition to the server's 120k body cap.
@@ -43,6 +46,10 @@ export function mergeAgentFilePatches(
       const prev = byPath.get(path);
       byPath.set(path, {
         path,
+        checkpointBefore:
+          raw.checkpointBefore !== undefined
+            ? raw.checkpointBefore
+            : prev?.checkpointBefore,
         before:
           raw.before !== undefined
             ? capAgentPatchText(raw.before)
@@ -53,6 +60,10 @@ export function mergeAgentFilePatches(
           typeof raw.isNewFile === "boolean"
             ? raw.isNewFile
             : prev?.isNewFile,
+        operation: raw.operation ?? prev?.operation,
+        undoPaths: Array.isArray(raw.undoPaths)
+          ? [...new Set(raw.undoPaths.map(normAgentPatchPath).filter(Boolean))]
+          : prev?.undoPaths,
         beforeTruncated:
           typeof raw.beforeTruncated === "boolean"
             ? raw.beforeTruncated
@@ -87,6 +98,13 @@ export function normalizeWritePatches(
         afterTruncated:
           typeof o.afterTruncated === "boolean" ? o.afterTruncated : undefined,
         isNewFile: typeof o.isNewFile === "boolean" ? o.isNewFile : undefined,
+        operation:
+          o.operation === "create" || o.operation === "edit" || o.operation === "delete" || o.operation === "move"
+            ? o.operation
+            : undefined,
+        undoPaths: Array.isArray(o.undoPaths)
+          ? [...new Set(o.undoPaths.map((item) => normAgentPatchPath(String(item || ""))).filter(Boolean))]
+          : undefined,
       }];
     });
 }
