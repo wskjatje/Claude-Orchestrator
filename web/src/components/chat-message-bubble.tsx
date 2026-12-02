@@ -35,7 +35,7 @@ export type ChatBubbleMessage = {
   historyIndex?: number;
   /** API / 请求失败 */
   requestError?: boolean;
-  /** 硬失败详情横幅；有正文时与 content 并存（对齐 Cursor，不覆盖气泡） */
+  /** 硬失败详情横幅；有正文时与 content 并存 */
   requestErrorDetail?: string;
   agentTurn?: AgentTurnMeta;
   suppressFileEdits?: boolean;
@@ -81,11 +81,11 @@ function formatWorkedFor(ms: number): string {
   return `${seconds}s`;
 }
 
-/** Cursor 状态行文本的最小保持时间：工具切换再快也不制造闪烁 */
+/** 状态行文本的最小保持时间：工具切换再快也不制造闪烁 */
 const RUN_LABEL_HOLD_MS = 1500;
 
 /**
- * 对齐 Cursor 的 TextRoll(minHoldMs)：新文案至少等待一个保持窗口再替换，
+ * 状态文案更新节流：新文案至少等待一个保持窗口再替换，
  * 窗口内到达的更新只记下最新一条，到点统一提交，避免逐秒/逐工具抖动。
  */
 function useStableRunLabel(label: string, holdMs = RUN_LABEL_HOLD_MS): string {
@@ -118,7 +118,7 @@ function AgentWorkedFor({
   running: boolean;
   failed: boolean;
   agentTurn?: AgentTurnMeta;
-  /** 错误块已说明失败原因时不再重复「执行未完成」标签（对齐 Cursor 状态行） */
+  /** 错误块已说明失败原因时不再重复「执行未完成」标签 */
   showOutcome?: boolean;
 }) {
   const [now, setNow] = useState(getSecondTick);
@@ -132,7 +132,7 @@ function AgentWorkedFor({
   const activeTool = running
     ? [...events].reverse().find((event) => event.type === "tool" && event.status === "running")
     : undefined;
-  // Cursor 运行态只显示当前动作（最新工具行）或 Working，不展示逐秒耗时
+  // 运行态只显示当前动作（最新工具行）或 Working，不展示逐秒耗时
   const actionText = running
     ? activeTool
       ? [
@@ -288,7 +288,7 @@ function MessageBubbleInner({
     ? stripAgentTurnForReadonlyDisplay(m.agentTurn)
     : m.agentTurn;
   const suppressEdits = Boolean(forceReadonly || m.requestError || m.suppressFileEdits);
-  /** 对齐 Cursor：可续跑的错误回合把「继续此任务」作为操作 chip 贴在错误标题行，而不是另起按钮 */
+  /** 可续跑的错误回合把「继续此任务」作为操作 chip 贴在错误标题行，而不是另起按钮 */
   const canResumeInline = Boolean(
     failDisplay &&
     displayAgentTurn?.backend === "host" &&
@@ -326,7 +326,7 @@ function MessageBubbleInner({
         data-history-index={m.historyIndex != null ? String(m.historyIndex) : undefined}
       >
         <div className="group/bubble chat-message-col chat-message-col--wide">
-          {/* Cursor 不在每条回复上挂模型名/时间/通道徽章；只保留悬停复制 */}
+          {/* 不在每条回复上挂模型名/时间/通道徽章；只保留悬停复制 */}
           <div className="chat-message-meta chat-message-meta--copy">
             {shownContent !== "__WAITING__" ? (
               <CopyTextButton
@@ -378,7 +378,7 @@ function MessageBubbleInner({
                 }
               />
             )}
-            {/* 错误块放在回合内容之后（对齐 Cursor），并内联续跑操作 */}
+            {/* 错误块放在回合内容之后，并内联续跑操作 */}
             {failDisplay ? (
               <div className="chat-assistant-fail-banner" role="alert">
                 <div className="chat-assistant-fail-head">

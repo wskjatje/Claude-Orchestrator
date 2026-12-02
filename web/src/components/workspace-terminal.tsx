@@ -174,7 +174,7 @@ export type WorkspaceTerminalHandle = {
   interrupt: () => boolean;
   /**
    * 将 Agent 已执行的命令与输出回显到终端（不重跑，避免双执行）。
-   * 对齐 Cursor：底栏可见 Ran 轨迹。
+   * 底栏可见 Ran 轨迹。
    */
   echoAgentRun: (command: string, output: string, ok: boolean) => boolean;
   isReady: () => boolean;
@@ -547,7 +547,7 @@ export const WorkspaceTerminal = forwardRef<
 
   /**
    * 工作区切换后，已打开的终端仍停在旧项目目录，用户在里面执行命令等于操作错项目。
-   * 按 Cursor 习惯：终端跟随工作区，在新项目根目录重启（原前台进程随 PTY 结束）。
+   * 终端跟随工作区，在新项目根目录重启（原前台进程随 PTY 结束）。
    */
   useEffect(() => {
     const api = getDesktop();

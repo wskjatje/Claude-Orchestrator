@@ -14,7 +14,7 @@ import type { DataSet, Edge, Network, Node } from "vis-network/standalone";
 import { toast } from "sonner";
 import { useDesktopReady } from "@/hooks/desktop-ready";
 import { getDesktop } from "@/lib/desktop-api";
-import type { GraphView } from "@/lib/chat-route-search";
+import { parseGraphView, type GraphView } from "@/lib/chat-route-search";
 import type {
   GraphifyGraphNode,
   GraphifyNodeDetail,
@@ -84,7 +84,13 @@ function kindDot(node: GraphifyGraphNode) {
   return node.status ? STATUSES[node.status].color : KINDS[node.kind].color;
 }
 
-export function WorkspaceGraphPreview({ view }: { view: GraphView }) {
+export function WorkspaceGraphPreview({
+  view,
+  onStatusFilterChange,
+}: {
+  view: GraphView;
+  onStatusFilterChange: (status: Exclude<GraphView, "graph">) => void;
+}) {
   const desktopReady = useDesktopReady();
   const request = useMemo(
     () =>
@@ -386,6 +392,24 @@ export function WorkspaceGraphPreview({ view }: { view: GraphView }) {
           {updating ? "正在更新" : error ? "更新异常" : graph ? "自动更新" : "等待索引"}
         </div>
         <div className="project-graph-actions">
+          {view !== "graph" && (
+            <select
+              aria-label="筛选节点状态"
+              value={view}
+              onChange={(event) => {
+                const value = parseGraphView(event.currentTarget.value);
+                if (value && value !== "graph") onStatusFilterChange(value);
+              }}
+              className="rounded-md border border-border bg-background px-2 py-1 text-xs"
+            >
+              <option value="status">全部状态</option>
+              {Object.entries(STATUSES).map(([status, { label }]) => (
+                <option key={status} value={status}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          )}
           {graph && view === "graph" ? (
             <button
               type="button"

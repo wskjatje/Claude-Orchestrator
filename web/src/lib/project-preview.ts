@@ -142,7 +142,7 @@ export async function performProjectPreview(
   const displayText = formatPreviewAssistantReply(res);
   if (res.ok && res.url) {
     // 服务端返回的已是可打开的入口地址（FastAPI 根路径 404 时会落到 /docs）。
-    // 与 Cursor 一致：先尝试工作台内嵌浏览器，非工作台环境再退回系统浏览器。
+    // 先尝试工作台内嵌浏览器，非工作台环境再退回系统浏览器。
     if (!openWorkbenchBrowserUrl(res.url)) await openExternalUrl(res.url);
   } else if (res.error && /未知 RPC|workspace:startPreview/i.test(res.error)) {
     return {

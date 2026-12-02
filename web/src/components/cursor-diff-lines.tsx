@@ -4,7 +4,7 @@ import { highlightDiffLine } from "@/components/chat-diff-highlight";
 import { expandFoldLine, type ChatFileEditLine } from "@/lib/parse-chat-file-edits";
 
 /**
- * 对齐 Cursor 对话 diff：
+ * 对话差异行：
  * 单栏行号 | ± | 代码；行级淡色底（非整块染色）。
  */
 export function CursorDiffLines({

@@ -41,7 +41,7 @@ function normalizePaths(paths: string[]): string[] {
 }
 
 /**
- * 记录 Agent 已写路径供 Composer `> N Files` 条，不自动打开 Review（对齐 Cursor）。
+ * 记录 Agent 已写路径供 Composer `> N Files` 条，不自动打开 Review。
  */
 export function trackAgentWrittenPaths(paths: string[], checkpointId?: string) {
   const next = normalizePaths(paths);

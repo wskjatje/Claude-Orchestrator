@@ -335,7 +335,7 @@ export function useChatSend(args: UseChatSendArgs) {
     const sessionId = activeIdRef.current;
     const id = chatCtx.activeRequestIdsRef.current.get(sessionId);
     const api = getDesktop();
-    // 与 Cursor 一致：先 abort 后端（含本地 Ollama destroy），再收 UI
+    // 先 abort 后端（含本地 Ollama destroy），再收 UI
     if (id && api?.claudeCodeAbort) void api.claudeCodeAbort(id);
     if (id && api?.localOrchestrationAbort) void api.localOrchestrationAbort(id);
     if (id && api?.hostAgentAbort) {
@@ -613,7 +613,7 @@ export function useChatSend(args: UseChatSendArgs) {
       return;
     }
 
-    // 对齐 Cursor /summarize：界面保留全文；modelHistory 换成摘要+近尾
+    // 会话压缩：界面保留全文；modelHistory 换成摘要+近尾
     if (
       text &&
       activePendingImages.length === 0 &&
@@ -744,9 +744,9 @@ export function useChatSend(args: UseChatSendArgs) {
 
     const route = resolveAgentForTurn(displayLine, localAgentBasename);
 
-    // Cursor 对齐：输入一提交就清空并回显用户气泡，不等待工作区校验/settings/意图识别/模型解析。
+    // 输入一提交就清空并回显用户气泡，不等待工作区校验/settings/意图识别/模型解析。
     const optimisticUserMsg = { role: "user" as const, content: displayLine, name: "你" };
-    // 同步先挂一个工作态助手回合：后续校验/识别/落盘再慢，也立刻能看到「正在执行」（Cursor 的 Working 状态行）。
+    // 同步先挂一个工作态助手回合：后续校验/识别/落盘再慢，也立刻能看到「正在执行」。
     const optimisticAssistantMsg = {
       role: "assistant" as const,
       content: "__WAITING__",
@@ -972,7 +972,7 @@ export function useChatSend(args: UseChatSendArgs) {
         : settings.modelRouteLock === "cloud"
           ? ("prefer-cloud" as const)
           : inferModelRouteHint({
-              // Cursor Auto 的分类只选择模型，不决定主 Agent 能否行动。
+              // 自动路由只选择模型，不决定主 Agent 能否行动。
               allowWrites: policy.modelDriven ? policy.intent === "write" : policy.allowWrites,
               forceDirectChat: policy.forceDirectChat,
               allowTools: policy.allowTools,
@@ -2390,7 +2390,7 @@ export function useChatSend(args: UseChatSendArgs) {
           displayContent = sanitizeReadonlyAssistantContent(displayContent);
         }
 
-        // 仅真实变更意图才强制「至少写 1 个文件」；咨询/方案口述对齐 Cursor，零写入不算失败
+        // 仅真实变更意图才强制「至少写 1 个文件」；咨询或口头方案允许零写入不算失败
         const requireAppliedWrite =
           Boolean(turnPolicy.autoApplyWrites) && turnPolicy.intent === "write";
         const closeLoop = assertAgentWriteCloseLoop({
@@ -2417,7 +2417,7 @@ export function useChatSend(args: UseChatSendArgs) {
         });
 
         if (!closeLoop.ok) {
-          // 对齐 Cursor：硬失败可 toast / 标红，但必须保留助手正文，禁止用错误文案整段替换气泡
+          // 硬失败可 toast / 标红，但必须保留助手正文，禁止用错误文案整段替换气泡
           toast.error(closeLoop.error, { duration: 10_000 });
           hist = [
             ...hist,
@@ -2454,7 +2454,7 @@ export function useChatSend(args: UseChatSendArgs) {
           return;
         }
 
-        // 对齐 Cursor：成功写盘不弹常驻 toast；仅登记路径供「查看改动」/底栏，安静刷新
+        // 成功写盘不弹常驻 toast；仅登记路径供「查看改动」/底栏，安静刷新
         if (writtenForTurn.length && turnPolicy.allowWrites) {
           toastWorkspaceWriteSuccess("", {
             writtenPaths: writtenForTurn,
@@ -2480,7 +2480,7 @@ export function useChatSend(args: UseChatSendArgs) {
               extractStreamEventsFromContent(displayContent),
             );
         const summary = buildShortAgentSummary(writtenForTurn, verifiedForTurn, displayContent);
-        // Cursor 执行反馈：有实写 / Agent 通道 / 执行报告 → 统一整形（云端 fence 与本地同模板）
+        // 执行反馈：有实写 / Agent 通道 / 执行报告 → 统一整形（云端 fence 与本地同模板）
         if (
           !structuredResult &&
           turnPolicy.allowWrites &&
@@ -2499,7 +2499,7 @@ export function useChatSend(args: UseChatSendArgs) {
           displayContent = shaped.content;
           streamEvents = shaped.streamEvents;
         }
-        // Cursor 体感：Agent Bash/run_command 回显到底栏终端（不重跑）
+        // Agent Bash/run_command 回显到底栏终端（不重跑）
         if (turnPolicy.allowWrites && getWorkbenchInteractionMode() === "agent") {
           const fromTrace = hostToolTrace
             .filter((t) => /^(run_command|run_tests)$/i.test(String(t.tool || "")))

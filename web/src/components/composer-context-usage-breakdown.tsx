@@ -1,4 +1,4 @@
-/** 占用明细托盘：对齐 Cursor「点环看明细」。
+/** 占用明细托盘：「点环看明细」。
  * 分项只用已有/实测字段；规则·MCP 仅在本轮有注入或 mcp__ 工具输出时展示。
  */
 import { CONTEXT_USAGE_CHIP_MIN_PERCENT } from "../../../shared/context-budget.mjs";

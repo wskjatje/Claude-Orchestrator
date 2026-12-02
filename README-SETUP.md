@@ -1,47 +1,32 @@
-# 本地 Claude Code 工作区
+# 知构工作台开发环境
 
-本目录为 [anthropics/claude-code](https://github.com/anthropics/claude-code) 源码克隆，用于查阅文档与插件；日常使用请用系统已安装的 `claude` CLI。
-
-## 快速开始（Ollama + CC Switch）
-
-1. 确认 Ollama 与 CC Switch 已安装并运行。
-2. 执行：
+仓库根目录使用 Node.js 22 和 npm 安装依赖。
 
 ```bash
-./scripts/setup-ollama-cc-switch.sh
+npm install
+npm run web:install
+npm run vendor:install
 ```
 
-3. 在 CC Switch 中确认导入 **Ollama Local** 并设为当前 Claude Code 供应商。
-4. 在项目目录运行：`claude --model qwen2.5-coder:latest`
-
-完整说明见 [docs/setup-ollama-cc-switch.md](docs/setup-ollama-cc-switch.md)。
-
-## Web 前端（来自 Claude code12）
-
-界面在 `web/`，通过 **Web Bridge** 连接本机 Claude Code CLI（无需 Electron）。
+## Web 工作台
 
 ```bash
-# 推荐：Bridge + 前端一起启动
 npm run web:dev:full
-
-# 或分开两个终端：
-npm run bridge          # http://127.0.0.1:18790  +  ws://127.0.0.1:18789
-npm run web:dev         # http://127.0.0.1:5188/
 ```
 
-默认工作区：`~/claudecode`；CLI：`/opt/homebrew/bin/claude`；provider 仍由 CC Switch / `~/.claude/settings.json` 控制。
+打开 `http://127.0.0.1:5188`。该命令同时启动前端和本机服务。需要单独调试时，在两个终端分别运行 `npm run bridge` 和 `npm run web:dev`。本机服务默认使用 HTTP 端口 `18790` 和 WebSocket 端口 `18789`。
 
-Bridge 数据目录：`~/.claude-workbench/`（工作区路径、聊天会话、设置）。
-
-### 桌面助手（Electron）
-
-独立窗口运行，无需手动打开浏览器：
+## 桌面工作台
 
 ```bash
-npm run desktop:install   # 首次
-npm run desktop           # Bridge + Web UI + Electron 窗口
+npm run desktop:install
+npm run desktop
 ```
 
-详见 [desktop/README.md](desktop/README.md)。
+桌面打包及运行目录见 [桌面应用说明](desktop/README.md)。
 
-详见 `web/BRIDGE.md`。
+## 首次使用
+
+1. 在「工作目录」选择要操作的项目。
+2. 在「应用设置」启用已配置的模型。使用本地模型时，先启动本地模型运行服务。
+3. 在聊天中选择只读问答、方案或执行模式。管理角色、技能和任务链时，使用「编排与运维」。

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 构建 Claude Orchestrator 可安装包（macOS .dmg / .app）
+ * 构建工作台可安装包（macOS .dmg / .app）
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -47,10 +47,9 @@ function rmrf(...segments) {
  * 供 electron-updater 自动更新。需要 GH_TOKEN 且已签名（macOS 自动安装要求 Developer ID）。
  */
 const shouldPublish = process.argv.includes('--publish') || process.env.WORKBENCH_PUBLISH === '1'
-/** 版本号唯一来源：desktop/package.json（安装包名、更新源与界面展示都从这里取） */
-const desktopVersion = JSON.parse(
-  fs.readFileSync(path.join(DESKTOP, 'package.json'), 'utf8'),
-).version
+const desktopPackage = JSON.parse(fs.readFileSync(path.join(DESKTOP, 'package.json'), 'utf8'))
+const { productName, version: desktopVersion } = desktopPackage
+const appFilename = `${productName}.app`
 
 /**
  * 生成 desktop/app-update.yml，由 extraResources 打进 Resources 根目录。
@@ -58,7 +57,7 @@ const desktopVersion = JSON.parse(
  * Developer ID 签名失效。
  */
 function writeAppUpdateConfigFile() {
-  const pkg = JSON.parse(fs.readFileSync(path.join(DESKTOP, 'package.json'), 'utf8'))
+  const pkg = desktopPackage
   const publish = Array.isArray(pkg.build?.publish) ? pkg.build.publish[0] : pkg.build?.publish
   if (!publish?.provider) {
     console.warn('\n! build.publish 未配置，跳过 app-update.yml\n')
@@ -77,7 +76,7 @@ function writeAppUpdateConfigFile() {
   return true
 }
 
-console.log('=== Claude Orchestrator · 打包 ===')
+console.log(`=== ${productName} · 打包 ===`)
 
 // 1. 清理上次构建产物，确保用最新代码打包
 rmrf(ROOT, 'web', 'dist-electron')
@@ -135,7 +134,7 @@ if (builder.status !== 0) {
 }
 if (process.platform === 'darwin') {
   const archDir = process.arch === 'arm64' ? 'mac-arm64' : 'mac'
-  const appPath = path.join(DESKTOP, 'release', archDir, 'Claude Orchestrator.app')
+  const appPath = path.join(DESKTOP, 'release', archDir, appFilename)
 
   run('node', ['scripts/verify-packaged-native.mjs'])
   const packagedUpdateConfig = path.join(appPath, 'Contents', 'Resources', 'app-update.yml')
@@ -170,7 +169,7 @@ if (process.platform === 'darwin') {
 
   const releaseDirEarly = path.join(DESKTOP, 'release')
   if (fs.existsSync(appPath)) {
-    const zipName = `Claude Orchestrator-${desktopVersion}-${process.arch}-mac.zip`
+    const zipName = `${productName}-${desktopVersion}-${process.arch}-mac.zip`
     const zipPath = path.join(releaseDirEarly, zipName)
     if (!shouldPublish && !fs.existsSync(zipPath)) {
       console.log(`\n> ditto zip → ${zipName}\n`)
@@ -183,10 +182,10 @@ if (process.platform === 'darwin') {
       installCmd,
       `#!/bin/bash
 set -euo pipefail
-SRC="$(cd "$(dirname "$0")" && pwd)/${process.arch === 'arm64' ? 'mac-arm64' : 'mac'}/Claude Orchestrator.app"
-DEST="/Applications/Claude Orchestrator.app"
-osascript -e 'quit app "Claude Orchestrator"' 2>/dev/null || true
-killall "Claude Orchestrator" 2>/dev/null || true
+SRC="$(cd "$(dirname "$0")" && pwd)/${archDir}/${appFilename}"
+DEST="/Applications/${appFilename}"
+osascript -e 'quit app id "${desktopPackage.build.appId}"' 2>/dev/null || true
+killall "${productName}" 2>/dev/null || true
 sleep 1
 rm -rf "$DEST"
 cp -R "$SRC" "$DEST"
@@ -212,7 +211,7 @@ if (process.platform === 'darwin') {
   console.log('之后可从启动台 / Dock 直接打开，无需再运行 npm 命令。')
   console.log('\n若经微信/AirDrop 发送后对方提示「已损坏」，在对方 Mac 上执行：')
   console.log('  bash scripts/macos-fix-quarantine-app.sh')
-  console.log('或：xattr -cr "/Applications/Claude Orchestrator.app"')
+  console.log(`或：xattr -cr "/Applications/${appFilename}"`)
   console.log('然后右键应用 →「打开」一次。\n')
 } else {
   console.log('')

@@ -257,7 +257,7 @@ function useEditCardState(edit: ChatFileEdit) {
   return { status, setStatus, busy, wrapActions };
 }
 
-/** 长 Diff 默认收起约 8 行，点头部或底部 chevron 展开/收起（对齐 Cursor） */
+/** 长 Diff 默认收起约 8 行，点头部或底部 chevron 展开/收起 */
 const DOCK_DIFF_COLLAPSE_AFTER = 8;
 
 function DockFileEditCard({

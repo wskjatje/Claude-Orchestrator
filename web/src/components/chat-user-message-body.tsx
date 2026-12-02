@@ -77,7 +77,7 @@ export function ChatUserMessageBody({
         editable && onEdit
           ? (e) => {
               const t = e.target as HTMLElement;
-              // 缩略图 / 箭头 / 链接不抢编辑；正文区单击进入编辑（对齐 Cursor）
+              // 缩略图 / 箭头 / 链接不抢编辑；正文区单击进入编辑
               if (t.closest("button, a, [role=menuitem], .chat-user-thumb")) return;
               onEdit();
             }

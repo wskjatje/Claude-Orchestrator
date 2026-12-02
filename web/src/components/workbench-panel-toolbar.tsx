@@ -8,7 +8,7 @@ import {
 import { focusBottomPanel } from "@/lib/workbench-panel-init";
 import { cn } from "@/lib/utils";
 
-/** 编辑器区右上角：侧栏 / 聊天 / 终端开关（与 Cursor 布局图标语义一致） */
+/** 编辑器区右上角：侧栏 / 聊天 / 终端开关 */
 export function WorkbenchPanelToolbar({
   leftOpen,
   onLeftOpenChange,

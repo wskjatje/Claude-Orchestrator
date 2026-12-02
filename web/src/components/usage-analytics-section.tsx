@@ -8,7 +8,6 @@ import {
   OverviewSegmented,
   OverviewToolbar,
 } from "@/components/overview-ui";
-import { USAGE_SECTION_DESC } from "@/lib/ui-copy";
 
 type UsageAnalyticsSectionProps = {
   id?: string;
@@ -32,7 +31,7 @@ export function UsageAnalyticsSection({
   );
 
   return (
-    <OverviewSection id={id} title="用量统计" description={USAGE_SECTION_DESC}>
+    <OverviewSection id={id} title="用量统计">
       <OverviewToolbar onRefresh={() => void reload(true)} refreshing={loading}>
         <OverviewSegmented
           value={range}

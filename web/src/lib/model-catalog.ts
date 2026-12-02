@@ -296,7 +296,7 @@ export function chatModelPoolForMode(pools: ModelCatalogPools, mode: OrchMode): 
 }
 
 /**
- * Cursor：选中的模型就是本轮调用的模型。
+ * 选中的模型就是本轮调用的模型。
  * 只有 Claude 系进入 Claude CLI 工具环；其余云供应商模型走该供应商 API。
  */
 export function isClaudeCliModel(modelId: string | undefined): boolean {

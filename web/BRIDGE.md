@@ -1,3 +1,8 @@
-# Claude Orchestrator — 本机 Bridge 接入指南
+# 知构工作台本机服务
 
-Claude Orchestrator 前端通过 WebSocket 与本机 Bridge 守护进程通信,后者代理本地 `claude` CLI 与 `~/.claude/*` 文件系统。
+工作台通过本机服务读取工作区、执行终端和模型请求，并接收运行状态。
+
+- 开发环境由 `npm run web:dev:full` 同时启动 Web 工作台和本机服务。
+- 默认前端地址为 `http://127.0.0.1:5188`。本机服务使用 HTTP 端口 `18790` 和 WebSocket 端口 `18789`。
+- 桌面打包版会启动内置前端及本机服务。默认端口被占用时，应用选择可用端口。
+- 在「概览」可查看本机连接状态，并运行已接入的 CLI 诊断。

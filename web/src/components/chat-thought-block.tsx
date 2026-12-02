@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { stripDsmlToolMarkup, stripForceContinueMarkers } from "@/lib/compress-agent-display";
 
-/** Cursor 式标题：`Thought` / `Thought 2s`，其余自定义标题原样保留 */
+/** 标题：`Thought` / `Thought 2s`，其余自定义标题原样保留 */
 function normalizeThoughtTitle(title: string): { head: string; hint: string } {
   const t = title.trim();
   if (!t || /^(thought|thinking)\b/i.test(t) || /^思考/.test(t)) {
@@ -25,7 +25,7 @@ function sanitizeThoughtBody(body: string): string {
   return t.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** 思考块：默认折叠成一行 `Thought Ns`（对齐 Cursor），点击展开正文 */
+/** 思考块：默认折叠成一行 `Thought Ns`，点击展开正文 */
 export function ChatThoughtBlock({ title, body }: { title: string; body: string }) {
   const [open, setOpen] = useState(false);
   const { head, hint } = useMemo(() => normalizeThoughtTitle(title), [title]);

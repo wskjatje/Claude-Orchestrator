@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/ui-copy";
 import { useEffect } from "react";
 import {
   Outlet,
@@ -62,15 +63,15 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Claude Orchestrator" },
-      { name: "description", content: "桌面编排、任务链与 Claude Code" },
-      { name: "author", content: "Claude Orchestrator" },
-      { property: "og:title", content: "Claude Orchestrator" },
-      { property: "og:description", content: "桌面编排、任务链与 Claude Code" },
+      { title: APP_NAME },
+      { name: "description", content: "在工作区阅读、编辑和运行项目，管理对话与任务链。" },
+      { name: "author", content: APP_NAME },
+      { property: "og:title", content: APP_NAME },
+      { property: "og:description", content: "在工作区阅读、编辑和运行项目，管理对话与任务链。" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "twitter:title", content: "Claude Orchestrator" },
-      { name: "twitter:description", content: "桌面编排、任务链与 Claude Code" },
+      { name: "twitter:title", content: APP_NAME },
+      { name: "twitter:description", content: "在工作区阅读、编辑和运行项目，管理对话与任务链。" },
     ],
     links: [
       {

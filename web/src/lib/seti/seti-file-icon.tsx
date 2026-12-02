@@ -34,7 +34,7 @@ export function SetiFileIcon({ fileName, ext, className, theme, title }: SetiFil
 }
 
 /**
- * 目录图标：色来自 theme JSON folder 条目；矢量形对齐 Cursor/VS Code 文件夹外观
+ * 目录图标：色来自 theme JSON folder 条目；矢量形使用同一套文件夹图标样式
  *（VS Code seti 主题本身不含 folder 字形，故不依赖字体缺字）。
  */
 export function SetiFolderIcon({

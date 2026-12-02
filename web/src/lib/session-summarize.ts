@@ -1,4 +1,4 @@
-/** 对齐 Cursor /summarize：界面保留全文；模型侧用摘要+近尾（modelHistory） */
+/** 会话压缩：界面保留全文；模型侧用摘要+近尾（modelHistory） */
 
 import { compactDialogueBody, isSummarizeSlashCommand } from "../../../shared/compact-summary.mjs";
 import { COMPACT_FORCE_KEEP_RECENT } from "../../../shared/context-budget.mjs";

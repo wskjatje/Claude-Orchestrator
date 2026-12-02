@@ -12,7 +12,7 @@ const ResizablePanelGroup = ({ className, ...props }: React.ComponentProps<typeo
 const ResizablePanel = Panel;
 
 /**
- * Cursor / VS Code 气质：整条缝隙为拖拽热区，无浮层 grip 图标。
+ * 分栏拖拽区：整条缝隙为拖拽热区，无浮层 grip 图标。
  * withHandle 保留参数兼容调用方，但不再渲染把手。
  */
 const ResizableHandle = ({
@@ -24,7 +24,7 @@ const ResizableHandle = ({
 }) => (
   <Separator
     className={cn(
-      // 视觉 1px；热区加宽（after）便于拖拽，对齐 Cursor
+      // 视觉 1px；热区加宽（after）便于拖拽
       "workbench-resize-handle relative flex w-px shrink-0 items-center justify-center bg-transparent",
       "after:absolute after:inset-y-0 after:left-1/2 after:w-1.5 after:-translate-x-1/2",
       "before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-border/70 before:transition-colors",

@@ -1225,7 +1225,7 @@ export const handlers = {
             "osascript",
             [
               "-e",
-              'tell application "System Events" to set frontmost of first process whose name is "Electron" or name is "Claude Orchestrator" to true',
+              'tell application "System Events" to set frontmost of first process whose name is "Electron" or name is "知构工作台" or name is "Claude Orchestrator" to true',
             ],
             () => {},
           );

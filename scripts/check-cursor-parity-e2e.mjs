@@ -53,7 +53,7 @@ const planDoc = resolveTurnPolicy({
 ok(planDoc.allowWrites && !planDoc.autoApplyWrites, 'Plan+写一份方案 → 可暂存写')
 ok(
   planDoc.systemConstraint.includes('禁止硬编码固定文件名') ||
-    planDoc.systemConstraint.includes('【写盘内容·Cursor】'),
+    planDoc.systemConstraint.includes('优先用 write_file 将完整方案写入工作区 Markdown'),
   'Plan 约束无硬编码 optimization-plan.md',
 )
 ok(!planDoc.systemConstraint.includes('docs/optimization-plan.md'), 'Plan 约束无固定 path 样例')
@@ -480,11 +480,8 @@ ok(/buildFenceOnlyWriteItems/.test(confirmWrite), '围栏专用写入 items')
 ok(/defaultRelativePath/.test(confirmWrite), '一键写入仅围栏或显式默认路径')
 
 const help = fs.readFileSync(path.join(root, 'web/src/routes/help.tsx'), 'utf8')
-ok(/恢复会话检查点/.test(help) && /气泡右键/.test(help), 'help 含检查点/右键说明')
-ok(
-  /调用层次结构/.test(help) && /Plan · Build/.test(help) && /终端模式徽章/.test(help),
-  'help 含调用层次 / Plan·Build / 终端徽章',
-)
+ok(/键盘快捷键/.test(help) && /命令面板/.test(help), '帮助页提供工作台快捷键')
+ok(/checkForUpdates/.test(help) && /installUpdate/.test(help), '帮助页提供桌面更新和安装入口')
 ok(/修复真 PTY|node-pty/.test(
   fs.readFileSync(path.join(root, 'web/src/components/workbench-bottom-panel.tsx'), 'utf8'),
 ), 'PIPE 模式可复制 node-pty 修复命令')

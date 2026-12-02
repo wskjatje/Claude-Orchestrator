@@ -359,7 +359,7 @@ export class EmbeddedBrowserManager {
     const entry = this.#entry(id)
     if (!entry) return { ok: false, error: 'missing view' }
     try {
-      // 同一时刻只让目标 in-window view 可见并置顶（对齐 Cursor 切页签）
+      // 同一时刻只让目标 in-window view 可见并置顶
       if (entry.kind === 'in-window') {
         for (const [otherId, other] of this.#views) {
           if (otherId === id || other.kind !== 'in-window') continue

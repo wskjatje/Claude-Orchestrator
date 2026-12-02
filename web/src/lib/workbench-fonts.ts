@@ -8,7 +8,7 @@ export const WORKBENCH_MONO_FONT =
 /** 与 styles.css `--font-size-code` 同值；仅 SSR / 无 document 时使用 */
 export const WORKBENCH_CODE_FONT_SIZE_PX = 14;
 
-/** 对齐 VS Code / Cursor 的 terminal.integrated.fontSize 默认值：macOS 12px，其它平台 14px */
+/** 集成终端默认字号：macOS 12px，其它平台 14px */
 export const WORKBENCH_TERMINAL_FONT_SIZE_MACOS_PX = 12;
 export const WORKBENCH_TERMINAL_FONT_SIZE_DEFAULT_PX = 14;
 
@@ -16,7 +16,7 @@ export const WORKBENCH_TERMINAL_FONT_SIZE_DEFAULT_PX = 14;
 export const WORKBENCH_TERMINAL_LINE_HEIGHT = 1;
 
 /**
- * 终端字号独立于编辑器字号（--font-size-code）：Cursor 的终端默认按平台取值，
+ * 终端字号独立于编辑器字号（--font-size-code）：终端默认字号按平台取值，
  * 编辑器 14px 并不代表终端也 14px。
  */
 export function readWorkbenchTerminalFontSizePx(): number {

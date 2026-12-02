@@ -79,7 +79,7 @@ export type DiskMsg = {
   requestErrorDetail?: string;
   billingSource?: "cloud" | "local";
   modelId?: string;
-  /** 只读问答：禁止解析/展示文件编辑卡（对齐 Cursor Ask） */
+  /** 只读问答：禁止解析/展示文件编辑卡 */
   suppressFileEdits?: boolean;
   /** 本地通道：direct=Ollama 直聊（未连 MCP 工具）；orch=MCP 工具环 */
   localChannel?: "direct" | "orch";
@@ -188,7 +188,7 @@ export type Msg = {
   ts?: number;
   name?: string;
   time?: string;
-  /** 运行中起点，用于 Cursor 式实时耗时。 */
+  /** 运行中起点，用于 实时耗时。 */
   startedAtMs?: number;
   /** 已完成回合的真实耗时。 */
   latencyMs?: number;

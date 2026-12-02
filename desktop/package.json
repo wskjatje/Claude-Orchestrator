@@ -2,9 +2,9 @@
   "name": "claude-orchestrator-desktop",
   "version": "0.4.2",
   "private": true,
-  "productName": "Claude Orchestrator",
-  "description": "Claude Orchestrator 桌面应用（Electron）",
-  "author": "Claude Orchestrator",
+  "productName": "知构工作台",
+  "description": "知构工作台桌面版",
+  "author": "知构工作台",
   "repository": {
     "type": "git",
     "url": "https://github.com/wskjatje/Claude-Orchestrator.git"
@@ -23,8 +23,8 @@
   },
   "build": {
     "appId": "com.claude.orchestrator",
-    "productName": "Claude Orchestrator",
-    "copyright": "Copyright © Claude Orchestrator",
+    "productName": "知构工作台",
+    "copyright": "Copyright © 知构工作台",
     "directories": {
       "output": "release",
       "buildResources": "assets"
@@ -191,7 +191,7 @@
       "gatekeeperAssess": false
     },
     "dmg": {
-      "title": "Claude Orchestrator ${version}",
+      "title": "${productName} ${version}",
       "icon": "assets/icon.png"
     },
     "win": {

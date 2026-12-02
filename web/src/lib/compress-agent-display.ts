@@ -616,7 +616,7 @@ function slimThoughtBody(body: string): string {
   return t;
 }
 
-/** 去掉与 Cursor 收尾不符的过程复述：接入待办表、落盘清单、「已完成 N 处改动」、下一步推销。文件行由 Edit 卡展示。 */
+/** 去掉与 收尾不符的过程复述：接入待办表、落盘清单、「已完成 N 处改动」、下一步推销。文件行由 Edit 卡展示。 */
 export function stripCursorUnlikeWriteNarration(text: string): string {
   const lines = String(text || "").split("\n");
   const kept: string[] = [];
@@ -649,7 +649,7 @@ export function stripCursorUnlikeWriteNarration(text: string): string {
 }
 
 /**
- * Cursor 执行反馈收尾：外露 1～3 句自然语言；余下过程进 Thought。
+ * 执行反馈收尾：外露 1～3 句自然语言；余下过程进 Thought。
  * 模板：Explored/Edit/Bash（streamEvents）→ Thought briefly → 短收尾。
  */
 export function takeCursorExecCloseProse(
@@ -689,7 +689,7 @@ export function takeCursorExecCloseProse(
   return kept.join(joiner).trim();
 }
 
-/** 有实写时套 Cursor 执行反馈：长过程进 Thought，外露短收尾。 */
+/** 有实写时套 执行反馈：长过程进 Thought，外露短收尾。 */
 export function applyCursorExecFeedbackTemplate(body: string, summary: string): string {
   const close = takeCursorExecCloseProse(body) || summary || "";
   const thoughtRaw = slimThoughtBody(stripCursorUnlikeWriteNarration(body)) || "";
@@ -819,7 +819,7 @@ export function shapeAgentTurnDisplay(opts: {
     (pass ? `测试 ${pass} passed。` : "");
 
   /**
-   * Cursor 执行反馈模板：
+   * 执行反馈模板：
    * - 有实写 → Explored/Edit/Bash + Thought briefly + 1～3 句收尾（禁下一步推销）
    * - 用户答案/方案（无写盘）→ 外露 Markdown
    * - 执行流水账 → Thought 可折 + 短收尾

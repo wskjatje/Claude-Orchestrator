@@ -17,7 +17,7 @@
   --font-mono:
     "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Mono", Menlo, Monaco, Consolas,
     "Liberation Mono", "Courier New", monospace;
-  /* 对话正文用系统 UI 字体（Cursor/VS Code 同源），编辑器仍用 Inter */
+  /* 对话正文用系统 UI 字体，编辑器仍用 Inter */
   --font-chat:
     -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
@@ -1972,7 +1972,7 @@
     background: color-mix(in oklab, var(--muted) 60%, transparent);
   }
 
-  /* 对话 Markdown 表：对齐 Cursor（圆角外框 + 横竖线，表头略深，单元格内代码胶囊） */
+  /* 对话 Markdown 表：圆角外框 + 横竖线，表头略深，单元格内显示行内代码 */
   .chat-md-table-wrap {
     margin: 10px 0 12px;
     max-width: 100%;
@@ -2060,14 +2060,14 @@
     position: relative;
   }
 
-  /** 轮次间分隔（Cursor 气质：更紧、弱分隔） */
+  /** 轮次间分隔（紧凑间距和浅色分隔） */
   .chat-turn-section + .chat-turn-section {
     padding-top: 10px;
     border-top: 1px solid color-mix(in oklab, var(--border) 22%, transparent);
   }
 
   /**
-   * 顶部固定栏：绝对叠层（对齐 Cursor 稳定滚动）。
+   * 顶部固定栏：绝对叠层。
    * 不参与 grid 行高，避免粘性开合时整栏内容上下抖。
    */
   .chat-sticky-user-header {
@@ -2293,7 +2293,7 @@
     transition: opacity 0.15s ease;
   }
 
-  /** 无模型名/时间/通道徽章时，复制按钮浮在气泡右上（对齐 Cursor），不占行高 */
+  /** 无模型名/时间/通道徽章时，复制按钮浮在气泡右上，不占行高 */
   .chat-message-meta--copy {
     position: relative;
     height: 0;
@@ -2371,7 +2371,7 @@
     color: inherit;
   }
 
-  /** 失败信息（对齐 Cursor）：无底色卡片，标题 + 操作 chip + 弱化详情 */
+  /** 失败信息：无底色卡片，标题 + 操作 chip + 弱化详情 */
   .chat-assistant-fail-banner {
     display: flex;
     flex-direction: column;
@@ -2406,7 +2406,7 @@
     overflow-wrap: anywhere;
   }
 
-  /** Cursor 式操作 chip：标题行内的实心小按钮（对齐 Cursor 的 Resume / Try again） */
+  /** 操作 chip：标题行内的实心小按钮 */
   .chat-resume-chip {
     display: inline-flex;
     flex: 0 0 auto;
@@ -2467,7 +2467,7 @@
     outline-offset: 1px;
   }
 
-  /** Cursor 式回合状态：运行中实时计时，终态冻结真实耗时与结果。 */
+  /** 回合状态：运行中实时计时，终态冻结真实耗时与结果。 */
   .chat-agent-run-status {
     display: flex;
     flex-wrap: wrap;
@@ -2485,7 +2485,7 @@
     margin: 2px 0 10px;
   }
 
-  /* 对齐 Cursor 的状态 pill：点状环形加载指示（8 帧 × 175ms） */
+  /* 状态标记：点状环形加载指示（8 帧 × 175ms） */
   .chat-agent-run-spinner {
     position: relative;
     width: 12px;
@@ -2551,12 +2551,12 @@
     color: color-mix(in oklab, var(--muted-foreground) 72%, transparent);
   }
 
-  /* 仅失败结论标色；文件数/失败工具数保持次要灰，对齐 Cursor 的状态行 */
+  /* 仅失败结论标色；文件数/失败工具数保持次要灰 的状态行 */
   .chat-agent-run-status[data-run-state="failed"] .chat-agent-run-outcome--failed {
     color: var(--chat-error-fg);
   }
 
-  /** Cursor 式执行计划：当前项置顶，完整清单明确已完成/进行中/待处理。 */
+  /** 执行计划：当前项置顶，完整清单明确已完成/进行中/待处理。 */
   .chat-agent-plan {
     overflow: hidden;
     border: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
@@ -2717,7 +2717,7 @@
   }
 
   /**
-   * Cursor 同源 Diff 行（对话气泡 + Diff Review 共用）
+   * 差异行样式（对话气泡 + Diff Review 共用）
    * 单栏行号 | +/- | 代码；仅行级淡色底，卡片体保持中性。
    */
   .cursor-diff-lines {
@@ -2814,7 +2814,7 @@
     padding: 0 8px;
   }
 
-  /* 旧类名：回落到 Cursor 同色 */
+  /* 旧类名：沿用差异面板的颜色 */
   .chat-file-edit-line--add {
     background: var(--diff-add);
     color: var(--diff-add-fg);
@@ -2842,7 +2842,7 @@
     overflow: hidden;
     border-radius: 8px;
     border: 1px solid color-mix(in oklab, var(--border) 70%, transparent);
-    /* 对齐 Cursor：卡片体中性，不整块染绿 */
+    /* 卡片体中性，不整块染绿 */
     background-color: color-mix(in oklab, var(--surface-elevated) 40%, var(--chat-panel));
   }
 
@@ -2927,7 +2927,7 @@
   }
 
   .chat-assistant-blocks--compact .chat-file-edit-card-dir {
-    display: none; /* Cursor 对话卡仅 basename；完整路径放 title */
+    display: none; /* 对话卡仅 basename；完整路径放 title */
   }
 
   .chat-assistant-blocks--compact .chat-file-edit-stats,
@@ -3423,7 +3423,7 @@
     line-height: inherit;
   }
 
-  /** 失败：对齐 Cursor —— 卡片描边向红偏移，底部一行红字给真实错误 */
+  /** 失败：卡片描边向红偏移，底部一行红字给真实错误 */
   .chat-terminal-output--fail {
     border-color: color-mix(in oklab, var(--destructive) 40%, var(--border));
   }
@@ -3498,7 +3498,7 @@
     font-size: var(--font-size-sm);
   }
 
-  /** 工具活动行（Cursor 气质：轻量时间线、无卡片） */
+  /** 工具活动行（使用简洁时间线） */
   .chat-tool-activity-group {
     display: flex;
     flex-direction: column;
@@ -3867,7 +3867,7 @@
     color: color-mix(in oklab, var(--warning) 82%, var(--foreground));
   }
 
-  /* Cursor：Composer 占用环（无文字百分比；悬停看 title） */
+  /* Composer 占用环（无文字百分比；悬停看 title） */
   .composer-context-ring {
     width: 22px;
     height: 22px;
@@ -4112,7 +4112,7 @@
   }
 
   .explorer-tree-folder-icon {
-    display: none; /* Cursor：目录无文件夹图标 */
+    display: none; /* 目录无文件夹图标 */
   }
 
   .explorer-tree-row:hover {
@@ -4261,7 +4261,7 @@
     --explorer-bg: color-mix(in oklab, var(--sidebar) 88%, var(--background));
     --explorer-border: color-mix(in oklab, var(--border) 92%, var(--foreground) 8%);
     --sidebar-foreground: color-mix(in oklab, var(--foreground) 88%, var(--muted));
-    /* 对齐 Cursor 资源管理器字色 */
+    /* 资源管理器文字颜色 */
     --explorer-label-fg: #cccccc;
     --explorer-twistie: color-mix(in oklab, var(--sidebar-foreground) 78%, transparent);
     --explorer-row-hover: color-mix(in oklab, var(--sidebar-accent) 55%, var(--sidebar));
@@ -4311,7 +4311,7 @@
       brightness(var(--explorer-icon-brightness));
   }
 
-  /* 对齐 Cursor：操作钮仅 hover/focus 显示（沿用 .explorer-section-actions 默认） */
+  /* 操作钮仅 hover/focus 显示（沿用 .explorer-section-actions 默认） */
 
   .workbench-explorer-sidebar .explorer-section-action {
     color: color-mix(in oklab, var(--sidebar-foreground) 60%, transparent);

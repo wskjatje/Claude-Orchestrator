@@ -19,7 +19,7 @@ export function userAskedForFullPlanReply(userLine) {
  */
 export const DIRECT_CHAT_OUTPUT_RULE =
   '【直聊输出】只输出用户可读 Markdown 正文。禁止：<thinking>、<tool_call>、DSML、Thought/Action JSON、伪 bash/工具围栏、声称已读盘或已写盘。没有实时工具；勿模拟工具调用。' +
-  '格式（对齐 Cursor Ask）：先 1 句结论，再扁平编号列表 1. 2. 3.（最多 6 条、每条一两句）。' +
+  '回答格式：先 1 句结论，再扁平编号列表 1. 2. 3.（最多 6 条、每条一两句）。' +
   '禁止 ## 1/## 2 分节、禁止 - **加粗小标题**： 嵌套百科体、禁止 LaTeX（箭头写「→」）。' +
   '勿文末推销下一步、切 Plan/Agent、征求确认。'
 

@@ -92,7 +92,7 @@ export function WorkbenchLeftSidebar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 仅挂载订阅
   }, []);
 
-  // 顶栏水平 tab 已迁到左侧活动栏（Cursor）；此处只渲染内容
+  // 顶栏水平 tab 已迁到左侧活动栏；此处只渲染内容
   return (
     <div className="workbench-explorer-sidebar flex h-full min-h-0 flex-col border-r border-[var(--explorer-border)] bg-[var(--explorer-bg)]">
       <div className="workbench-side-panel min-h-0 flex-1 overflow-hidden">

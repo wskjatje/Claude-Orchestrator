@@ -79,7 +79,7 @@ export function measureMcpCallCount(
 
 /**
  * 仅在有实测注入/MCP 调用或输出时组装 contextParts。
- * skill 暂不单列（无 Cursor 对等桶约定时不扩）。
+ * skill 暂不单列。
  */
 export function buildContextParts(opts: {
   rulesSnippet?: string | null;

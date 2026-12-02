@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 外部应用 MCP（方案 A）：经标准 MCP 打开 URL / 本机路径（系统默认应用）。
- * 不嵌入 OpenClaw；不替代编码主路径。注册名建议 external-apps。
+ * 注册名建议 external-apps。
  *
  * 环境变量（可选）：
  * - EXTERNAL_APPS_ALLOW_PREFIXES：逗号分隔绝对路径前缀
@@ -102,7 +102,7 @@ server.registerTool(
   'list_capabilities',
   {
     description:
-      '列出本 MCP 可调用的外部应用能力（打开 URL / 本机路径）。不等于 OpenClaw 渠道网关。',
+      '列出本 MCP 可调用的外部应用能力（打开 URL / 本机路径）。',
     inputSchema: z.object({}),
   },
   async () => {

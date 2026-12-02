@@ -257,7 +257,7 @@ export function ChatComposerShell({
     orchModeReady,
     contextLength,
   ]);
-  // Cursor：占比就地变；环可轻闪。仅 windowKind 真变才写「已切换通道窗口」（勿把本窗覆盖档位误报成切通道）。
+  // 占比就地变；环可轻闪。仅 windowKind 真变才写「已切换通道窗口」（勿把本窗覆盖档位误报成切通道）。
   // 关闪 timer 独立 effect：避免 windowTokens 连跳时 cleanup 清掉关闪导致文案永久卡住。
   const prevWindowKindRef = useRef<"local" | "cloud" | null>(null);
   const prevWindowTokensRef = useRef<number | null>(null);
@@ -330,7 +330,7 @@ export function ChatComposerShell({
         ...chatSettingsPreservePayload(s),
         modelCapabilityOverrides: prev,
       });
-      // 芯片经 capsEpoch 重算 %；无 toast（对齐 Cursor 就地反馈）
+      // 芯片经 capsEpoch 重算 %；无 toast
       rememberModelCapability(mid, {
         ...(getCachedModelCapability(mid) || {}),
         contextLength: nextCl,
@@ -584,7 +584,7 @@ export function ChatComposerShell({
         return;
       }
     }
-    // 编辑历史提问时 Esc = 终止退回/退出编辑（对齐 Cursor）
+    // 编辑历史提问时 Esc = 终止退回/退出编辑
     if (e.key === "Escape" && editHistoryActive && onCancelEdit) {
       e.preventDefault();
       onCancelEdit();

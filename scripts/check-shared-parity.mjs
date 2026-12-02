@@ -392,10 +392,10 @@ assert(
   'MCP page can import workspace .mcp.json when present',
 )
 assert(
-  /本机 ~\/\.claude\/mcp\.json；工作区有 \.mcp\.json 时可在 MCP 页导入/.test(
-    fs.readFileSync(path.join(root, 'web/src/routes/help.tsx'), 'utf8'),
+  /导入工作区 \.mcp\.json 到本机配置/.test(
+    fs.readFileSync(path.join(root, 'web/src/routes/comms.tsx'), 'utf8'),
   ),
-  'help copy distinguishes home mcp.json vs workspace import',
+  'MCP import explains the source and destination at the action',
 )
 assert(
   /Array\.isArray\(sessionHistory\)/.test(
@@ -627,7 +627,7 @@ assert(!/MUTATION_SPEECH_ACT_RE/.test(srvPol), 'server turn-policy no duplicate 
 const markers = [
   '【回合策略·只读】',
   '怎么优化/如何改进/怎么用/还有哪些可以优化',
-  '对齐 Cursor Ask',
+  '先 1 句结论，再扁平',
   '禁止 ## 1/## 2 分节',
   '禁止文末推销下一步',
   'forceDirectChat',
@@ -636,11 +636,11 @@ const markers = [
   'PLAN_DOCUMENT_SPEECH_ACT_RE',
   '【回合策略·方案文档】',
   '是否需你接入',
-  'Cursor 执行反馈',
+  '正文仅 1～3 句说明改了什么',
   '下一步 / P2',
   '禁止缺 path 瞎猜',
   '禁止格式错误时静默兜底',
-  '【写盘内容·Cursor】',
+  '【写盘内容】',
   '禁止模块头教学式适配示例',
   'isPlanDocumentRequest',
   'suggestPlanDocumentRelPath',

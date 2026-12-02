@@ -44,7 +44,7 @@ function emit() {
 function planTitleFromPath(path: string): string {
   const base = path.split("/").pop() || path;
   const stem = base.replace(/\.md$/i, "").trim() || base;
-  // 对齐 Cursor：底栏显示方案名，不套「Canvas:」前缀
+  // 底栏显示方案名，不套「Canvas:」前缀
   return stem;
 }
 

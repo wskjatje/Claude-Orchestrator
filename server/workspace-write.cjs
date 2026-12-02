@@ -267,7 +267,7 @@ function stripFakeWorkspaceWriteClaims(text) {
   return out
 }
 
-/** Cursor 契约：仅 ```workspace-write``` JSON（显式 path + content|contents）；禁止代码块猜路径。 */
+/** 写盘契约：仅 ```workspace-write``` JSON（显式 path + content|contents）；禁止代码块猜路径。 */
 function normalizeFenceWriteItem(it) {
   if (!it || typeof it !== 'object') return null
   if (typeof it.path !== 'string') return null
@@ -404,7 +404,7 @@ function collapseWrittenSummary(body, writtenPaths, opts) {
 function ingestTextAndApplyWorkspaceWrite(text, workspaceDir, meta) {
   const m = meta && typeof meta === 'object' ? meta : {}
   // 产品规则：默认不自动落盘；仅显式 applyWrites:true 才写盘。
-  // Cursor 契约：只认 ```workspace-write``` JSON；ensure*Artifact / 代码块猜路径 / 默认 docs 已废除。
+  // 写盘契约：只认 ```workspace-write``` JSON；ensure*Artifact / 代码块猜路径 / 默认 docs 已废除。
   if (m.ensureChainArtifact === true || m.ensureAgentArtifact === true) {
     return {
       ok: false,

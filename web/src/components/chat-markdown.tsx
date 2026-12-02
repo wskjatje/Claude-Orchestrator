@@ -250,7 +250,7 @@ export function ChatMarkdown({ content, className, variant = "chat" }: ChatMarkd
                 target="_blank"
                 rel="noreferrer"
                 onClick={(event) => {
-                  // Cursor 行为：本机预览地址在工作台内嵌浏览器打开，不跳到系统浏览器
+                  // 本机预览地址在工作台内嵌浏览器打开，不跳到系统浏览器
                   if (!localPreview || !hasWorkbenchBrowserListener()) return;
                   event.preventDefault();
                   openWorkbenchBrowserUrl(url);

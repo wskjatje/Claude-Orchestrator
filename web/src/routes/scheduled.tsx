@@ -20,9 +20,9 @@ import type { ScheduledTask } from "@/types/desktop";
 import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import {
+  pageTitle,
   CONTENT_LOADING,
   DESKTOP_HYDRATING,
-  PAGE_DESC,
   SCHEDULED_EMPTY_ACTION,
   SCHEDULED_EMPTY_OFFLINE,
   SCHEDULED_OFFLINE,
@@ -30,7 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/scheduled")({
-  head: () => ({ meta: [{ title: "定时任务 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("定时任务") }] }),
   component: ScheduledPage,
 });
 
@@ -206,7 +206,6 @@ function ScheduledPage() {
       <PageRoot>
         <PageHeader
           title="定时任务"
-          description={PAGE_DESC.scheduled}
           actions={
             <button
               type="button"

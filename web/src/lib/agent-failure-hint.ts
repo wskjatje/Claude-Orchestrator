@@ -276,7 +276,7 @@ export type AgentFailureDisplay = {
 const TRIED_MODELS_SUFFIX = /\s*[（(]已试[：:][^）)]*[）)]\s*$/;
 
 /**
- * 把存储用的失败文案拆成展示结构（对齐 Cursor：标题 + 弱化详情 + 操作）。
+ * 把存储用的失败文案拆成展示结构（标题 + 弱化详情 + 操作）。
  * 存储文本保留类型/通道/已试模型等内部信息，展示时只取用户可读的部分。
  */
 export function splitAgentFailureForDisplay(raw: string): AgentFailureDisplay {
@@ -317,7 +317,7 @@ export function splitAgentFailureForDisplay(raw: string): AgentFailureDisplay {
 
 /**
  * 失败横幅已承载进度摘要时，去掉正文末尾的合成失败段，避免同一信息渲染两次
- * （对齐 Cursor：失败回合只展示一次错误说明）。
+ * （失败回合只展示一次错误说明）。
  */
 export function stripSyntheticFailureSummary(content: string): string {
   const text = String(content || "").trim();

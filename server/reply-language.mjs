@@ -1,6 +1,6 @@
 /**
  * 按用户输入的文字脚本检测回复语言（非产品默认写死某一种语言）。
- * 对齐 Cursor：语言写入 system 提示约束模型；出站不因语言不一致拒发或丢弃正文。
+ * 语言写入 system 提示约束模型；出站不因语言不一致拒发或丢弃正文。
  * `assertReplyLanguageMatchesUser` 仅作审计/诊断（ok 恒为 true，mismatch 时带 warning）。
  */
 
@@ -126,7 +126,7 @@ export function buildLanguagePolicyInstruction(userLine) {
 }
 
 /**
- * 诊断用户与助手正文语言是否一致（对齐 Cursor：永不因此拒发）。
+ * 诊断用户与助手正文语言是否一致（永不因此拒发）。
  * @param {string} userLine
  * @param {string} assistantText
  * @returns {{
@@ -176,6 +176,6 @@ export function assertReplyLanguageMatchesUser(userLine, assistantText) {
     mismatch: true,
     user,
     reply,
-    warning: `回复语言（${reply.label || reply.tag}）与用户输入语言（${user.label || user.tag}）不一致；正文已照常展示（对齐 Cursor，不出站拒发）。`,
+    warning: `回复语言（${reply.label || reply.tag}）与用户输入语言（${user.label || user.tag}）不一致；正文已照常展示。`,
   }
 }

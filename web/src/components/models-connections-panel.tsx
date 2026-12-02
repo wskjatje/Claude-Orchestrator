@@ -160,16 +160,12 @@ const EMPTY_CLOUD_FORM: CloudForm = {
   currency: "USD",
 };
 
-type Props = {
-  onSettingsUpdated?: () => void;
-};
-
 type RowKey = `cloud:${string}` | `local:${string}`;
 
 const rowKeyCloud = (id: string): RowKey => `cloud:${id}`;
 const rowKeyLocal = (model: string): RowKey => `local:${model}`;
 
-export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
+export function ModelsConnectionsPanel() {
   const desktopReady = useDesktopReady();
   const desktop = useHasDesktop();
   const [providers, setProviders] = useState<CloudProvider[]>([]);
@@ -337,7 +333,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
         agentTurnCostLimitUsd: Math.max(0, Number(agentTurnCostLimitUsd) || 0),
       });
       toast.success("Agent 路由与预算护栏已保存");
-      onSettingsUpdated?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "保存护栏失败");
     } finally {
@@ -486,7 +481,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
         return;
       }
       toast.success(`已合并 ${r.models?.length ?? 0} 个云模型`);
-      onSettingsUpdated?.();
     } finally {
       setBusy(null);
     }
@@ -572,7 +566,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
       } catch {
         /* ignore */
       }
-      onSettingsUpdated?.();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "保存失败");
     } finally {
@@ -968,7 +961,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
       }
       toast.success(`已删除「${name}」`);
       await refreshProviders();
-      onSettingsUpdated?.();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "删除失败");
     } finally {
@@ -1005,7 +997,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
       setChatEnabledLocalModels(nextLocalEnabled);
       await refreshPendingLocalNotInCatalog(ollamaBase, catalog);
       toast.success(`已删除「${id}」`);
-      onSettingsUpdated?.();
     } finally {
       setBusy(null);
     }
@@ -1046,7 +1037,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
         toast.success(`已加入并启用 ${toAdd.length} 个`);
       }
       closeDrawer();
-      onSettingsUpdated?.();
     } finally {
       setBusy(null);
     }
@@ -1086,7 +1076,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
       setChatEnabledLocalModels(nextEnabled);
       setPendingLocalNotInCatalog(0);
       toast.success(`已加入并启用 ${toAdd.length} 个`);
-      onSettingsUpdated?.();
     } catch (e) {
       toast.message(e instanceof Error ? e.message : "加入编目失败");
     } finally {
@@ -1180,7 +1169,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
 
       if (toEnableCloud.length) await refreshProviders();
       clearRowSelection();
-      onSettingsUpdated?.();
     } finally {
       setBusy(null);
     }
@@ -1257,7 +1245,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
       setCurrentModelId(nextModel);
       toast.success(`已批量停用 ${total} 项`);
       clearRowSelection();
-      onSettingsUpdated?.();
     } finally {
       setBusy(null);
     }
@@ -1274,7 +1261,6 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
         return;
       }
       toast.success(`已同步：${r.providerName} → ${r.model}`);
-      onSettingsUpdated?.();
     } finally {
       setBusy(null);
     }
@@ -1762,9 +1748,4 @@ function ChatEnableStatus({ enabled }: { enabled: boolean }) {
       <span className="h-2.5 w-2.5 rounded-full bg-success ring-2 ring-success/25" />
     </span>
   );
-}
-
-/** @deprecated 使用 ModelsConnectionsPanel */
-export function CloudProvidersPanel(props: Props) {
-  return <ModelsConnectionsPanel {...props} />;
 }

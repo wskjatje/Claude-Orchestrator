@@ -47,7 +47,7 @@ export function requestSavedPlanBuild(proposal: AgentProposal) {
   handler?.(proposal);
 }
 
-/** 是否像方案/计划 Markdown（对齐 Cursor Plan 产物旁 Build） */
+/** 是否像方案/计划 Markdown */
 export function isPlanDocumentPath(path: string): boolean {
   const p = String(path || "")
     .trim()

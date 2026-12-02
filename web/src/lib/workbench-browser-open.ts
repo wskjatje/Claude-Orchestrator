@@ -1,6 +1,6 @@
 /**
  * 聊天 → 工作台内嵌浏览器：与 React 树位置无关（ChatPage 在 WorkspaceProvider 外也能调用）。
- * Cursor 行为：对话里的本机地址在工作台内打开，而不是甩到系统浏览器。
+ * 对话里的本机地址在工作台内打开，而不是甩到系统浏览器。
  */
 
 const OPEN_EVENT = "workbench-browser:open-url";

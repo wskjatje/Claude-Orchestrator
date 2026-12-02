@@ -732,7 +732,7 @@ export function applySearchReplace(content, oldStr, newStr, replaceAll) {
     }
   }
 
-  // Cursor 式第二级回退：仅放宽空格/缩进/换行，不做字符级模糊猜测。
+  // 第二级回退：仅放宽空格/缩进/换行，不做字符级模糊猜测。
   const normalizedOld = oldS.trim().replace(/\s+/g, ' ')
   const normalized = []
   const starts = []
@@ -3123,7 +3123,7 @@ export function isExploreOnlyRound(calls = [], results = []) {
 }
 
 /**
- * 只读问答是否已有足够工作区证据，可强制收口作答（Cursor 规范：探索够了应 synthesize，
+ * 只读问答是否已有足够工作区证据，可强制收口作答（规范：探索够了应 synthesize，
  * 而不是撞 tool-turn-limit 无答案）。
  */
 export function hasEnoughReadonlyExploreEvidence(toolTrace = []) {
@@ -3408,7 +3408,7 @@ export async function runHostAgentLoop(opts) {
       error: `MCP「${pendingMcp.tool}」的上一调用结果未确认。请先在原 MCP 服务核对执行结果。` }
   }
   const diskMode = readInteractionMode(root)
-  // Cursor 对齐：有回合策略时优先；否则回落底栏磁盘模式
+  // 有回合策略时优先；否则回落底栏磁盘模式
   const hasTurnGate =
     typeof opts.allowWrites === 'boolean' ||
     typeof opts.autoApplyWrites === 'boolean' ||
@@ -4483,7 +4483,7 @@ export async function runHostAgentLoop(opts) {
         errorType: 'workspace-conflict',
       })
     }
-    // Cursor：验证环境不可用不是暂停条件，仅保留状态供收尾说明。
+    // 验证环境不可用不是暂停条件，仅保留状态供收尾说明。
     return null
   }
 
@@ -4926,7 +4926,7 @@ export async function runHostAgentLoop(opts) {
         }
         const transactionVerification = await verifyWriteTransaction()
         if (transactionVerification?.ok === false) {
-          // Cursor：环境不可用不算验证失败，跳过修复环继续收尾或推进待办。
+          // 环境不可用不算验证失败，跳过修复环继续收尾或推进待办。
           if (transactionVerification.errorCode === 'verification-unavailable') {
             // fall through
           } else {
@@ -5163,7 +5163,7 @@ export async function runHostAgentLoop(opts) {
       if (path.resolve(loadWorkspace() || '.') !== root) {
         return failHost('任务已暂停，工作区发生切换。请切回任务原工作区后继续。', { errorType: 'workspace-changed' })
       }
-      // 将 Cursor/常见本地模型的参数方言归一到 Host 内置工具，后续仍经过 schema、路径边界和原子事务检查。
+      // 将 不同本地模型的参数方言归一到 Host 内置工具，后续仍经过 schema、路径边界和原子事务检查。
       if (call.name === 'code_search' && call.args && typeof call.args === 'object') {
         call.args.query = normalizeCodeSearchQuery(call.args.query)
       }
@@ -5222,7 +5222,7 @@ export async function runHostAgentLoop(opts) {
         typeof call.args?.path === 'string'
           ? String(call.args.path).replace(/\\/g, '/')
           : undefined
-      // Cursor：先发 running 行 + 结构化事件，再执行（边跑边见轨迹）
+      // 先发 running 行 + 结构化事件，再执行（边跑边见轨迹）
       emit(`\n⋯ ${label}${argHint ? ` · ${argHint}` : ''}…\n`)
       emitTool({
         type: 'tool',

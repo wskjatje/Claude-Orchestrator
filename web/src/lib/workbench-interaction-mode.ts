@@ -24,7 +24,7 @@ function load(): WorkbenchInteractionMode {
     const raw = localStorage.getItem(KEY);
     const n = normalizeMode(raw);
     if (n) return n;
-    // v3→v4：保留用户已选模式；未选过则默认 ask（对齐 Cursor）
+    // v3→v4：保留用户已选模式；未选过则默认 ask
     const v3 = localStorage.getItem("claude-orchestrator:workbench-interaction-mode:v3");
     const n3 = normalizeMode(v3);
     if (n3) {
@@ -47,7 +47,7 @@ function load(): WorkbenchInteractionMode {
   } catch {
     /* ignore */
   }
-  // 对齐 Cursor：默认 Ask（只读），避免「问项目做什么」就被自动改仓库
+  // 默认 Ask（只读），避免「问项目做什么」就被自动改仓库
   return "ask";
 }
 
@@ -71,7 +71,7 @@ export function setWorkbenchInteractionMode(next: WorkbenchInteractionMode) {
   void persistInteractionModeToWorkspace(next);
 }
 
-/** Shift+Tab 循环模式（对齐 Cursor：Agent → Plan → Ask，一键到 Plan） */
+/** Shift+Tab 循环模式（Agent → Plan → Ask，一键到 Plan） */
 export function cycleWorkbenchInteractionMode(): WorkbenchInteractionMode {
   const order: WorkbenchInteractionMode[] = ["agent", "plan", "ask"];
   const i = order.indexOf(mode);
@@ -132,7 +132,7 @@ export function shouldAutoApplyWorkspaceWrites(m: WorkbenchInteractionMode = mod
 }
 
 /**
- * Cursor 对齐：仅 Agent + 本轮允许自动落盘时才写。
+ * 仅 Agent + 本轮允许自动落盘时才写。
  * 缺省 allowAutoApply 时回落为「仅 Agent 模式」（兼容链/学习等未传回合策略的调用）。
  */
 export function shouldAutoApplyWorkspaceWritesForTurn(opts: {
@@ -167,7 +167,7 @@ export function interactionModePromptBlock(m: WorkbenchInteractionMode): string 
     ].join("\n");
   }
   return [
-    "【交互模式·Plan】对齐 Cursor Plan：先调研并写出可执行方案文档。",
+    "【交互模式·Plan】先调研并写出可执行方案文档。",
     "MUST：用 ```workspace-write 写入方案 Markdown（JSON path+content，path 自拟如 docs/<主题>-plan.md）；说明步骤、影响文件、风险。",
     "MUST_NOT：静默改业务源码；勿宣称已写入——用户 Accept 后才落盘；勿用 path:/content: YAML 伪结构。",
   ].join("\n");

@@ -1,5 +1,5 @@
 /**
- * MCP 工具目录（对齐 Cursor dynamic context discovery · 最优省 token）：
+ * MCP 工具目录：
  * - 全文 + 完整 schema 落盘
  * - 请求里：短名描述 + 参数「骨架」（type/required/enum + 两层嵌套）
  * - 更深 / 不确定参数时先 mcp_describe_tool / read_file 再调用

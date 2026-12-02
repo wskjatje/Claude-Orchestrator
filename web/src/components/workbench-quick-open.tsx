@@ -14,7 +14,7 @@ import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { SetiFileIcon } from "@/lib/seti/seti-file-icon";
 
 /**
- * Cursor 式「转到文件」：Cmd/Ctrl+P，基于真实 listWorkspacePanelTree，无占位数据。
+ * 「转到文件」：Cmd/Ctrl+P，基于真实 listWorkspacePanelTree，无占位数据。
  * 空查询时优先展示已打开编辑器 tab（最近打开）。
  */
 export function WorkbenchQuickOpen({

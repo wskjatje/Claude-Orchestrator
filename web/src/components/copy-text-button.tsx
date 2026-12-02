@@ -10,7 +10,7 @@ export function CopyTextButton({
   copiedLabel = "已复制",
   className,
   size = "sm",
-  /** 仅图标（对齐 Cursor 的消息角落复制钮） */
+  /** 仅图标 */
   iconOnly = false,
 }: {
   text: string;

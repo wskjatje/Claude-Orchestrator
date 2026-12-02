@@ -5,7 +5,7 @@ import { PageRoot } from "@/components/page-layout";
 import { RefreshCw, Trash2, ChevronDown, Bot } from "lucide-react";
 import { ClaudeHooksPanel } from "@/components/claude-hooks-panel";
 import { getDesktop } from "@/lib/desktop-api";
-import { BRIDGE_OFFLINE_BANNER, PAGE_DESC } from "@/lib/ui-copy";
+import { pageTitle, BRIDGE_OFFLINE_BANNER } from "@/lib/ui-copy";
 import { useDesktopReady, useHasDesktop } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,7 @@ const CLAUDE_SOURCES: { value: ClaudeSource; label: string }[] = [
 ];
 
 export const Route = createFileRoute("/logs")({
-  head: () => ({ meta: [{ title: "日志 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("日志") }] }),
   validateSearch: (search: Record<string, unknown>) => ({
     tab:
       search.tab === "metrics" || search.tab === "claude" || search.tab === "trace"
@@ -144,7 +144,7 @@ function LogsPage() {
   return (
     <AppShell variant="fill">
       <PageRoot>
-        <PageHeader title="日志" description={PAGE_DESC.logs} />
+        <PageHeader title="日志" />
 
         <div className="flex min-h-0 flex-1 flex-col px-4 py-4 sm:px-6 lg:px-7">
           <DesktopGateBanner

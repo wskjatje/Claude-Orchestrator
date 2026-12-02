@@ -3,7 +3,7 @@ import { useDesktopGate } from "@/hooks/desktop-ready";
 import { cn } from "@/lib/utils";
 
 /**
- * 桌面桥接门控条：hydrating / offline 分开展示（对齐 Cursor「连接中」≠「已断开」）。
+ * 桌面桥接门控条：hydrating / offline 分开展示。
  * 就绪时不渲染。
  */
 export function DesktopGateBanner({

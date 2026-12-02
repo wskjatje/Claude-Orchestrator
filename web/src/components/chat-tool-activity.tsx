@@ -37,7 +37,7 @@ export function ChatToolActivityRow({
 }: ToolActivityItem & { onClick?: () => void }) {
   const displayArg = arg?.trim().replace(/^[`'"]|[`'"]$/g, "");
   const canRerun = /^(Bash|Ran|run_command|run_tests)$/i.test(name) && Boolean(displayArg);
-  // Cursor 文案：失败写成 `Edit failed` / `Run failed`，不再挂状态点/图标
+  // 失败写成 `Edit failed` / `Run failed`，不再挂状态点/图标
   const baseLabel = toolActivityLabel(tool || name);
   const failVerb: Record<string, string> = {
     Edited: "Edit",

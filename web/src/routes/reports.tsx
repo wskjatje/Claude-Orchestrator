@@ -15,16 +15,14 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { InfoHint } from "@/components/info-hint";
 import { getDesktop } from "@/lib/desktop-api";
 import {
+  pageTitle,
   BRIDGE_OFFLINE_BANNER,
   CONTENT_LOADING,
   DESKTOP_HYDRATING,
   EMPTY_STATE_OFFLINE,
-  PAGE_DESC,
   REPORTS_API_OFFLINE,
-  REPORTS_INFO_HINT,
 } from "@/lib/ui-copy";
 import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
@@ -33,7 +31,7 @@ import { mergeAgentRowsWithRegistry, resolveRegistryEntry } from "@/lib/agent-ex
 import type { AgentExecRegistryEntry } from "@/types/desktop";
 
 export const Route = createFileRoute("/reports")({
-  head: () => ({ meta: [{ title: "智能体执行日报 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("智能体执行日报") }] }),
   component: AgentDailyReportsPage,
 });
 
@@ -395,7 +393,6 @@ function AgentDailyReportsPage() {
     <AppShell>
       <PageHeader
         title="智能体执行日报"
-        description={PAGE_DESC.reports}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
@@ -455,7 +452,6 @@ function AgentDailyReportsPage() {
               <RefreshCw className={cn("h-3.5 w-3.5", listLoading && "animate-spin")} />
               刷新
             </button>
-            <InfoHint side="left">{REPORTS_INFO_HINT}</InfoHint>
           </div>
         }
       />

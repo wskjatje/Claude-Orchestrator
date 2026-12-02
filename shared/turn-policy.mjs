@@ -1,8 +1,8 @@
 /**
- * 回合策略单源（对齐 Cursor）。
+ * 回合策略单源。
  * web/src/lib/turn-policy.ts 与 server/turn-policy.mjs 仅再导出本文件。
  *
- * Cursor 模型：
+ * 对话模式：
  * - Ask = 通道级硬只读（无写工具 / 不落盘）
  * - Agent = 允许改仓库，但「问句」语义仍只回答
  * - Plan = 可提改动，不自动落盘
@@ -28,7 +28,7 @@
  * @property {string} systemConstraint
  */
 
-/** 祈使 / 变更言语行为 → 需要写盘或改仓库（含「按方案执行」类，对齐 Cursor Agent 跟进） */
+/** 祈使 / 变更言语行为 → 需要写盘或改仓库（含「按方案执行」类 Agent 跟进） */
 const MUTATION_SPEECH_ACT_RE =
   /(?:请?(?:帮我)?(?:把|将|给|对).{0,80}?(?:改成|改为|修改|更新|替换|写入|写到|写进|保存|落盘|删除|移除|重命名|移到|移动到|迁移到|增加|添加|补充)|(?:为|给).{0,60}?(?:增加|添加|新增|补充).{0,32}?(?:测试|文件|代码|函数|组件|页面|配置)|(?:请?修改|修复|重构|实现|添加|新增|创建|生成|写入|保存|更新|删除|迁移|移动|改一下|改掉|补上|接上).{0,60}?(?:文件|代码|函数|组件|页面|配置|README|测试|bug|缺陷|[\w./-]+\.[a-zA-Z0-9]+)|(?:改代码|改文件|改一下代码)|(?:写(?:一?[个份])?文件)\s*[\w./-]+\.[a-zA-Z0-9]+|(?:并写入|写到|写进|写入)\s*[\w./-]+\.[a-zA-Z0-9]+|(?:按(?:照)?|根据|依据).{0,20}(?:方案|计划|建议|优化).{0,16}(?:执行|落地|实施|改|进行(?:优化|修改|修复|重构|实现))|(?:开始|请|帮我)?(?:执行|落地|实施)(?:一下|吧)?\s*(?:优化|方案|计划|改动|P\d+)?|(?:请|帮我|去|继续)?(?:动手(?:改|做)|落盘|开改)|^(?:改|写)(?:一下|吧)?$|(?:commit|apply|patch|refactor|implement|fix|add|create|write|save|update|delete|go\s*ahead|do\s*it)\b)/i
 
@@ -84,7 +84,7 @@ const TECHNICAL_QA_RE =
   /(?:架构|性能|瓶颈|依赖|模块|技术栈|目录结构|怎么用|如何用|如何运行|如何启动|怎么跑|优化建议|该怎么优化|如何优化|优化方案|合理优化|完整优化|改进方案|实施计划|给我.{0,10}方案|给出.{0,10}方案|有哪些依赖|还有哪些可以优化|怎么改比较好)/i
 
 /**
- * 对齐 Cursor：仅当用户明确要「落到仓库的方案文档」时才开写盘。
+ * 仅当用户明确要「落到仓库的方案文档」时才开写盘。
  * 「告诉我/给我一个优化方案」等咨询句 → 只聊（Ask 同构），不强制写 md、不弹落盘失败横幅。
  */
 const PLAN_DOCUMENT_SPEECH_ACT_RE =
@@ -272,7 +272,7 @@ export function resolveTurnPolicy(input) {
   } else if (planArtifact) {
     const suggestedPath = suggestPlanDocumentRelPath(input.displayLine)
     systemConstraint =
-      '【回合策略·方案文档】对齐 Cursor Plan：优先用 write_file 将完整方案写入工作区 Markdown；' +
+      '【回合策略·方案文档】优先用 write_file 将完整方案写入工作区 Markdown；' +
       '无 tools 时必须用 ```workspace-write' +
       `（仅 JSON：{"path":"${suggestedPath}","content":"..."}；若用户已指定其它 .md 路径则用用户路径。` +
       '禁止硬编码固定文件名如 optimization-plan.md、禁止 YAML path:/content:、禁止缺 path 时另猜无关 docs/*.md）。' +
@@ -288,7 +288,7 @@ export function resolveTurnPolicy(input) {
     systemConstraint =
       '【回合策略·只读】用户在提问/求解释。只用自然语言回答。' +
       '禁止工具写盘、禁止 ```workspace-write``` / ```diff``` / path+content JSON、禁止创建或改写仓库文件。' +
-      '对齐 Cursor Ask：先 1 句结论，再扁平 1. 2. 3. 编号（最多 6 条、每条一两句，可含已见路径）。' +
+      '先 1 句结论，再扁平 1. 2. 3. 编号（最多 6 条、每条一两句，可含已见路径）。' +
       '若问「做什么/是什么」可简述产品；若问「怎么优化/如何改进/怎么用/还有哪些可以优化」，按上式短答。' +
       '禁止 ## 1/## 2 分节、禁止 - **加粗小标题**： 嵌套、禁止长开场与「三个维度」百科体、禁止 LaTeX、禁止编造未读路径。' +
       '禁止文末推销下一步、征求确认或要求用户切模式。'
@@ -313,16 +313,16 @@ export function resolveTurnPolicy(input) {
       '仅当无 tools 时才用 ```workspace-write```（仅 JSON path+content|contents）。' +
       '只改与请求相关的文件，禁止无关整库重写；勿宣称已落盘（由应用落盘）。' +
       'workspace-write 正文必须是 JSON 对象：须含显式 path，禁止 path:/content: YAML、禁止缺 path 瞎猜、禁止硬编码默认文件名、禁止格式错误时静默兜底。' +
-      '【写盘内容·Cursor】先读同目录与入口再写；贴合仓库已有框架/路由/import；优先局部改；' +
+      '【写盘内容】先读同目录与入口再写；贴合仓库已有框架/路由/import；优先局部改；' +
       '禁止模块头教学式适配示例、双框架百科、未请求的冗长 docstring/注释墙；禁止代码内静默兜底假成功；禁止整文件注水重写。' +
-      '收尾对齐 Cursor 执行反馈：Explored/Edit/Bash 过程由界面展示；正文仅 1～3 句说明改了什么。禁止「是否需你接入」表、禁止「接入点 / 需要你确认后再落 / TODO(接入点) / 未验证声明」整节、禁止「改动清单」与实写文件对不上、禁止【工作区已写入】、禁止「已完成 N 处改动」、禁止「下一步 / P2 / 建议继续」推销。读不到的文件不要列待办。'
+      '执行结果：Explored/Edit/Bash 过程由界面展示；正文仅 1～3 句说明改了什么。禁止「是否需你接入」表、禁止「接入点 / 需要你确认后再落 / TODO(接入点) / 未验证声明」整节、禁止「改动清单」与实写文件对不上、禁止【工作区已写入】、禁止「已完成 N 处改动」、禁止「下一步 / P2 / 建议继续」推销。读不到的文件不要列待办。'
   } else if (interactionMode === 'plan') {
     const planPathHint = suggestPlanDocumentRelPath(input.displayLine || '方案')
     systemConstraint =
-      '【回合策略·Plan】对齐 Cursor：优先用 write_file / search_replace 工具提出方案与改动（暂存待 Accept）；' +
+      '【回合策略·Plan】优先用 write_file / search_replace 工具提出方案与改动（暂存待 Accept）；' +
       '仅当当前模型无 tools 时才用 ```workspace-write```（仅 JSON path+content|contents）。勿宣称已落盘；用户 Accept/Build 后才写入。' +
       `方案 Markdown 默认 path 建议「${planPathHint}」（用户已指定其它 .md 则用用户路径）；落盘后底栏可 Open/Build。` +
-      '【写盘内容·Cursor】贴合仓库已有风格；禁止教学式适配示例与整文件注水。'
+      '【写盘内容】贴合仓库已有风格；禁止教学式适配示例与整文件注水。'
   } else if (interactionMode === 'agent') {
     systemConstraint =
       '【回合策略·Agent】仅当用户本轮明确要求改文件/修代码时才写盘；纯说明与问答禁止输出写盘块。' +
@@ -345,7 +345,7 @@ export function resolveTurnPolicy(input) {
 }
 
 /**
- * Cursor 对齐的落盘档位：
+ * 工作区落盘档位：
  * - ask：禁止写盘
  * - plan：可暂存待 Accept，不自动落盘
  * - agent：可立即落盘

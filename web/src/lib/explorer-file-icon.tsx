@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import { SetiFileIcon } from "@/lib/seti/seti-file-icon";
 
 /**
- * 对齐 Cursor：目录仅 twistie、无文件夹图标；文件用 Seti，尺寸跟文字行齐。
+ * 目录仅 twistie、无文件夹图标；文件用 Seti，尺寸跟文字行齐。
  */
 export function ExplorerTreeIcon({
   ext,

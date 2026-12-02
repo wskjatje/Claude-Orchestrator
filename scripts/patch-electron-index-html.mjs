@@ -12,6 +12,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const { productName } = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8'))
 const DIST = path.join(ROOT, 'web', 'dist-electron')
 const INDEX = path.join(DIST, 'index.html')
 const CLIENT_ASSETS = path.join(DIST, 'client', 'assets')
@@ -75,8 +76,8 @@ function generateIndexHtml(cssHref, entryHref) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Claude Orchestrator</title>
-    <meta name="description" content="桌面编排、任务链与 Claude Code" />
+    <title>${productName}</title>
+    <meta name="description" content="在工作区阅读、编辑和运行项目，管理对话与任务链。" />
     <link rel="icon" href="/favicon.png" type="image/png" />
 ${themeScript}${cssLink}  </head>
   <body>

@@ -1,72 +1,29 @@
-# Claude Code
+# 知构工作台
 
-![](https://img.shields.io/badge/Node.js-18%2B-brightgreen?style=flat-square) [![npm]](https://www.npmjs.com/package/@anthropic-ai/claude-code)
+知构工作台是用于阅读、编辑和运行项目的桌面工作台。打开项目后，可以在同一个窗口浏览文件、审阅改动、运行终端命令，并通过对话处理当前工作区中的任务。
 
-[npm]: https://img.shields.io/npm/v/@anthropic-ai/claude-code.svg?style=flat-square
+- **工作区**：浏览和搜索文件，编辑与预览内容，使用终端和源代码管理。
+- **对话**：连接本地或云端模型，支持只读问答、方案审阅和执行任务。
+- **编排**：管理角色、技能、任务链及工具连接。
+- **运维**：查看运行日志、定时任务、执行日报和项目图谱。
 
-Claude Code is an agentic coding tool that lives in your terminal, understands your codebase, and helps you code faster by executing routine tasks, explaining complex code, and handling git workflows -- all through natural language commands. Use it in your terminal, IDE, or tag @claude on Github.
+## 启动
 
-**Learn more in the [official documentation](https://code.claude.com/docs/en/overview)**.
+开发环境依赖安装完成后，在仓库根目录选择一种启动方式。
 
-<img src="./demo.gif" />
+```bash
+npm run web:dev:full
+npm run desktop
+```
 
-## Get started
-> [!NOTE]
-> Installation via npm is deprecated. Use one of the recommended methods below.
+Web 工作台默认在 `http://127.0.0.1:5188` 打开。桌面版从仓库根目录运行 `npm run desktop:pack` 构建。
 
-For more installation options, uninstall steps, and troubleshooting, see the [setup documentation](https://code.claude.com/docs/en/setup).
+- [开发环境与启动说明](README-SETUP.md)
+- [工作台页面与功能](docs/claude-orchestrator-apps.md)
+- [桌面应用说明](desktop/README.md)
 
-1. Install Claude Code:
+## 验证
 
-    **MacOS/Linux (Recommended):**
-    ```bash
-    curl -fsSL https://claude.ai/install.sh | bash
-    ```
-
-    **Homebrew (MacOS/Linux):**
-    ```bash
-    brew install --cask claude-code
-    ```
-
-    **Windows (Recommended):**
-    ```powershell
-    irm https://claude.ai/install.ps1 | iex
-    ```
-
-    **WinGet (Windows):**
-    ```powershell
-    winget install Anthropic.ClaudeCode
-    ```
-
-    **NPM (Deprecated):**
-    ```bash
-    npm install -g @anthropic-ai/claude-code
-    ```
-
-2. Navigate to your project directory and run `claude`.
-
-## Plugins
-
-This repository includes several Claude Code plugins that extend functionality with custom commands and agents. See the [plugins directory](./plugins/README.md) for detailed documentation on available plugins.
-
-## Reporting Bugs
-
-We welcome your feedback. Use the `/bug` command to report issues directly within Claude Code, or file a [GitHub issue](https://github.com/anthropics/claude-code/issues).
-
-## Connect on Discord
-
-Join the [Claude Developers Discord](https://anthropic.com/discord) to connect with other developers using Claude Code. Get help, share feedback, and discuss your projects with the community.
-
-## Data collection, usage, and retention
-
-When you use Claude Code, we collect feedback, which includes usage data (such as code acceptance or rejections), associated conversation data, and user feedback submitted via the `/bug` command.
-
-### How we use your data
-
-See our [data usage policies](https://code.claude.com/docs/en/data-usage).
-
-### Privacy safeguards
-
-We have implemented several safeguards to protect your data, including limited retention periods for sensitive information, restricted access to user session data, and clear policies against using feedback for model training.
-
-For full details, please review our [Commercial Terms of Service](https://www.anthropic.com/legal/commercial-terms) and [Privacy Policy](https://www.anthropic.com/legal/privacy).
+```bash
+npm run check:dev-gates
+```

@@ -14,7 +14,7 @@ function looksLikeActiveChainJson(obj: unknown): boolean {
 }
 
 /**
- * Cursor 写盘契约：须显式 `path` + `content`|`contents`。
+ * 写盘契约：须显式 `path` + `content`|`contents`。
  * 禁止用 file/filePath 别名猜字段；禁止缺 path 时发明路径。
  */
 function normalizeWorkspaceWriteItem(item: unknown): { path: string; content: string } | null {
@@ -177,7 +177,7 @@ function parseJsonAllowingRawNewlines(chunk: string): unknown | null {
 
 /**
  * 每个 workspace-write 围栏：整段起止下标（含围栏）+ JSON 文本。
- * Cursor 契约：仅接受 JSON `{"path","content"|"contents"}`（与 server/workspace-write.cjs 同序：先 JSON 状态机，再认闭合围栏，避免 content 内 ``` 误截断）。
+ * 写盘契约：仅接受 JSON `{"path","content"|"contents"}`（与 server/workspace-write.cjs 同序：先 JSON 状态机，再认闭合围栏，避免 content 内 ``` 误截断）。
  * YAML `path:/content:`、裸 Markdown、缺 path → 不产出可写项（硬失败，不猜路径、不硬编码 docs/*.md）；仍记起止以便剥离。
  */
 function findWorkspaceWriteBlocks(
@@ -420,7 +420,7 @@ export type IngestWorkspaceWriteResult = {
 };
 
 /**
- * 单聊回复后处理（Cursor 对齐）：
+ * 单聊回复后处理：
  * - 仅当显式 allowApply:true 时自动落盘（调用方必须传回合策略）
  * - 未传 allowApply 时默认不写，避免 Ask/问答误落盘
  * - 失败不吞掉：返回 error，由调用方硬失败（禁止静默当成功）
@@ -475,7 +475,7 @@ export async function ingestWorkspaceWritesDetailed(
       .map((i) => i.path.replace(/\\/g, "/"))
       .filter((p) => !writtenSet.has(p));
     if (written.length) {
-      // 成功不 toast（对齐 Cursor：以 Diff 卡为准）；失败由 error 字段上报
+      // 成功不 toast（以 Diff 卡为准）；失败由 error 字段上报
       void onToast;
       return {
         text: collapseWorkspaceWriteForHistory(assistantText, written),
@@ -518,7 +518,7 @@ export async function ingestWorkspaceWritesDetailed(
 }
 
 /**
- * 任务链/WBS 每步：仅当回合策略允许自动落盘时写盘（对齐 Cursor）。
+ * 任务链/WBS 每步：仅当回合策略允许自动落盘时写盘。
  * 优先 meta.allowAutoApply / displayLine→resolveTurnPolicy；禁止「仅 Agent 底栏就当可写」。
  * 仅合法 ```workspace-write``` JSON；无围栏不猜路径。
  */

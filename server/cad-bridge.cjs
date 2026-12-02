@@ -1762,7 +1762,7 @@ function orchestrationFile() {
 
 /**
  * 读取工作区交互模式（前端写入 .claudecode/interaction-mode.json）。
- * 对齐 Cursor：Ask / Plan / Agent；默认 ask（未落盘文件时不自动改仓）。
+ * Ask / Plan / Agent；默认 ask（未落盘文件时不自动改仓）。
  * 旧值 propose/manual → plan。
  */
 function readWorkspaceInteractionMode() {
@@ -1785,7 +1785,7 @@ function readWorkspaceInteractionMode() {
 }
 
 /**
- * 编排内 workspace-write（Cursor 对齐）：
+ * 编排内 workspace-write：
  * - agent：立即落盘
  * - plan：deferred，供 UI Accept
  * - ask：拒绝落盘（仍返回 pending 供展示剥离）
@@ -1823,7 +1823,7 @@ function applyWritesInWorkspace(items, writeMode) {
       return applyWorkspaceWriteFenceItems(workspaceDir, list)
     }
   }
-  // Plan：排队待 Accept / Build，不落盘（对齐 Cursor Plan）
+  // Plan：排队待 Accept / Build，不落盘
   const pending = []
   for (const it of list) {
     const p = typeof it?.path === 'string' ? it.path.trim().replace(/\\/g, '/') : ''
@@ -1897,7 +1897,7 @@ function createTrackingWorkspaceWriter(sessionPending, writeMode, sessionWritten
   }
 }
 
-/** 工作区底栏模式 → 落盘档（无回合策略时）；对齐 Cursor Ask/Plan/Agent */
+/** 工作区底栏模式 → 落盘档（无回合策略时）；Ask/Plan/Agent */
 function writeModeFromWorkspace() {
   const m = readWorkspaceInteractionMode()
   if (m === 'ask') return 'ask'

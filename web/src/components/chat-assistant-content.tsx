@@ -104,7 +104,7 @@ function DockTerminalOutputBlock({
           <pre className="workbench-code m-0 whitespace-pre-wrap break-words">{trimmed}</pre>
         </ChatDockCollapsible>
       ) : null}
-      {/* Cursor：成功不挂状态条；失败把真实错误收成一行红字，完整输出仍在正文 */}
+      {/* 成功不挂状态条；失败把真实错误收成一行红字，完整输出仍在正文 */}
       {failed ? (
         <div className="chat-terminal-output-fail" role="alert">
           {friendlyToolFailure(trimmed) || "Command failed"}
@@ -671,7 +671,7 @@ function useFileEditActions(opts: {
         await onContentPatch(next.replace(/\n{3,}/g, "\n\n").trim());
       void ws?.refreshFiles?.();
       void ws?.refreshDiff?.();
-      // Plan Accept：对齐 Cursor——挂方案底栏；Plan 模式再打开文件供审阅后 Build
+      // Plan Accept：挂方案底栏；Plan 模式再打开文件供审阅后 Build
       if (isPlanDocumentPath(edit.path)) {
         const { toastWorkspaceWriteSuccess } = await import("@/lib/toast-workspace-write");
         // 静默：方案挂底栏 Open/Build，不弹「已保留」
@@ -1001,7 +1001,7 @@ function AgentTodoProgress({
   paused?: boolean;
   running?: boolean;
 }) {
-  // Cursor：计划默认收起，只留一行计数；推进中有进行项时自动展开，手动切换优先。
+  // 计划默认收起，只留一行计数；推进中有进行项时自动展开，手动切换优先。
   const [manualOpen, setManualOpen] = useState<boolean | null>(null);
   if (!todos.length) return null;
   const completed = todos.filter((item) => item.status === "completed").length;
@@ -1110,7 +1110,7 @@ export function ChatAssistantContent({
   /** 持久化过程轨迹（优先于正文内 stream-events） */
   agentTurn?: AgentTurnMeta | null;
   running?: boolean;
-  /** 失败横幅已内联「继续此任务」chip（对齐 Cursor），不再重复渲染独立按钮 */
+  /** 失败横幅已内联「继续此任务」chip，不再重复渲染独立按钮 */
   resumeActionInline?: boolean;
 }) {
   // 旧回合 / CLI 报告：展示层再 shape（有 backend 或报告特征即可，不单靠当前 mode）
@@ -1223,7 +1223,7 @@ export function ChatAssistantContent({
     const seed = dedupeEditsByPath([...parsedEdits, ...fromTurn]);
     setEdits(seed);
     setRejectedPaths([]);
-    // Plan 产物出现即挂 Composer 底栏（对齐 Cursor 方案条，Accept 前也可 Open/Build）
+    // Plan 产物出现即挂 Composer 底栏
     const planHit = seed.find((e) => isPlanDocumentPath(e.path));
     if (planHit) {
       void import("@/lib/workbench-composer-turn-footer").then(({ trackComposerCanvasPlan }) => {

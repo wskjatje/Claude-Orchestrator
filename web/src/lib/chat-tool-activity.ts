@@ -1,6 +1,6 @@
 import { agentTraceToolLabel, isPlausibleWorkspaceRelPath } from "@/lib/compress-agent-display";
 
-/** 统一时间线标签：Explored / Edited / Ran（对齐 Cursor，不暴露内部工具名） */
+/** 统一时间线标签：Explored / Edited / Ran */
 export const TOOL_META: Record<string, { label: string }> = {
   Read: { label: "Read" },
   Glob: { label: "Glob" },
@@ -46,7 +46,7 @@ export function toolActivityLabel(name: string) {
   if (meta) return meta.label;
   if (/^mcp__/i.test(n)) return `MCP · ${n.slice(5).replace(/__/g, " / ")}`;
   // Host 内部工具名（delete_file / todo_write / read_file…）不得直接出现在时间线，
-  // 统一收敛到 Cursor 的 Explored / Edited / Ran / Deleted 词汇。
+  // 统一收敛到 Explored / Edited / Ran / Deleted 词汇。
   const canonical = agentTraceToolLabel(n);
   const canonicalMeta = TOOL_META[canonical] ?? TOOL_META[canonical.toLowerCase()];
   if (canonicalMeta) return canonicalMeta.label;
@@ -61,7 +61,7 @@ export function friendlyToolFailure(output: string): string {
   if (/上一次编辑失败后尚未重新读取真实文件/.test(raw)) {
     return "上一次编辑失败，已暂停后续写入并等待重新读取原文件";
   }
-  // 优先挑真正的错误行（Cursor 的错误条只显示原因，不回显命令行）
+  // 优先挑真正的错误行（的错误条只显示原因，不回显命令行）
   const lines = raw
     .split(/\r?\n/)
     .map((l) => l.trim())

@@ -6,7 +6,7 @@ type AgentFixHandler = (snippet: string) => void;
 
 let handler: AgentFixHandler | null = null;
 
-/** 终端选区像失败/报错输出（对齐 Cursor「Fix with Agent」） */
+/** 终端选区像失败/报错输出 */
 export function looksLikeTerminalFailure(text: string): boolean {
   const t = String(text || "").trim();
   if (!t || t.length < 8) return false;

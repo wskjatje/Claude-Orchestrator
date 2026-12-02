@@ -54,5 +54,5 @@ export function initWorkbenchBottomPanels() {
   initialized = true;
   initKnownPorts();
   installDebugConsoleCapture();
-  appendOutput("workbench", "Claude Orchestrator 已就绪");
+  appendOutput("workbench", "知构工作台已就绪");
 }

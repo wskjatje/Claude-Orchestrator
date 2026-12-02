@@ -73,7 +73,7 @@ function stripInlineLatex(text) {
   return t
 }
 
-/** 去掉直聊文末「下一步 / 切模式 / 征求确认」推销（对齐 Cursor 收尾） */
+/** 去掉直聊文末「下一步 / 切模式 / 征求确认」推销 */
 function stripDirectChatUpsellTail(text) {
   let t = String(text || '')
   // --- + 引用块收尾
@@ -89,7 +89,7 @@ function stripDirectChatUpsellTail(text) {
 }
 
 /**
- * 把模型爱写的「## 1 / - **小标题**：」百科体压成 Cursor Ask：结论 + 扁平 1.–6.
+ * 把层级过多的回答整理成只读问答：结论 + 扁平 1.–6.
  * 仅当已出现分节或重嵌套时改写；已是扁平编号则只去掉孤零 ## 结论。
  * @param {string} text
  * @returns {string}

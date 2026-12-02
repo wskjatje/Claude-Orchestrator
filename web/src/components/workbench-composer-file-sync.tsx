@@ -139,7 +139,7 @@ export function WorkbenchComposerFileSync() {
               toast.error(e instanceof Error ? e.message : "全部拒绝失败");
             }
           }
-          // 3) 已写盘 → 检查点/git 还原（对齐 Cursor Undo All）
+          // 3) 已写盘 → 检查点/git 还原
           if (diskPaths.length) {
             const n = await undoWrittenPathsOnDisk(
               ws.workspaceRoot,

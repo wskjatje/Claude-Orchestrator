@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { Save, Download, Upload, GitBranch, Settings, X, FolderInput } from "lucide-react";
@@ -14,6 +14,7 @@ import { useDesktopGate } from "@/hooks/desktop-ready";
 import { getDesktop } from "@/lib/desktop-api";
 import { cn } from "@/lib/utils";
 import {
+  pageTitle,
   BRIDGE_OFFLINE_BANNER,
   GIT_PUSH_HINT,
   GIT_PUSH_HINT_DETAIL,
@@ -21,7 +22,6 @@ import {
   GIT_PUSH_REASON_LABEL,
   GIT_PUSH_REASON_PLACEHOLDER,
   GIT_PUSH_REASON_REQUIRED,
-  PAGE_DESC,
 } from "@/lib/ui-copy";
 import { formatGitErrorMessage } from "@/lib/git-error-message";
 import {
@@ -38,7 +38,7 @@ export const Route = createFileRoute("/settings")({
     if (search.tab === "basic") return { tab: "basic" };
     return {};
   },
-  head: () => ({ meta: [{ title: "应用设置 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("应用设置") }] }),
   component: SettingsPage,
 });
 
@@ -64,60 +64,8 @@ function Section({
   );
 }
 
-function SettingsOverview({
-  workspacePath,
-  orchestrationMode,
-  modelLabel,
-}: {
-  workspacePath: string;
-  orchestrationMode: "claude-code" | "local-mcp";
-  modelLabel: string;
-}) {
-  const wsShort = workspacePath.length > 48 ? `…${workspacePath.slice(-44)}` : workspacePath;
-
-  return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-      <div className="rounded-xl border border-border bg-surface-elevated px-3 py-2.5 shadow-xs">
-        <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
-          工作区
-        </div>
-        <div
-          className="mt-0.5 truncate font-mono text-[11.5px] text-foreground"
-          title={workspacePath}
-        >
-          {wsShort}
-        </div>
-        <div className="mt-1 text-[10.5px] text-muted-foreground">
-          <Link to="/workspaces" className="underline hover:no-underline">
-            工作目录
-          </Link>
-        </div>
-      </div>
-      <div className="rounded-xl border border-border bg-surface-elevated px-3 py-2.5 shadow-xs">
-        <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
-          运行模式
-        </div>
-        <div className="mt-0.5 text-[13px] font-semibold text-foreground">
-          {orchestrationMode === "local-mcp" ? "本地 Ollama + MCP" : "Claude Code"}
-        </div>
-        <div className="mt-1 text-[10.5px] text-muted-foreground">聊天页切换</div>
-      </div>
-      <div className="rounded-xl border border-border bg-surface-elevated px-3 py-2.5 shadow-xs">
-        <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
-          默认模型
-        </div>
-        <div className="mt-0.5 truncate font-mono text-[12px] font-semibold text-foreground">
-          {modelLabel}
-        </div>
-        <div className="mt-1 text-[10.5px] text-muted-foreground">模型配置</div>
-      </div>
-    </div>
-  );
-}
-
 function SettingsPage() {
   const gate = useDesktopGate();
-  const desktopReady = gate.desktopReady;
   const desktop = gate.hasDesktop;
   const search = Route.useSearch();
   const settingsTab: "basic" | "advanced" = search.tab === "advanced" ? "advanced" : "basic";
@@ -127,62 +75,10 @@ function SettingsPage() {
       search: next === "advanced" ? { tab: "advanced" } : {},
     });
   };
-  const [workspacePath, setWorkspacePath] = useState("(未载入)");
-  const [modelSelect, setModelSelect] = useState("");
-  const [orchestrationModeSelect, setOrchestrationModeSelect] = useState<
-    "claude-code" | "local-mcp"
-  >("claude-code");
-
-  const refreshWorkspace = useCallback(async () => {
-    if (!desktopReady) return;
-    const api = getDesktop();
-    if (!api) return;
-    const p = await api.getWorkspace();
-    setWorkspacePath(p && p.trim() ? p.trim() : "（尚未选择）");
-  }, [desktopReady]);
-
-  const refreshSettingsSummary = useCallback(async () => {
-    if (!desktopReady) return;
-    const api = getDesktop();
-    if (!api) return;
-    const s = await api.getChatSettings();
-    setModelSelect(s.model || "");
-    setOrchestrationModeSelect(s.orchestrationMode === "local-mcp" ? "local-mcp" : "claude-code");
-  }, [desktopReady]);
-
-  useEffect(() => {
-    if (!desktopReady) return;
-    void (async () => {
-      await refreshWorkspace();
-      const api = getDesktop();
-      if (!api) return;
-      const s = await api.getChatSettings();
-      setOrchestrationModeSelect(s.orchestrationMode === "local-mcp" ? "local-mcp" : "claude-code");
-      setModelSelect(s.model || "");
-    })();
-  }, [desktopReady, refreshWorkspace]);
-
-  useEffect(() => {
-    if (!desktop) return;
-    void refreshWorkspace();
-  }, [desktop, refreshWorkspace]);
-
-  useEffect(() => {
-    if (!desktopReady) return;
-    const api = getDesktop();
-    if (!api?.onWorkspaceChanged) return;
-    return api.onWorkspaceChanged(() => void refreshWorkspace());
-  }, [desktopReady, refreshWorkspace]);
-
   return (
     <AppShell>
       <PageRoot>
-        <PageHeader
-          title="应用设置"
-          description={
-            settingsTab === "basic" ? PAGE_DESC.settings.basic : PAGE_DESC.settings.advanced
-          }
-        />
+        <PageHeader title="应用设置" />
         <DesktopGateBanner offlineCopy={BRIDGE_OFFLINE_BANNER} />
         <SettingsLayout
           nav={
@@ -204,13 +100,8 @@ function SettingsPage() {
         >
           {settingsTab === "basic" ? (
             <div className="space-y-5">
-              <SettingsOverview
-                workspacePath={workspacePath}
-                orchestrationMode={orchestrationModeSelect}
-                modelLabel={modelSelect || "—"}
-              />
               <UserPreferencesPanel disabled={gate.phase !== "ready"} />
-              <ModelsConnectionsPanel onSettingsUpdated={() => void refreshSettingsSummary()} />
+              <ModelsConnectionsPanel />
             </div>
           ) : null}
 
@@ -275,11 +166,6 @@ function SettingsAdvancedTab({ desktop }: { desktop: boolean }) {
         if (!s.gitUserName?.trim() && st.gitUserName) setGitUserName(st.gitUserName);
         if (!s.gitUserEmail?.trim() && st.gitUserEmail) setGitUserEmail(st.gitUserEmail);
       }
-      const configured =
-        Boolean(s.personalGithubRepo?.trim()) &&
-        Boolean(s.gitUserName?.trim()) &&
-        Boolean(s.gitUserEmail?.trim());
-      setConfigDrawerOpen(!configured);
     })();
   }, [desktop]);
 
@@ -689,14 +575,18 @@ function GitHubConfigDrawer({
   return (
     <div className="fixed inset-0 z-50 flex">
       <div className="flex-1 bg-foreground/25 backdrop-blur-sm" onClick={onClose} />
-      <div className="flex h-full max-h-screen w-full max-w-md flex-col border-l border-border bg-surface-elevated shadow-2xl">
+      <div
+        role="dialog"
+        aria-label="仓库配置"
+        className="flex h-full max-h-screen w-full max-w-md flex-col border-l border-border bg-surface-elevated shadow-2xl"
+      >
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-3">
           <div>
             <div className="text-[14px] font-semibold text-foreground">仓库配置</div>
-            <div className="text-[11px] text-muted-foreground">个人 push / pull 与 Git 身份</div>
           </div>
           <button
             type="button"
+            aria-label="关闭仓库配置"
             onClick={onClose}
             className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
           >

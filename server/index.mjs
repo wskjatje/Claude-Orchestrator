@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Claude Orchestrator Web Bridge
+ * 知构工作台本机服务
  * - HTTP RPC → window.desktop 垫片（WORKBENCH_HTTP_PORT）
  * - WebSocket → Bridge 状态 + 事件推送（WORKBENCH_WS_PORT）
  */

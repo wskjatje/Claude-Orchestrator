@@ -638,7 +638,7 @@ export function summaryEditForPath(
 }
 
 /**
- * 由持久化 before/after 补丁生成可展开 Diff 卡（对齐 Cursor Agent 反馈）
+ * 由持久化 before/after 补丁生成可展开 Diff 卡
  */
 export function editFromFilePatch(
   patch: {

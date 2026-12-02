@@ -1,7 +1,7 @@
 /**
  * 结构化会话 compact：窗口过大时用摘要替换旧 user/assistant，保留近 N 轮原文。
  * compact 管本会话；跨会话经验仍走 memory。
- * 对齐 Cursor：自动保近尾；手动 force 更狠；旧对话可归档供 read_file 回查。
+ * 自动保近尾；手动 force 更狠；旧对话可归档供 read_file 回查。
  */
 import fs from 'node:fs'
 import path from 'node:path'

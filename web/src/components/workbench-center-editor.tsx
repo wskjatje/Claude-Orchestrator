@@ -79,7 +79,7 @@ import { useWorkbenchComposerBridgeOptional } from "@/contexts/use-workbench-com
 import { fileIconClass, fileIconFor } from "@/lib/file-tree-icons";
 import { isBrowserTab, isFileTab, type WorkbenchEditorTab } from "@/types/workbench-editor";
 
-/** 对齐 Cursor 浏览器的缩放预设（50%–150%），默认 100% */
+/** 浏览器预设缩放（50%–150%），默认 100% */
 const BROWSER_ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5] as const;
 const BROWSER_ZOOM_DEFAULT = 1;
 
@@ -1107,7 +1107,7 @@ function BrowserTabContent({
   // native WebContentsView 不受 CSS invisible 影响：非活动页签必须关掉 visible，否则盖住其它页签点击
   const overlayVisible = active && !addressFocused && !showBlank && frameState !== "error";
 
-  // 对齐 Cursor：切走立刻隐藏 native view；切回等两帧布局后再 focus，避免旧 view 挡页签
+  // 切走立刻隐藏 native view；切回等两帧布局后再 focus，避免旧 view 挡页签
   useEffect(() => {
     if (iframeMode || !api) return;
     if (!overlayVisible) {
@@ -1239,7 +1239,7 @@ function BrowserTabContent({
             onFocus={(e) => {
               addressEditingRef.current = true;
               setAddressFocused(true);
-              // Cursor 行为：点进地址栏全选，直接输入新地址即可替换
+              // 点进地址栏全选，直接输入新地址即可替换
               e.currentTarget.select();
             }}
             onBlur={() => {

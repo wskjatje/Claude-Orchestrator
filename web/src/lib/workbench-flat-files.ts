@@ -32,7 +32,7 @@ export function rankFilePaths(paths: string[], query: string, limit = 80): strin
     else if (base.includes(q)) score = 500 - base.indexOf(q);
     else if (lower.includes(q)) score = 200 - lower.indexOf(q);
     else {
-      // 连续字符子序列（Cursor 式）
+      // 连续字符子序列
       let bi = 0;
       for (let i = 0; i < base.length && bi < q.length; i++) {
         if (base[i] === q[bi]) bi++;

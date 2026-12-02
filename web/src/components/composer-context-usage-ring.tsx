@@ -1,4 +1,4 @@
-/** Cursor 式上下文占用环：仅描边弧，百分比只在 title / aria。 */
+/** 上下文占用环：仅描边弧，百分比只在 title / aria。 */
 import { cn } from "@/lib/utils";
 
 const RING_SIZE = 18;

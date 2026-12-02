@@ -50,7 +50,7 @@ import {
 } from "@/lib/workbench-interaction-mode";
 import { setPlanBuildHandler, setTaskResumeHandler } from "@/lib/plan-build-request";
 import { setAgentFixHandler } from "@/lib/agent-fix-request";
-import { PLAN_BUILD_ASK_BLOCKED } from "@/lib/ui-copy";
+import { pageTitle, PLAN_BUILD_ASK_BLOCKED } from "@/lib/ui-copy";
 import { toast } from "sonner";
 import { toastWorkspaceWriteSuccess } from "@/lib/toast-workspace-write";
 import {
@@ -271,7 +271,7 @@ export const Route = createFileRoute("/")({
         ? search.claudeResume.trim()
         : undefined,
   }),
-  head: () => ({ meta: [{ title: "聊天 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("聊天") }] }),
   component: ChatPage,
 });
 
@@ -822,7 +822,7 @@ function ChatPage() {
         requestWorkbenchCommandPalette();
         return;
       }
-      // Cmd/Ctrl+P：转到文件（输入框内也允许，对齐 Cursor）
+      // Cmd/Ctrl+P：转到文件（输入框内也允许）
       if (mod && !ev.shiftKey && !ev.altKey && key === "p") {
         ev.preventDefault();
         requestWorkbenchQuickOpen();
@@ -851,7 +851,7 @@ function ChatPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // 活动栏切视图时确保左侧栏展开（Cursor：点 Explorer/Search/SCM 必须可见）
+  // 活动栏切视图时确保左侧栏展开
   useEffect(() => {
     return subscribeWorkbenchSideTab(() => {
       setLeftSidebarOpen(true);
@@ -1487,7 +1487,7 @@ function ChatPage() {
       }
 
       if (openUrl) {
-        // Cursor 行为：预览地址在工作台内嵌浏览器中打开
+        // 预览地址在工作台内嵌浏览器中打开
         const opened = openWorkbenchBrowserUrl(openUrl);
         if (!opened) {
           try {
@@ -2626,7 +2626,7 @@ function ChatPage() {
     setEditHistoryIndex(null);
     editHistoryIndexRef.current = null;
     setEditComposer(null);
-    // 已发起退回（检查点已存）：取消编辑 = 终止退回，把后续消息接回去（对齐 Cursor）
+    // 已发起退回（检查点已存）：取消编辑 = 终止退回，把后续消息接回去
     const cp = loadSessionHistoryCheckpoint(sessionId);
     if (cp?.sessionId === sessionId && Array.isArray(cp.discarded) && cp.discarded.length > 0) {
       void (async () => {

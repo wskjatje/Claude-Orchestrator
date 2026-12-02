@@ -2,7 +2,6 @@ import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
-import { InfoHint } from "@/components/info-hint";
 import { PageContent, PageRoot, PageSection, SinglePaneLayout } from "@/components/page-layout";
 import { Clock, FolderTree, FolderOpen, Trash2, X } from "lucide-react";
 import { useDesktopReady, useHasDesktop } from "@/hooks/desktop-ready";
@@ -15,15 +14,14 @@ import {
 } from "@/lib/workspace-history";
 import { cn } from "@/lib/utils";
 import {
-  PAGE_DESC,
+  pageTitle,
   WORKSPACE_API_MISSING,
   WORKSPACE_BROWSE_HINT,
   WORKSPACE_HISTORY_API_OFFLINE,
-  WORKSPACE_HISTORY_HINT,
 } from "@/lib/ui-copy";
 
 export const Route = createFileRoute("/workspaces")({
-  head: () => ({ meta: [{ title: "工作目录 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("工作目录") }] }),
   component: WorkspacesPage,
 });
 
@@ -129,7 +127,7 @@ function WorkspacesPage() {
   return (
     <AppShell>
       <PageRoot>
-        <PageHeader title="工作目录" description={PAGE_DESC.workspaces} />
+        <PageHeader title="工作目录" />
         <SinglePaneLayout>
           <PageContent className="space-y-4">
             {desktopReady && !desktop && (
@@ -148,7 +146,7 @@ function WorkspacesPage() {
               </div>
             ) : null}
 
-            <PageSection title="当前工作区" hint={<InfoHint>唯一修改入口</InfoHint>}>
+            <PageSection title="当前工作区">
               <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
                 <div className="flex items-start gap-2 rounded-lg border border-border bg-surface px-3 py-2.5">
                   <FolderTree className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -185,7 +183,7 @@ function WorkspacesPage() {
               </div>
             </PageSection>
 
-            <PageSection title="打开记录" hint={<InfoHint>{WORKSPACE_HISTORY_HINT}</InfoHint>}>
+            <PageSection title="打开记录">
               {!history.length ? (
                 <div className="rounded-lg border border-dashed border-border bg-surface/50 px-4 py-8 text-center text-[12px] text-muted-foreground">
                   暂无记录，选择工作区后自动记录。

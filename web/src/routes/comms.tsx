@@ -16,23 +16,19 @@ import {
   X,
   Search,
 } from "lucide-react";
-import { InfoHint } from "@/components/info-hint";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
 import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import { toast } from "sonner";
 import {
+  pageTitle,
   BRIDGE_OFFLINE_BANNER,
   BRIDGE_OFFLINE_TOAST,
   DESKTOP_HYDRATING,
   EMPTY_STATE_OFFLINE,
-  MCP_EMPTY_ACTION_HINT,
-  MCP_EMPTY_BANNER,
-  MCP_INFO_HINT,
   MSG_API_NOT_READY,
   MSG_API_OUTDATED,
-  PAGE_DESC,
 } from "@/lib/ui-copy";
 import {
   MCP_PRESETS,
@@ -45,7 +41,7 @@ import {
 } from "@/lib/mcp-presets";
 
 export const Route = createFileRoute("/comms")({
-  head: () => ({ meta: [{ title: "MCP 服务器 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("MCP 服务器") }] }),
   component: McpPage,
 });
 
@@ -626,7 +622,6 @@ function McpPage() {
       <PageRoot>
         <PageHeader
           title="MCP 服务器"
-          description={PAGE_DESC.comms}
           actions={
             <>
               <button
@@ -662,7 +657,7 @@ function McpPage() {
                       ? createGate.blockHint
                       : workspaceMcp.path
                         ? `导入 ${workspaceMcp.path}（${workspaceMcp.count} 个）`
-                        : undefined
+                        : "导入工作区 .mcp.json 到本机配置"
                   }
                   onClick={() => void importFromWorkspace()}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium transition hover:bg-secondary disabled:opacity-40"
@@ -673,15 +668,11 @@ function McpPage() {
                     : `从工作区导入${workspaceMcp.count ? ` ${workspaceMcp.count}` : ""}`}
                 </button>
               ) : null}
-              {MCP_INFO_HINT ? <InfoHint side="left">{MCP_INFO_HINT}</InfoHint> : null}
             </>
           }
         />
 
         <DesktopGateBanner offlineCopy={BRIDGE_OFFLINE_BANNER} />
-        {gate.hasDesktop && !localErr && rows.length === 0 && !loading ? (
-          <PageBanner>{MCP_EMPTY_BANNER}</PageBanner>
-        ) : null}
         {localErr ? (
           <PageBanner className="border-destructive/30 bg-destructive/10 text-destructive">
             读取配置失败：{localErr}
@@ -709,9 +700,9 @@ function McpPage() {
                 className="h-8 w-full rounded-lg border border-border bg-surface pl-9 pr-3 text-[12.5px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
-            <span className="text-[12px] text-muted-foreground">
-              已配置 <b className="text-foreground">{filtered.length}</b> 个
-            </span>
+            {q.trim() && (
+              <span className="text-xs text-muted-foreground">{filtered.length} 个匹配结果</span>
+            )}
           </div>
 
           {filtered.length === 0 && !loading ? (
@@ -726,37 +717,6 @@ function McpPage() {
                       : EMPTY_STATE_OFFLINE
                     : "没有匹配结果"}
               </p>
-              {!(gate.phase === "offline" && rows.length === 0) ? (
-                <p className="mt-1 text-[12px] text-muted-foreground">
-                  {rows.length === 0
-                    ? createGate.canAct
-                      ? MCP_EMPTY_ACTION_HINT
-                      : ""
-                    : "试试调整搜索关键词"}
-                </p>
-              ) : null}
-              {rows.length === 0 && createGate.canAct ? (
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={openCreate}
-                    className="btn-gradient-primary inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[12.5px] font-semibold disabled:opacity-40"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> 添加 MCP
-                  </button>
-                  {workspaceMcp.present ? (
-                    <button
-                      type="button"
-                      disabled={importingWorkspace}
-                      onClick={() => void importFromWorkspace()}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-4 py-2 text-[12.5px] font-medium transition hover:bg-secondary disabled:opacity-40"
-                      data-testid="mcp-import-workspace-empty"
-                    >
-                      {importingWorkspace ? "导入中…" : `从工作区导入 ${workspaceMcp.count}`}
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">

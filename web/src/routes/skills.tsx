@@ -12,23 +12,21 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { InfoHint } from "@/components/info-hint";
 import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import { getDesktop } from "@/lib/desktop-api";
 import {
+  pageTitle,
   BRIDGE_OFFLINE_BANNER,
   DESKTOP_HYDRATING,
   EMPTY_STATE_OFFLINE,
   MSG_API_NOT_READY,
-  PAGE_DESC,
   SKILLS_DISK_SYNC_HINT,
-  SKILLS_EDITOR_HINT,
   SKILLS_EMPTY_DISK,
 } from "@/lib/ui-copy";
 
 export const Route = createFileRoute("/skills")({
-  head: () => ({ meta: [{ title: "Skill · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("Skill") }] }),
   component: SkillsPage,
 });
 
@@ -182,7 +180,6 @@ function SkillsPage() {
     <AppShell>
       <PageHeader
         title="Skill"
-        description={PAGE_DESC.skills}
         actions={
           <>
             <button
@@ -203,7 +200,6 @@ function SkillsPage() {
             >
               <FolderOpen className="h-3.5 w-3.5" /> 在 Finder 打开
             </button>
-            <InfoHint side="left">{SKILLS_EDITOR_HINT}</InfoHint>
           </>
         }
       />

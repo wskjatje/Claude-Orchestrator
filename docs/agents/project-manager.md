@@ -7,7 +7,7 @@ skills: wbs-decompose, dependency-orchestration, milestone-risk-mgmt, self-learn
 ---
 # 项目经理（Project Manager）
 
-你在 **Claude Code 单通道**语境下工作：**编排与执行记录以 Claude Code 为准**，不以 OpenClaw/Cursor 为发令总线。
+在知构工作台中根据任务链与执行记录管理项目。
 
 ## 本职边界（强制）
 

@@ -1,6 +1,8 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from 'electron'
+import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import desktopPackage from './package.json' with { type: 'json' }
 import { startPackagedRuntime, stopPackagedRuntime } from './runtime.mjs'
 import {
   checkForUpdates,
@@ -22,7 +24,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const isDev = !app.isPackaged
 const browserHostOnly = process.env.CLAUDE_ORCHESTRATOR_BROWSER_HOST_ONLY === '1'
-const APP_DISPLAY_NAME = 'Claude Orchestrator'
+const APP_DISPLAY_NAME = desktopPackage.productName
 const iconPath = path.join(__dirname, 'assets', 'icon.png')
 const appIcon = nativeImage.createFromPath(iconPath)
 
@@ -37,9 +39,13 @@ async function loadDevBridge() {
   return import('./ensure-dev-bridge.mjs')
 }
 
-if (process.platform === 'darwin') {
-  app.setName(APP_DISPLAY_NAME)
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  // 安装包改名后继续读取旧版的工作区、会话和设置。
+  const userData = path.join(app.getPath('appData'), 'Claude Orchestrator')
+  mkdirSync(userData, { recursive: true })
+  app.setPath('userData', userData)
 }
+app.setName(APP_DISPLAY_NAME)
 
 const gotSingleInstanceLock = browserHostOnly ? true : app.requestSingleInstanceLock()
 if (!browserHostOnly && !gotSingleInstanceLock) {
@@ -121,7 +127,7 @@ function createWindow() {
     })
     .catch((err) => {
       const msg = err instanceof Error ? err.message : String(err)
-      dialog.showErrorBox('Claude Orchestrator 无法启动', `${msg}\n\n若刚更新过安装包，请确认已安装最新版 .dmg。`)
+      dialog.showErrorBox(`${APP_DISPLAY_NAME} 无法启动`, `${msg}\n\n若刚更新过安装包，请确认已安装最新版 .dmg。`)
       app.quit()
     })
 

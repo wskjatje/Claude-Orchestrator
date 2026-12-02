@@ -18,18 +18,16 @@ import {
   Save,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { InfoHint } from "@/components/info-hint";
 import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { getDesktop, hasDesktop } from "@/lib/desktop-api";
 import {
+  pageTitle,
   AGENTS_DISK_SYNC_HINT,
-  AGENTS_EDITOR_HINT,
   AGENTS_EMPTY_DISK,
   BRIDGE_OFFLINE_BANNER,
   DESKTOP_HYDRATING,
   EMPTY_STATE_OFFLINE,
   MSG_API_NOT_READY,
-  PAGE_DESC,
 } from "@/lib/ui-copy";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import { agentStemFromBasename } from "@/lib/agent-basename";
@@ -60,7 +58,7 @@ import {
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/agents")({
-  head: () => ({ meta: [{ title: "角色 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("角色") }] }),
   component: AgentsPage,
 });
 
@@ -556,7 +554,6 @@ function AgentsPage() {
     <AppShell>
       <PageHeader
         title="角色"
-        description={PAGE_DESC.agents}
         actions={
           <div className="flex max-w-full flex-wrap items-center gap-2">
             <button
@@ -597,7 +594,6 @@ function AgentsPage() {
             >
               <Plus className="h-3.5 w-3.5" /> 新建智能体
             </button>
-            {AGENTS_EDITOR_HINT ? <InfoHint side="left">{AGENTS_EDITOR_HINT}</InfoHint> : null}
           </div>
         }
       />

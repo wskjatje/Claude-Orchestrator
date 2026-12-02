@@ -1,18 +1,10 @@
+import { pageTitle } from "@/lib/ui-copy";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
-import {
-  GitBranch,
-  Loader,
-  RefreshCw,
-  AlertCircle,
-  ChevronDown,
-  ChevronUp,
-  BarChart3,
-} from "lucide-react";
+import { GitBranch, Loader, RefreshCw, AlertCircle } from "lucide-react";
 import { AppShell, PageHeader } from "@/components/app-shell";
-import { InfoHint } from "@/components/info-hint";
 import { OverviewBridgeBar } from "@/components/overview-bridge-bar";
 import { OverviewTodayKpis } from "@/components/overview-today-kpis";
 import { buildDesktopTodayKpis } from "@/lib/overview-kpis";
@@ -22,7 +14,6 @@ import { useDesktopReady } from "@/hooks/desktop-ready";
 import { getDesktop, hasDesktop } from "@/lib/desktop-api";
 import { getChatSessionsCache } from "@/lib/chat-sessions-store";
 import { formatChatModelOverviewDisplay, loadChatModelPools } from "@/lib/model-catalog";
-import { OVERVIEW_INFO_HINT, PAGE_DESC } from "@/lib/ui-copy";
 import { formatTokenCount, parseUsageRange, type UsageRangePreset } from "@/lib/usage-range";
 import { useGraphifyHealth } from "@/lib/use-graphify-status";
 import { cn } from "@/lib/utils";
@@ -35,7 +26,7 @@ export const Route = createFileRoute("/overview")({
   validateSearch: (search: Record<string, unknown>): OverviewSearch => ({
     range: parseUsageRange(search.range),
   }),
-  head: () => ({ meta: [{ title: "概览 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("概览") }] }),
   component: OverviewPage,
 });
 
@@ -54,17 +45,7 @@ function OverviewPage() {
   const [taskEnabled, setTaskEnabled] = useState(0);
   const [taskTotal, setTaskTotal] = useState(0);
   const { health: graphHealth, openGraph, openStatusGraph } = useGraphifyHealth();
-  const [nodeStatusCounts, setNodeStatusCounts] = useState<{
-    completed: number;
-    inProgress: number;
-    pending: number;
-    optimizable: number;
-    total: number;
-  } | null>(null);
-  /** 节点状态图为实验能力：默认折叠，展开后再拉取 */
-  const [showNodeStatusLab, setShowNodeStatusLab] = useState(false);
   const graphCardRef = useRef<HTMLDivElement>(null);
-  const detailRef = useRef<HTMLDivElement>(null);
 
   useGSAP(
     () => {
@@ -78,28 +59,6 @@ function OverviewPage() {
       }
     },
     { scope: graphCardRef },
-  );
-
-  // 节点状态统计：仅实验区展开后拉取（不占首屏）
-  useEffect(() => {
-    if (!showNodeStatusLab || !graphHealth.graphJson) return;
-    const api = getDesktop();
-    if (!api?.nodeStatus) return;
-    api
-      .nodeStatus()
-      .then((r) => {
-        if (r?.ok && r.counts) setNodeStatusCounts(r.counts);
-      })
-      .catch(() => {});
-  }, [showNodeStatusLab, graphHealth.graphJson]);
-
-  useGSAP(
-    () => {
-      if (showNodeStatusLab && detailRef.current) {
-        gsap.from(detailRef.current, { opacity: 0, height: 0, duration: 0.3, ease: "power2.out" });
-      }
-    },
-    { scope: detailRef, dependencies: [showNodeStatusLab] },
   );
 
   const loadMeta = useCallback(async () => {
@@ -297,13 +256,7 @@ function OverviewPage() {
 
   return (
     <AppShell>
-      <PageHeader
-        title="概览"
-        description={PAGE_DESC.overview || undefined}
-        actions={
-          OVERVIEW_INFO_HINT ? <InfoHint side="left">{OVERVIEW_INFO_HINT}</InfoHint> : undefined
-        }
-      />
+      <PageHeader title="概览" />
 
       <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 lg:px-7">
         <OverviewBridgeBar />
@@ -312,7 +265,7 @@ function OverviewPage() {
         <div
           ref={graphCardRef}
           className={cn(
-            "flex items-center justify-between rounded-xl border px-4 py-3 transition",
+            "flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 transition",
             graphHealth.graphJson
               ? "border-primary/15 bg-primary-soft/10"
               : "border-border/60 bg-muted/20",
@@ -352,7 +305,7 @@ function OverviewPage() {
               )}
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             <button
               type="button"
               onClick={openGraph}
@@ -361,6 +314,15 @@ function OverviewPage() {
             >
               打开图谱
             </button>
+            {graphHealth.graphJson && (
+              <button
+                type="button"
+                onClick={() => openStatusGraph()}
+                className="rounded-lg border border-border px-3 py-1.5 text-xs hover:bg-secondary"
+              >
+                查看节点状态
+              </button>
+            )}
           </div>
         </div>
 
@@ -370,92 +332,6 @@ function OverviewPage() {
           range={analyticsRange}
           onRangeChange={handleRangeChange}
         />
-
-        {graphHealth.graphJson ? (
-          <div className="mt-2">
-            <button
-              type="button"
-              onClick={() => setShowNodeStatusLab((v) => !v)}
-              className="flex w-full items-center justify-between rounded-lg border border-border/40 bg-muted/5 px-4 py-2 text-[12px] text-muted-foreground transition hover:bg-muted/15"
-            >
-              <span className="flex items-center gap-2">
-                <BarChart3 className="h-3.5 w-3.5" />
-                实验 · 节点状态图
-                {nodeStatusCounts ? (
-                  <span className="text-[11px] text-muted-foreground/60">
-                    （{nodeStatusCounts.total} 个节点）
-                  </span>
-                ) : null}
-              </span>
-              {showNodeStatusLab ? (
-                <ChevronUp className="h-3.5 w-3.5" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5" />
-              )}
-            </button>
-            {showNodeStatusLab && nodeStatusCounts ? (
-              <div
-                ref={detailRef}
-                className="mt-2 overflow-hidden rounded-lg border border-border/40 bg-muted/5 p-3"
-              >
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {(
-                    [
-                      {
-                        label: "已完成",
-                        color: "bg-emerald-500",
-                        count: nodeStatusCounts.completed,
-                        hash: "completed",
-                      },
-                      {
-                        label: "进行中",
-                        color: "bg-blue-500",
-                        count: nodeStatusCounts.inProgress,
-                        hash: "in-progress",
-                      },
-                      {
-                        label: "可优化",
-                        color: "bg-orange-500",
-                        count: nodeStatusCounts.optimizable,
-                        hash: "optimizable",
-                      },
-                      {
-                        label: "待处理",
-                        color: "bg-gray-400",
-                        count:
-                          nodeStatusCounts.total -
-                          nodeStatusCounts.completed -
-                          nodeStatusCounts.inProgress -
-                          nodeStatusCounts.optimizable,
-                        hash: "pending",
-                      },
-                    ] as const
-                  ).map((item) => (
-                    <button
-                      key={item.hash}
-                      type="button"
-                      onClick={() => openStatusGraph(item.hash)}
-                      className="flex flex-col items-center gap-1 rounded-lg border border-border/30 bg-background/50 p-3 transition hover:bg-accent/20"
-                    >
-                      <div className={`h-2.5 w-2.5 rounded-full ${item.color}`} />
-                      <span className="text-lg font-semibold">{item.count}</span>
-                      <span className="text-[11px] text-muted-foreground">{item.label}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-2 flex items-center justify-end">
-                  <button
-                    type="button"
-                    onClick={() => openStatusGraph()}
-                    className="inline-flex items-center gap-1 rounded-md border border-border/40 bg-muted/20 px-2.5 py-1 text-[11px] text-muted-foreground transition hover:bg-muted/30"
-                  >
-                    打开状态图谱
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
       </div>
     </AppShell>
   );

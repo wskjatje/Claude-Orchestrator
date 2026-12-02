@@ -86,7 +86,7 @@ function tryTerminalBlock(
       bodyLines.push(lines[i]!);
       i++;
     }
-    // 标题只留实际命令（对齐 Cursor 的 `>_ <command>`），去掉「终端」前缀
+    // 标题只留实际命令，去掉「终端」前缀
     const title = head
       .replace(/^【|】$/g, "")
       .replace(/^终端\s*/, "")

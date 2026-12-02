@@ -1,4 +1,3 @@
-import { TODAY_KPIS_DESC } from "@/lib/ui-copy";
 import { OverviewKpiCard, OverviewSection, OverviewStatLine } from "@/components/overview-ui";
 
 export type TodayKpiItem = {
@@ -15,7 +14,7 @@ type OverviewTodayKpisProps = {
 
 export function OverviewTodayKpis({ kpis }: OverviewTodayKpisProps) {
   return (
-    <OverviewSection title="运行概况" description={TODAY_KPIS_DESC}>
+    <OverviewSection title="运行概况">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((k) => (
           <OverviewKpiCard

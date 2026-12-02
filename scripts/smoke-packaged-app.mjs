@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DESKTOP = path.join(ROOT, 'desktop')
 const RELEASE = path.join(DESKTOP, 'release')
+const { productName } = JSON.parse(fs.readFileSync(path.join(DESKTOP, 'package.json'), 'utf8'))
+const appFilename = `${productName}.app`
 
 const FIXTURE_FILE = 'packaged-smoke.txt'
 const FIXTURE_TEXT = 'isolated packaged workspace\n'
@@ -27,8 +29,8 @@ function findApp() {
   const env = process.env.PACKAGED_APP?.trim()
   if (env && fs.existsSync(env)) return env
   for (const c of [
-    path.join(RELEASE, 'mac-arm64', 'Claude Orchestrator.app'),
-    path.join(RELEASE, 'mac', 'Claude Orchestrator.app'),
+    path.join(RELEASE, 'mac-arm64', appFilename),
+    path.join(RELEASE, 'mac', appFilename),
   ]) {
     if (fs.existsSync(c)) return c
   }
@@ -342,7 +344,7 @@ async function smokeGui(bin, logFd, logPath, profile, workspace) {
 
 const appPath = findApp()
 if (!appPath) {
-  console.error('[smoke] 未找到 Claude Orchestrator.app')
+  console.error(`[smoke] 未找到 ${appFilename}`)
   process.exit(1)
 }
 

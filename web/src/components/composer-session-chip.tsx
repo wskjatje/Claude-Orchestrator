@@ -32,7 +32,7 @@ import { CONTENT_LOADING } from "@/lib/ui-copy";
 import { cn } from "@/lib/utils";
 
 const AUTO_AGENT_VALUE = "";
-/** 与 cycleWorkbenchInteractionMode 同序（Cursor：Agent → Plan → Ask） */
+/** 与 cycleWorkbenchInteractionMode 同序（Agent → Plan → Ask） */
 const MODES: WorkbenchInteractionMode[] = ["agent", "plan", "ask"];
 
 type AgentRow = {

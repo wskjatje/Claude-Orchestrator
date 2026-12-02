@@ -17,7 +17,6 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { SkillStemMultiSelect } from "@/components/skill-stem-multi-select";
-import { InfoHint } from "@/components/info-hint";
 import { RequiredMark } from "@/components/required-mark";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
@@ -53,14 +52,12 @@ import {
 import { syncOfficialGenericChains } from "@/lib/sync-official-chains";
 import { toast } from "sonner";
 import {
+  pageTitle,
   BRIDGE_OFFLINE_BANNER,
   BRIDGE_OFFLINE_TOAST,
-  CHAINS_EMPTY_ACTION_HINT,
-  CHAINS_INFO_HINT,
   DESKTOP_HYDRATING,
   EMPTY_STATE_OFFLINE,
   MSG_API_NOT_READY,
-  PAGE_DESC,
 } from "@/lib/ui-copy";
 import { AgentStemCombobox } from "@/components/agent-stem-combobox";
 import { McpNameMultiSelect } from "@/components/mcp-name-multi-select";
@@ -84,7 +81,7 @@ import {
 } from "@/lib/agent-skill-defaults";
 
 export const Route = createFileRoute("/chains")({
-  head: () => ({ meta: [{ title: "任务链 · Claude Orchestrator" }] }),
+  head: () => ({ meta: [{ title: pageTitle("任务链") }] }),
   validateSearch: (search: Record<string, unknown>) => ({
     q: typeof search.q === "string" ? search.q : "",
   }),
@@ -986,7 +983,6 @@ function ChainsPage() {
     <AppShell>
       <PageHeader
         title="任务链"
-        description={PAGE_DESC.chains}
         actions={
           <>
             <button
@@ -1007,7 +1003,6 @@ function ChainsPage() {
             >
               <RefreshCw className={cn("h-3.5 w-3.5", listLoading && "animate-spin")} /> 刷新
             </button>
-            {CHAINS_INFO_HINT ? <InfoHint side="left">{CHAINS_INFO_HINT}</InfoHint> : null}
           </>
         }
       />
@@ -1064,18 +1059,6 @@ function ChainsPage() {
                   ? EMPTY_STATE_OFFLINE
                   : "无匹配的任务链"}
             </p>
-            {gate.phase === "ready" ? (
-              <p className="mt-1 text-[12px] text-muted-foreground">{CHAINS_EMPTY_ACTION_HINT}</p>
-            ) : null}
-            {createGate.canAct ? (
-              <button
-                type="button"
-                onClick={openAddModal}
-                className="btn-gradient-primary mt-4 inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-[12.5px] font-semibold disabled:opacity-40"
-              >
-                <Plus className="h-3.5 w-3.5" /> 添加任务链
-              </button>
-            ) : null}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">

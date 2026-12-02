@@ -1,5 +1,5 @@
 /**
- * Agent 写盘补丁：写前/写后真相源（对齐 Cursor Diff 卡）。
+ * Agent 写盘补丁：写前/写后真相源。
  * 过大文件可省略 before/after 正文，Undo 仍靠本会话 checkpoint。
  */
 

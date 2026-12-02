@@ -428,7 +428,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** 与 Cursor 一致：把启动命令放进底部集成终端执行，进程与输出都留在终端里。 */
+/** 把启动命令放进底部集成终端执行，进程与输出都留在终端里。 */
 function planToTerminalCommand(plan: ProjectRunPlan): string {
   const explicit = plan.terminalCommand?.trim();
   if (explicit) return explicit;
@@ -633,7 +633,7 @@ async function runProjectFromChatInner(
     return { ok: false, displayText: formatTerminalRunFailedReply(plan) };
   }
 
-  // "运行项目" — 优先在底部集成终端执行（Cursor 风格：命令、进程、输出都可见）
+  // "运行项目" — 优先在底部集成终端执行，命令、进程和输出都在终端里
   if (runProject) {
     // 静态 HTML → 本地静态服务
     if (plan.kind === "static" && plan.entryRel) {

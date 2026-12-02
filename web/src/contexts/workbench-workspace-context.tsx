@@ -808,7 +808,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
 
     const offDesktop = api.onDesktopOpenBrowser?.((detail) => openFromDetail(detail));
     const offBridge = onBridgeEvent("desktop:openBrowser", openFromDetail);
-    // 聊天里点击本机地址 / 「运行项目」成功 → 在工作台内嵌浏览器打开（Cursor 行为）
+    // 聊天里点击本机地址 / 「运行项目」成功 → 在工作台内嵌浏览器打开
     const offLocalOpen = onWorkbenchBrowserOpen((url) => {
       if (!url || isBlankBrowserUrl(url)) return;
       openBrowserTab(sanitizeBrowserNavigationUrl(url));

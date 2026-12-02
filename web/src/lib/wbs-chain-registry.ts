@@ -51,7 +51,7 @@ export function buildWbsMarkdownFromChainState(
   const lines = [
     `# ${title}`,
     "",
-    opts?.sourceNote ?? "由 Claude Orchestrator 根据项目经理 WBS 自动生成。",
+    opts?.sourceNote ?? "由知构工作台根据项目经理 WBS 自动生成。",
     "",
     "| 任务编号 | 工作摘要 | 执行 Agent |",
     "| --- | --- | --- |",

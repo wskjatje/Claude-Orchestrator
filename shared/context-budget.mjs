@@ -13,7 +13,7 @@
  */
 export const COMPACT_CHAR_THRESHOLD = 64_000
 export const COMPACT_TOKEN_THRESHOLD = 16_000
-/** 大窗口（>16k）对齐 Cursor：约 80% 再压 */
+/** 大窗口（>16k）：约 80% 再压 */
 export const COMPACT_TRIGGER_RATIO = 0.8
 /** 小窗口（≤16k，常见本地）：90%，减少半截任务被压掉 */
 export const COMPACT_TRIGGER_RATIO_SMALL = 0.9
@@ -88,7 +88,7 @@ export const PRIOR_MESSAGE_CHAR_CAP_DIRECT = 4_000
 export const TOOL_RESULT_KEEP_RECENT = 6
 
 /**
- * MCP → 模型（对齐 Cursor 动态发现）：
+ * MCP → 模型：
  * 全文进 .claudecode/mcp-tool-catalog；请求里短描述 + 参数 schema（仍可直接 tool_calls）。
  */
 export const MCP_TOOL_DESC_MAX = 96

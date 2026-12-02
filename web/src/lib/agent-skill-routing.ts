@@ -118,7 +118,7 @@ export function buildAgentRoutedInstruction(
 
   // 写盘细则以 turn-policy systemConstraint 为准；此处只提示勿伪称已落盘
   const writePolicy =
-    '【写盘·Cursor】仅当用户明确要求写/保存/生成文件时输出 ```workspace-write``` JSON（{"path":"...","content":"..."}；也接受 contents）。' +
+    '【写盘】仅当用户明确要求写/保存/生成文件时输出 ```workspace-write``` JSON（{"path":"...","content":"..."}；也接受 contents）。' +
     "禁止 YAML、禁止 ```json/裸 JSON 当写盘、禁止缺 path 猜 docs；无有效围栏勿声称已写入。回合策略见系统约束。";
 
   // 通用 Agent：无角色锁

@@ -21,7 +21,7 @@ export type WriteCloseLoopInput = {
   failed: string[];
   /**
    * Agent 自动写盘回合：必须至少成功写入 1 个文件。
-   * 对齐 Cursor：用户要执行/落盘却 0 文件 → 不算成功。
+   * 用户要执行/落盘却 0 文件 → 不算成功。
    */
   requireAppliedWrite?: boolean;
 };

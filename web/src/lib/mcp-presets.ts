@@ -103,7 +103,7 @@ export const MCP_PRESETS: McpPresetMeta[] = [
   {
     name: "external-apps",
     label: "外部应用",
-    desc: "打开 URL / 本机路径（系统默认应用）；标准 MCP，非 OpenClaw 渠道",
+    desc: "打开 URL / 本机路径（系统默认应用）",
     commandLine: MCP_PRESET_COMMAND_LINES["external-apps"],
   },
 ];

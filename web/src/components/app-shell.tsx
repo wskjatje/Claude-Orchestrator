@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
-  BookOpen,
   Bot,
   CircleHelp,
   Clock,
@@ -31,16 +30,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { APP_NAME, SETTINGS_ADVANCED_LINKS, SETTINGS_EXPERIMENTAL_LINKS } from "@/lib/ui-copy";
+import { APP_NAME, BRIDGE_OFFLINE_BANNER, BRIDGE_OFFLINE_LEGACY } from "@/lib/ui-copy";
 import { useBridge } from "@/hooks/use-bridge";
 import { useDesktopReady } from "@/hooks/desktop-ready";
 import { useOrchestrationExecution } from "@/hooks/orchestration-execution";
 import { hasDesktop, isWebBridge } from "@/lib/desktop-api";
-import { BRIDGE_OFFLINE_BANNER, BRIDGE_OFFLINE_LEGACY } from "@/lib/ui-copy";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { EMPTY_CHAT_SEARCH } from "@/lib/chat-route-search";
 import {
@@ -58,50 +54,29 @@ type NavItem = {
 };
 type NavGroup = { label: string; items: NavItem[] };
 
-const OPS_NAV_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
-  "/workspaces": FolderOpen,
-  "/overview": LayoutDashboard,
-  "/agents": Bot,
-  "/skills": Sparkles,
-  "/chains": Link2,
-  "/comms": Plug,
-  "/logs": ScrollText,
-  "/scheduled": Clock,
-  "/reports": FileText,
-};
-
-function opsNavItems(links: ReadonlyArray<{ to: string; label: string }>): NavItem[] {
-  return links.map((item) => ({
-    to: item.to,
-    label: item.label,
-    icon: OPS_NAV_ICONS[item.to] ?? FolderOpen,
-    ...(item.to === "/chains" ? { search: { q: "" } } : {}),
-  }));
-}
-
-/** 非工作台：产品页导航。编排入口跟在「聊天」后，不再嵌进设置页签。 */
-const groups: NavGroup[] = [
-  {
-    label: "",
-    items: [{ to: "/", label: "聊天", icon: MessageCircle }],
-  },
-  {
-    label: "编排与运维",
-    items: opsNavItems(SETTINGS_ADVANCED_LINKS),
-  },
-  {
-    label: "",
-    items: [
-      { to: "/settings", label: "应用设置", icon: Settings },
-      { to: "/help", label: "帮助", icon: BookOpen },
-    ],
-  },
+const operationsNav: NavItem[] = [
+  { to: "/workspaces", label: "工作目录", icon: FolderOpen },
+  { to: "/overview", label: "概览", icon: LayoutDashboard },
+  { to: "/agents", label: "角色", icon: Bot },
+  { to: "/skills", label: "Skill", icon: Sparkles },
+  { to: "/chains", label: "任务链", icon: Link2, search: { q: "" } },
+  { to: "/comms", label: "MCP 服务器", icon: Plug },
+  { to: "/scheduled", label: "定时任务", icon: Clock },
+  { to: "/reports", label: "执行日报", icon: FileText },
+  { to: "/logs", label: "日志", icon: ScrollText },
 ];
 
-const EXPERIMENTAL_NAV = opsNavItems(SETTINGS_EXPERIMENTAL_LINKS);
-const WORKBENCH_OPS_NAV = [...opsNavItems(SETTINGS_ADVANCED_LINKS), ...EXPERIMENTAL_NAV];
+const applicationNav: NavItem[] = [
+  { to: "/settings", label: "应用设置", icon: Settings },
+  { to: "/help", label: "帮助", icon: CircleHelp },
+];
 
-/** Cursor 活动栏：资源 / 搜索 / SCM / 大纲（不再用聊天气泡冒充工作台入口） */
+const groups: NavGroup[] = [
+  { label: "", items: [{ to: "/", label: "聊天", icon: MessageCircle }] },
+  { label: "编排与运维", items: operationsNav },
+  { label: "", items: applicationNav },
+];
+
 const WORKBENCH_ACTIVITY: {
   id: WorkbenchSideTabId;
   label: string;
@@ -111,11 +86,6 @@ const WORKBENCH_ACTIVITY: {
   { id: "search", label: "搜索", icon: Search },
   { id: "git", label: "源代码管理", icon: GitBranch },
   { id: "outline", label: "大纲（当前文件）", icon: ListTree },
-];
-
-const WORKBENCH_FOOTER_NAV: NavItem[] = [
-  { to: "/settings", label: "应用设置", icon: Settings },
-  { to: "/help", label: "帮助", icon: CircleHelp },
 ];
 
 export function AppShell({
@@ -136,7 +106,6 @@ export function AppShell({
   const { chainStatusBadge, chainRunning, syncExecutionState } = useOrchestrationExecution();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [opsMenuOpen, setOpsMenuOpen] = useState(false);
-  const [experimentalOpen, setExperimentalOpen] = useState(false);
   const workbench = variant === "workbench";
   const fillHeight = variant === "workbench" || variant === "fill";
   const sideTab = useSyncExternalStore(
@@ -179,10 +148,9 @@ export function AppShell({
             )}
             <span className="sr-only">{mobileNavOpen ? "关闭导航" : "打开导航"}</span>
           </button>
-          <AppLogo variant="mark" className="shrink-0 sm:hidden" />
-          <AppLogo variant="mark" className="hidden shrink-0 sm:block md:hidden" />
+          <AppLogo />
           <span
-            className="hidden truncate text-[11.5px] font-semibold tracking-tight text-foreground/90 md:inline sm:text-[12px]"
+            className="truncate text-[11.5px] font-semibold tracking-tight text-foreground/90 sm:text-[12px]"
             translate="no"
           >
             {APP_NAME}
@@ -235,14 +203,6 @@ export function AppShell({
             mobileNavOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
           )}
         >
-          {!workbench ? (
-            <div className="border-b border-sidebar-border/80 px-3 py-3 sm:px-4">
-              <AppLogo variant="sidebar" />
-            </div>
-          ) : (
-            <div className="hidden h-2 shrink-0 md:block" aria-hidden />
-          )}
-
           {workbench ? (
             <>
               <nav
@@ -265,7 +225,7 @@ export function AppShell({
                         aria-pressed={active}
                       >
                         <Icon className="app-nav-link__icon" aria-hidden />
-                        <span className="sr-only md:sr-only">{item.label}</span>
+                        <span className="sr-only">{item.label}</span>
                       </button>
                     );
                     return (
@@ -290,8 +250,7 @@ export function AppShell({
                               type="button"
                               className={cn(
                                 "app-nav-link app-nav-link--rail",
-                                WORKBENCH_OPS_NAV.some((n) => isActive(n.to)) &&
-                                  "app-nav-link--active",
+                                operationsNav.some((n) => isActive(n.to)) && "app-nav-link--active",
                               )}
                               aria-label="编排与运维"
                             >
@@ -308,12 +267,9 @@ export function AppShell({
                         side="right"
                         align="end"
                         sideOffset={8}
-                        className="min-w-44"
+                        className="max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-44 overflow-y-auto"
                       >
-                        <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
-                          编排与运维
-                        </DropdownMenuLabel>
-                        {opsNavItems(SETTINGS_ADVANCED_LINKS).map((item) => {
+                        {operationsNav.map((item) => {
                           const Icon = item.icon;
                           return (
                             <DropdownMenuItem key={item.to} asChild>
@@ -329,29 +285,10 @@ export function AppShell({
                             </DropdownMenuItem>
                           );
                         })}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
-                          实验
-                        </DropdownMenuLabel>
-                        {EXPERIMENTAL_NAV.map((item) => {
-                          const Icon = item.icon;
-                          return (
-                            <DropdownMenuItem key={item.to} asChild>
-                              <Link
-                                to={item.to}
-                                onClick={() => setMobileNavOpen(false)}
-                                className="flex cursor-pointer items-center gap-2"
-                              >
-                                <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                                {item.label}
-                              </Link>
-                            </DropdownMenuItem>
-                          );
-                        })}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </li>
-                  {WORKBENCH_FOOTER_NAV.map((item) => {
+                  {applicationNav.map((item) => {
                     const active = isActive(item.to);
                     const Icon = item.icon;
                     const link = (
@@ -364,7 +301,7 @@ export function AppShell({
                         )}
                       >
                         <Icon className="app-nav-link__icon" aria-hidden />
-                        <span className="sr-only md:sr-only">{item.label}</span>
+                        <span className="sr-only">{item.label}</span>
                       </Link>
                     );
                     return (
@@ -414,48 +351,6 @@ export function AppShell({
                   </ul>
                 </div>
               ))}
-              {EXPERIMENTAL_NAV.length > 0 ? (
-                <div className="mb-3">
-                  <button
-                    type="button"
-                    className="flex w-full cursor-pointer list-none items-center px-2 pb-1.5 pt-1 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-sidebar-foreground/40"
-                    aria-expanded={experimentalOpen}
-                    onClick={() => setExperimentalOpen((v) => !v)}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      实验
-                      {!experimentalOpen ? (
-                        <span className="font-normal normal-case tracking-normal text-sidebar-foreground/30">
-                          · 展开
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                  {experimentalOpen ? (
-                    <ul className="mt-1 space-y-1">
-                      {EXPERIMENTAL_NAV.map((item) => {
-                        const active = isActive(item.to);
-                        const Icon = item.icon;
-                        return (
-                          <li key={item.to}>
-                            <Link
-                              to={item.to}
-                              onClick={() => setMobileNavOpen(false)}
-                              className={cn(
-                                "app-nav-link text-muted-foreground",
-                                active && "app-nav-link--active",
-                              )}
-                            >
-                              <Icon className="app-nav-link__icon" aria-hidden />
-                              <span>{item.label}</span>
-                            </Link>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
-                </div>
-              ) : null}
             </nav>
           )}
 
@@ -491,15 +386,7 @@ export function AppShell({
   );
 }
 
-export function PageHeader({
-  title,
-  description,
-  actions,
-}: {
-  title: string;
-  description?: string;
-  actions?: React.ReactNode;
-}) {
+export function PageHeader({ title, actions }: { title: string; actions?: React.ReactNode }) {
   return (
     <div className="relative flex flex-col gap-3 border-b border-border bg-surface-elevated px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:px-6 sm:py-4 lg:px-7">
       {/* 底部渐变装饰线 */}
@@ -511,11 +398,6 @@ export function PageHeader({
         <h1 className="text-[16px] font-semibold tracking-tight text-foreground sm:text-[17px]">
           {title}
         </h1>
-        {description && (
-          <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground/80 sm:text-[12.5px]">
-            {description}
-          </p>
-        )}
       </div>
       {actions && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 [&>*]:max-w-full">{actions}</div>
