@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { getDesktop } from "@/lib/desktop-api";
-import { useDesktopReady } from "@/hooks/use-desktop-ready";
+import { useDesktopReady } from "@/hooks/desktop-ready";
 
 /** 订阅 Bridge 定时任务桌面通知 */
 export function SchedulerNotifications() {

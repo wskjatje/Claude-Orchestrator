@@ -20,7 +20,6 @@ export function appendAssistantStreamChunk<T extends StreamAppendMessage>(
   if (!last || last.role !== "assistant") return prev;
   // 已停止 / 错误气泡不再拼接 delta（避免 Thinking 已清后仍被流式刷回）
   if (last.requestError || last.content === STOPPED_PLACEHOLDER) return prev;
-  const nextContent =
-    last.content === WAITING_PLACEHOLDER ? chunk : `${last.content}${chunk}`;
+  const nextContent = last.content === WAITING_PLACEHOLDER ? chunk : `${last.content}${chunk}`;
   return [...prev.slice(0, -1), { ...last, content: nextContent }];
 }

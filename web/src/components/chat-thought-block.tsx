@@ -1,9 +1,6 @@
 import { useMemo, useState } from "react";
 import { ChatMarkdown } from "@/components/chat-markdown";
-import {
-  stripDsmlToolMarkup,
-  stripForceContinueMarkers,
-} from "@/lib/compress-agent-display";
+import { stripDsmlToolMarkup, stripForceContinueMarkers } from "@/lib/compress-agent-display";
 
 /** Cursor 式标题：`Thought` / `Thought 2s`，其余自定义标题原样保留 */
 function normalizeThoughtTitle(title: string): { head: string; hint: string } {

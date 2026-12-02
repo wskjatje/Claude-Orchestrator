@@ -102,6 +102,7 @@ const toolReply = (name, args, id) => new Response(JSON.stringify({
 try {
   let chatCall = 0
   let fullSchemaRepairRequestSeen = false
+  let explicitVerification = false
   globalThis.fetch = async (url) => {
     if (String(url).endsWith('/api/show')) {
       return new Response(JSON.stringify({
@@ -119,6 +120,9 @@ try {
     if (chatCall === 4) return toolReply('search_replace', {
       path: 'test.js', old_string: 'hello, Ada', new_string: 'bonjour, Ada', replaceAll: true,
     }, 'edit-test')
+    if (explicitVerification && chatCall === 5) {
+      return toolReply('run_command', { command: 'npm test' }, 'verify-explicit-command')
+    }
     return new Response(JSON.stringify({
       message: { role: 'assistant', content: '源码与原有测试已同步，验证通过。' }, done: true,
     }), { status: 200, headers: { 'content-type': 'application/json' } })
@@ -149,6 +153,23 @@ try {
     transactionVerifyIndex > testEditIndex,
     'deterministic verification must run only after all related writes finish',
   )
+
+  resetFixture()
+  chatCall = 0
+  explicitVerification = true
+  const explicit = await runHostAgentLoop({
+    model: 'fixture-tools:latest',
+    userLine: '把默认问候语改成 bonjour，同步更新对应测试。最后运行 npm test 核验。',
+    allowWrites: true,
+    autoApplyWrites: true,
+    interactionMode: 'agent',
+    maxTurns: 10,
+    requestId: 'fixture-verification-explicit-command',
+  })
+  assert.equal(explicit.ok, true, explicit.error)
+  assert.ok(explicit.toolTrace.some((item) =>
+    item.tool === 'run_command' && item.detail === 'npm test' && item.ok === true))
+  explicitVerification = false
 
   fs.rmSync(path.join(workspace, 'test.js'))
   fs.rmSync(path.join(workspace, 'package.json'))

@@ -29,7 +29,9 @@ export function OverviewSection({
       {(title || description || action) && (
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 px-5 py-4">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold tracking-tight text-foreground">{title}</h2>}
+            {title && (
+              <h2 className="text-sm font-semibold tracking-tight text-foreground">{title}</h2>
+            )}
             {description && (
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>
             )}
@@ -103,21 +105,24 @@ export function OverviewKpiCard({
         </div>
         {Icon && <Icon className={cn("h-4 w-4 shrink-0 opacity-60", iconClassName)} />}
       </div>
-      <div className={cn("mt-1.5 text-2xl font-semibold tracking-tight text-foreground", valueClassName)}>
+      <div
+        className={cn(
+          "mt-1.5 text-2xl font-semibold tracking-tight text-foreground",
+          valueClassName,
+        )}
+      >
         {value}
       </div>
-      {caption && <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground">{caption}</p>}
+      {caption && (
+        <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
+          {caption}
+        </p>
+      )}
     </div>
   );
 }
 
-export function OverviewStatLine({
-  items,
-  className,
-}: {
-  items: string[];
-  className?: string;
-}) {
+export function OverviewStatLine({ items, className }: { items: string[]; className?: string }) {
   return (
     <p className={cn("text-[11px] text-muted-foreground", className)}>
       {items.filter(Boolean).join(" · ")}
@@ -139,10 +144,7 @@ export function OverviewSegmented({
 }) {
   return (
     <div
-      className={cn(
-        "inline-flex rounded-lg bg-secondary/80 p-0.5",
-        size === "sm" && "rounded-md",
-      )}
+      className={cn("inline-flex rounded-lg bg-secondary/80 p-0.5", size === "sm" && "rounded-md")}
     >
       {options.map((opt) => (
         <button

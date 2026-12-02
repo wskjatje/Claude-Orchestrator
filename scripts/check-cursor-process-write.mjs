@@ -78,7 +78,7 @@ assert.match(activity, /toolActivityLabel\(tool \|\| name\)/, '工具标签统�
 assert.match(activity, /status === "fail" \? " failed"/, '编辑失败必须标明工具结果')
 assert.match(activity, /chat-tool-activity-error/, '失败工具必须直接展示真实输出')
 assert.match(activity, /Explored/, '已规范化的探索记录应折叠为执行过程')
-assert.match(activity, /Bridge 没有操作系统写权限/, 'EPERM 展示明确原因而非原始堆栈')
+assert.match(read('web/src/lib/chat-tool-activity.ts'), /Bridge 没有操作系统写权限/, 'EPERM 展示明确原因而非原始堆栈')
 
 const assistantContent = read('web/src/components/chat-assistant-content.tsx')
 assert.match(assistantContent, /中断时的任务.*当前任务/, '任务面板区分暂停时的任务与正在执行的任务')

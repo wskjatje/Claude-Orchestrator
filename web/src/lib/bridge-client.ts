@@ -40,7 +40,11 @@ class BridgeClient {
   connect() {
     if (typeof window === "undefined") return;
     if (this.destroyed) return;
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) return;
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+    )
+      return;
 
     this.setStatus("connecting");
     try {

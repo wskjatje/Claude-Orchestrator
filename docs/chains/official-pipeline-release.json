@@ -17,7 +17,7 @@
         "agentName": "qa-engineer",
         "taskId": "REL-0",
         "artifactPath": "docs/qa-report.md",
-        "instruction": "【Agent】global://qa-engineer（~/.claude/agents/qa-engineer.md）\n【输入】`docs/prd.md` + 待发布改动\n\n【任务】发布前回归与阻塞项清单\n\n【READ】Read upstream artifacts first (pre-injected): `docs/prd.md`, `docs/frontend-implementation.md`, `docs/api-summary.md`.\n\n【PATH】`docs/qa-report.md`\n【WRITE】须输出合法 ```workspace-write``` JSON：{\"path\":\"docs/qa-report.md\",\"content\":\"...\"}（也接受 contents；path 可改但必须显式）。无围栏则本步失败；系统不会猜路径、不会写默认 docs/chain-steps。\n【NO FAKE WRITE】无有效围栏勿声称已写入。\n\n【1】基于已注入工作区状态作答；禁止伪造不存在文件。\n【2】变更须经 ```workspace-write``` JSON 显式 path+content|contents；无围栏不落盘。\n【3】收尾 1～3 句；禁止下一步推销。",
+        "instruction": "【Agent】global://qa-engineer（~/.claude/agents/qa-engineer.md）\n【输入】`docs/prd.md` + 待发布改动\n\n【任务】发布前回归与阻塞项清单\n\n【READ】Read upstream artifacts first (pre-injected): `docs/prd.md`, `docs/frontend-implementation.md`, `docs/api-summary.md`.\n\n【PATH】`docs/qa-report.md`\n【WRITE】须输出合法 ```workspace-write``` JSON：{\"path\":\"docs/qa-report.md\",\"content\":\"...\"}（也接受 contents；path 可改但必须显式）。无围栏则本步失败；系统不会猜路径、不会写默认 docs/chain-steps。\n【NO FAKE WRITE】无有效围栏勿声称已写入。\n\n【规范】遵循链步通则（禁伪造文件；workspace-write 才落盘；收尾 1～3 句）。",
         "skills": [],
         "mcps": []
       },
@@ -25,7 +25,7 @@
         "agentName": "code-reviewer",
         "taskId": "REL-1",
         "artifactPath": "docs/code-review-report.md",
-        "instruction": "【Agent】global://code-reviewer（~/.claude/agents/code-reviewer.md）\n【输入】待发布 diff\n\n【任务】安全/正确性评审；阻塞项须修复建议\n\n【READ】Read upstream artifacts first (pre-injected): `docs/frontend-implementation.md`, `docs/api-summary.md`.\n\n【PATH】`docs/code-review-report.md`\n【WRITE】须输出合法 ```workspace-write``` JSON：{\"path\":\"docs/code-review-report.md\",\"content\":\"...\"}（也接受 contents；path 可改但必须显式）。无围栏则本步失败；系统不会猜路径、不会写默认 docs/chain-steps。\n【NO FAKE WRITE】无有效围栏勿声称已写入。\n\n【1】基于已注入工作区状态作答；禁止伪造不存在文件。\n【2】变更须经 ```workspace-write``` JSON 显式 path+content|contents；无围栏不落盘。\n【3】收尾 1～3 句；禁止下一步推销。",
+        "instruction": "【Agent】global://code-reviewer（~/.claude/agents/code-reviewer.md）\n【输入】待发布 diff\n\n【任务】安全/正确性评审；阻塞项须修复建议\n\n【READ】Read upstream artifacts first (pre-injected): `docs/frontend-implementation.md`, `docs/api-summary.md`.\n\n【PATH】`docs/code-review-report.md`\n【WRITE】须输出合法 ```workspace-write``` JSON：{\"path\":\"docs/code-review-report.md\",\"content\":\"...\"}（也接受 contents；path 可改但必须显式）。无围栏则本步失败；系统不会猜路径、不会写默认 docs/chain-steps。\n【NO FAKE WRITE】无有效围栏勿声称已写入。\n\n【规范】遵循链步通则（禁伪造文件；workspace-write 才落盘；收尾 1～3 句）。",
         "skills": [],
         "mcps": []
       },
@@ -33,7 +33,7 @@
         "agentName": "devops-engineer",
         "taskId": "REL-2",
         "artifactPath": "docs/release-plan.md",
-        "instruction": "【Agent】global://devops-engineer（~/.claude/agents/devops-engineer.md）\n【上下文】以当前工作区与用户本次对话中的需求为准；若工作区已有相关文档，优先阅读后再执行。\n\n【任务】发布步骤、回滚、监控与验证清单\n\n【READ】Read upstream artifacts first (pre-injected): `docs/architecture-note.md`, `docs/release-plan.md`.\n\n【PATH】`docs/release-plan.md`\n【WRITE】须输出合法 ```workspace-write``` JSON：{\"path\":\"docs/release-plan.md\",\"content\":\"...\"}（也接受 contents；path 可改但必须显式）。无围栏则本步失败；系统不会猜路径、不会写默认 docs/chain-steps。\n【NO FAKE WRITE】无有效围栏勿声称已写入。\n【CODE WRITE】业务代码 path 指向 src/（或仓库约定目录）；文档用建议 md 路径。\n\n【1】基于已注入工作区状态作答；禁止伪造不存在文件。\n【2】变更须经 ```workspace-write``` JSON 显式 path+content|contents；无围栏不落盘。\n【3】收尾 1～3 句；禁止下一步推销。",
+        "instruction": "【Agent】global://devops-engineer（~/.claude/agents/devops-engineer.md）\n【上下文】以当前工作区与用户本次对话中的需求为准；若工作区已有相关文档，优先阅读后再执行。\n\n【任务】发布步骤、回滚、监控与验证清单\n\n【READ】Read upstream artifacts first (pre-injected): `docs/architecture-note.md`, `docs/release-plan.md`.\n\n【PATH】`docs/release-plan.md`\n【WRITE】须输出合法 ```workspace-write``` JSON：{\"path\":\"docs/release-plan.md\",\"content\":\"...\"}（也接受 contents；path 可改但必须显式）。无围栏则本步失败；系统不会猜路径、不会写默认 docs/chain-steps。\n【NO FAKE WRITE】无有效围栏勿声称已写入。\n【CODE WRITE】业务代码 path 指向 src/（或仓库约定目录）；文档用建议 md 路径。\n\n【规范】遵循链步通则（禁伪造文件；workspace-write 才落盘；收尾 1～3 句）。",
         "skills": [],
         "mcps": []
       },
@@ -41,7 +41,7 @@
         "agentName": "project-manager",
         "taskId": "REL-3",
         "artifactPath": "docs/wbs.md",
-        "instruction": "【Agent】global://project-manager（~/.claude/agents/project-manager.md）\n【任务】复盘返工原因与可复用经验；建议更新 ~/.claude/memory/经验库.txt\n\n【READ】Read upstream artifacts first (pre-injected): `docs/prd.md`, `docs/sprint-backlog.md`.\n\n【PATH】`docs/wbs.md`\n【WRITE】须输出合法 ```workspace-write``` JSON：{\"path\":\"docs/wbs.md\",\"content\":\"...\"}（也接受 contents；path 可改但必须显式）。无围栏则本步失败；系统不会猜路径、不会写默认 docs/chain-steps。\n【NO FAKE WRITE】无有效围栏勿声称已写入。\n\n【1】基于已注入工作区状态作答；禁止伪造不存在文件。\n【2】变更须经 ```workspace-write``` JSON 显式 path+content|contents；无围栏不落盘。\n【3】收尾 1～3 句；禁止下一步推销。",
+        "instruction": "【Agent】global://project-manager（~/.claude/agents/project-manager.md）\n【任务】复盘返工原因与可复用经验；建议更新 ~/.claude/memory/经验库.txt\n\n【READ】Read upstream artifacts first (pre-injected): `docs/prd.md`, `docs/sprint-backlog.md`.\n\n【PATH】`docs/wbs.md`\n【WRITE】须输出合法 ```workspace-write``` JSON：{\"path\":\"docs/wbs.md\",\"content\":\"...\"}（也接受 contents；path 可改但必须显式）。无围栏则本步失败；系统不会猜路径、不会写默认 docs/chain-steps。\n【NO FAKE WRITE】无有效围栏勿声称已写入。\n\n【规范】遵循链步通则（禁伪造文件；workspace-write 才落盘；收尾 1～3 句）。",
         "skills": [
           "self_learning"
         ],

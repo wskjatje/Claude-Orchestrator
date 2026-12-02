@@ -1,15 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
-import {
-  Save,
-  Download,
-  Upload,
-  GitBranch,
-  Settings,
-  X,
-  FolderInput,
-} from "lucide-react";
+import { Save, Download, Upload, GitBranch, Settings, X, FolderInput } from "lucide-react";
 import { toast } from "sonner";
 import { InfoHint } from "@/components/info-hint";
 import { RequiredMark } from "@/components/required-mark";
@@ -18,7 +10,7 @@ import { UserPreferencesPanel } from "@/components/user-preferences-panel";
 import { DeployDialog } from "@/components/deploy-dialog";
 import { PageRoot, SettingsLayout, SettingsNavItem } from "@/components/page-layout";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
-import { useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopGate } from "@/hooks/desktop-ready";
 import { getDesktop } from "@/lib/desktop-api";
 import { cn } from "@/lib/utils";
 import {
@@ -32,6 +24,10 @@ import {
   PAGE_DESC,
 } from "@/lib/ui-copy";
 import { formatGitErrorMessage } from "@/lib/git-error-message";
+import {
+  isAutoSelfLearningEnabled,
+  setAutoSelfLearningEnabled,
+} from "@/lib/automated-self-learning";
 
 /** tab 可选：省略时等同 basic，避免全站 Link to="/settings" 被迫带 search */
 type SettingsSearch = { tab?: "basic" | "advanced" };
@@ -124,8 +120,7 @@ function SettingsPage() {
   const desktopReady = gate.desktopReady;
   const desktop = gate.hasDesktop;
   const search = Route.useSearch();
-  const settingsTab: "basic" | "advanced" =
-    search.tab === "advanced" ? "advanced" : "basic";
+  const settingsTab: "basic" | "advanced" = search.tab === "advanced" ? "advanced" : "basic";
   const navigate = useNavigate({ from: "/settings" });
   const setSettingsTab = (next: "basic" | "advanced") => {
     void navigate({
@@ -244,18 +239,18 @@ function SettingsAdvancedTab({ desktop }: { desktop: boolean }) {
   const [pushReason, setPushReason] = useState("");
   const [workspacePath, setWorkspacePath] = useState("");
   const [gitBusy, setGitBusy] = useState<
-    | "pullPersonal"
-    | "deployPersonal"
-    | "push"
-    | "commitBranch"
-    | "save"
-    | null
+    "pullPersonal" | "deployPersonal" | "push" | "commitBranch" | "save" | null
   >(null);
   const [gitStatus, setGitStatus] = useState<Awaited<
     ReturnType<NonNullable<ReturnType<typeof getDesktop>>["workbenchGitStatus"]>
   > | null>(null);
   const [configDrawerOpen, setConfigDrawerOpen] = useState(false);
   const [deployDialogOpen, setDeployDialogOpen] = useState(false);
+  const [autoSelfLearning, setAutoSelfLearning] = useState(false);
+
+  useEffect(() => {
+    setAutoSelfLearning(isAutoSelfLearningEnabled());
+  }, []);
 
   const refreshGitStatus = useCallback(async () => {
     const api = getDesktop();
@@ -468,6 +463,29 @@ function SettingsAdvancedTab({ desktop }: { desktop: boolean }) {
   return (
     <>
       <div className="max-w-2xl space-y-5">
+        <Section title="任务链复盘">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={autoSelfLearning}
+              disabled={!desktop}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setAutoSelfLearning(next);
+                setAutoSelfLearningEnabled(next);
+                toast.message(next ? "已开启任务链完成后自动复盘" : "已关闭自动复盘");
+              }}
+            />
+            <span className="min-w-0">
+              <span className="block text-[13px] font-medium">完成后自动复盘</span>
+              <span className="mt-0.5 block text-[11.5px] leading-relaxed text-muted-foreground">
+                链全部完成时按运行清单生成优化建议（默认关闭）
+              </span>
+            </span>
+          </label>
+        </Section>
+
         {/* ── 仓库摘要 ── */}
         <Section title="GitHub 同步">
           <div className="flex flex-wrap items-center justify-between gap-3">

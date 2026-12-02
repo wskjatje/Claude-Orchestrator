@@ -73,7 +73,13 @@ function LogBlock({ logs }: { logs: LogLine[] }) {
   return (
     <div className="max-h-[200px] overflow-y-auto rounded-lg border border-border bg-surface-elevated p-2.5 font-mono text-[11px] leading-relaxed text-foreground">
       {logs.map((line, i) => (
-        <div key={i} className={cn(line.startsWith("  ✓") && "text-success", line.startsWith("  ✗") && "text-destructive")}>
+        <div
+          key={i}
+          className={cn(
+            line.startsWith("  ✓") && "text-success",
+            line.startsWith("  ✗") && "text-destructive",
+          )}
+        >
           {line}
         </div>
       ))}
@@ -130,7 +136,9 @@ export function DeployDialog({
       } else if (!r.ok) {
         setSummary(`发现 ${r.summary.error} 项问题，${r.summary.warn} 项警告`);
       } else {
-        setSummary(r.summary.warn > 0 ? `全部通过（${r.summary.warn} 项警告）` : "全部通过，环境就绪");
+        setSummary(
+          r.summary.warn > 0 ? `全部通过（${r.summary.warn} 项警告）` : "全部通过，环境就绪",
+        );
       }
     } catch (e) {
       setPhase("done");
@@ -216,7 +224,9 @@ export function DeployDialog({
             <div
               className={cn(
                 "rounded-lg border px-3 py-2 text-[12px]",
-                error ? "border-destructive/25 bg-destructive/10 text-destructive" : "border-border/70 bg-secondary/30 text-foreground",
+                error
+                  ? "border-destructive/25 bg-destructive/10 text-destructive"
+                  : "border-border/70 bg-secondary/30 text-foreground",
               )}
             >
               {error ? (
@@ -274,7 +284,10 @@ export function DeployDialog({
                   {onReady ? (
                     <button
                       type="button"
-                      onClick={() => { onReady(); onOpenChange(false); }}
+                      onClick={() => {
+                        onReady();
+                        onOpenChange(false);
+                      }}
                       className="btn-gradient-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold"
                     >
                       <Play className="h-3.5 w-3.5" />

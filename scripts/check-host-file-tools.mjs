@@ -166,7 +166,7 @@ try {
   const planCtx = { ...ctx, mode: 'plan' }
   const planMove = await runTool('move_file', { from: 'src/a.txt', to: 'src/z.txt' }, planCtx)
   assert.equal(planMove.ok, false)
-  assert.equal(planMove.deferred, true)
+  assert.match(planMove.error, /Plan 只能审阅文本改动/)
 
   console.log('check-host-file-tools: ok')
 } finally {

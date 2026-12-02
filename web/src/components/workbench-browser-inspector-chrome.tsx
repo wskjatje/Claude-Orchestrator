@@ -1,8 +1,8 @@
 import { MousePointer2, PanelRight, TerminalSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useBrowserInspectorOptional } from "@/contexts/browser-inspector-context";
+import { useBrowserInspectorOptional } from "@/contexts/browser-inspector";
 import { isBrowserTab } from "@/types/workbench-editor";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 
 /** 浏览器标签激活时，在编辑器标签栏右侧展示检查器按钮 */
 export function WorkbenchBrowserInspectorChrome() {

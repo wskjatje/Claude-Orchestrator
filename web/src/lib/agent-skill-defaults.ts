@@ -18,8 +18,17 @@ export function dedupeSkillStems(stems: string[]): string[] {
   return out;
 }
 
-/** 某 Agent 默认关联的 Skill 文件 stem（优先 frontmatter，其次任务链预设，最后 agent stem） */
-export function skillFileStemsForAgent(agentStem: string, agentSkills?: string[]): string[] {
+/**
+ * 某 Agent 默认关联的 Skill 文件 stem。
+ * 优先用服务端下发的 resolvedSkills / frontmatter；本地 catalog 仅作离线兜底。
+ */
+export function skillFileStemsForAgent(
+  agentStem: string,
+  agentSkills?: string[],
+  resolvedSkills?: string[],
+): string[] {
+  const fromResolved = (resolvedSkills ?? []).map((s) => s.trim()).filter(Boolean);
+  if (fromResolved.length) return dedupeSkillStems(fromResolved);
   const fromAgent = (agentSkills ?? []).map((s) => s.trim()).filter(Boolean);
   if (fromAgent.length) return dedupeSkillStems(fromAgent);
   const preset = getAgentSkillToolBundle(agentStem)?.skillStems;
@@ -36,8 +45,9 @@ export function mergeAgentStepSkills(
   stepSkills: string[] = [],
   agentSkills?: string[],
   availableStems?: Set<string>,
+  resolvedSkills?: string[],
 ): string[] {
-  const base = skillFileStemsForAgent(agentStem, agentSkills);
+  const base = skillFileStemsForAgent(agentStem, agentSkills, resolvedSkills);
   const merged = dedupeSkillStems([...base, ...stepSkills]);
   if (availableStems?.size) return merged.filter((s) => availableStems.has(s));
   return merged;
@@ -57,36 +67,80 @@ export function suggestedSkillStemsForAgent(
   agentStem: string,
   availableStems: Set<string>,
   agentSkills?: string[],
+  resolvedSkills?: string[],
 ): string[] {
-  return mergeAgentStepSkills(agentStem, [], agentSkills, availableStems);
+  return mergeAgentStepSkills(agentStem, [], agentSkills, availableStems, resolvedSkills);
 }
 
-/** 任务链步骤 Skill：仅来自 Agent 配置，忽略步骤里历史自定义 */
+/**
+ * 任务链步骤有效 Skill：
+ * - 步骤显式 skills 非空 → 以步骤为准（可追加/移除 Agent 默认）
+ * - 否则回落服务端 resolvedSkills / frontmatter / 预设
+ */
 export function resolveChainStepSkills(
   agentStem: string,
-  agents: { stem: string; skills?: string[] }[] = [],
+  agents: { stem: string; skills?: string[]; resolvedSkills?: string[] }[] = [],
   availableStems?: Set<string>,
+  stepSkills?: string[],
 ): string[] {
   const stem = agentStem.trim();
   if (!stem) return [];
   const agentRow = agents.find((a) => a.stem === stem);
-  return suggestedSkillStemsForAgent(stem, availableStems ?? new Set(), agentRow?.skills);
+  const explicit = dedupeSkillStems(stepSkills ?? []);
+  if (explicit.length) {
+    if (availableStems?.size) return explicit.filter((s) => availableStems.has(s));
+    return explicit;
+  }
+  return suggestedSkillStemsForAgent(
+    stem,
+    availableStems ?? new Set(),
+    agentRow?.skills,
+    agentRow?.resolvedSkills,
+  );
 }
 
-/** 任务链各步有效 Skill 并集（仅 Agent 配置，逐步去重） */
+/** 任务链各步有效 Skill 并集（步骤显式 ∪ Agent 默认） */
 export function skillsUnionFromSteps(
   steps: { agentName?: string; skills?: string[] }[],
-  agents: { stem: string; skills?: string[] }[] = [],
+  agents: { stem: string; skills?: string[]; resolvedSkills?: string[] }[] = [],
 ): string[] {
   const set = new Set<string>();
   for (const step of steps) {
     const stem = String(step.agentName ?? "").trim();
     if (!stem) continue;
-    for (const s of resolveChainStepSkills(stem, agents)) {
+    for (const s of resolveChainStepSkills(stem, agents, undefined, step.skills)) {
       set.add(s);
     }
   }
   return [...set];
+}
+
+/**
+ * Agent 推荐 MCP：仅 frontmatter `mcps:`（经可用名单过滤），不写死具体服务名。
+ */
+export function suggestedMcpIdsForAgent(
+  agentStem: string,
+  agents: { stem: string; mcps?: string[] }[] = [],
+  availableIds?: Set<string>,
+): string[] {
+  const stem = agentStem.trim();
+  if (!stem) return [];
+  const agentRow = agents.find((a) => a.stem === stem);
+  const raw = (agentRow?.mcps ?? []).map((id) => String(id ?? "").trim()).filter(Boolean);
+  const deduped: string[] = [];
+  const seen = new Set<string>();
+  for (const id of raw) {
+    const key = id.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (availableIds?.size) {
+      const hit = [...availableIds].find((x) => x.toLowerCase() === key);
+      if (hit) deduped.push(hit);
+    } else {
+      deduped.push(id);
+    }
+  }
+  return deduped;
 }
 
 export function skillStemToPath(stem: string, source: "user" | "project" = "user"): string {

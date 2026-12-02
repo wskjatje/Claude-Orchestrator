@@ -1,13 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { isFileTab } from "@/types/workbench-editor";
 import { getDesktop } from "@/lib/desktop-api";
 import { setComposerFileBarState } from "@/lib/workbench-composer-file-bar";
-import {
-  getPendingWritesState,
-  subscribePendingWrites,
-} from "@/lib/workbench-pending-writes";
+import { getPendingWritesState, subscribePendingWrites } from "@/lib/workbench-pending-writes";
 import {
   clearAgentWrittenReview,
   getAgentWrittenReviewState,
@@ -19,14 +16,16 @@ import {
   getRecentlyWrittenPaths,
   subscribeRecentlyWrittenPaths,
 } from "@/lib/recent-written-paths";
-import { takeWorkspaceWriteCheckpoint } from "@/lib/workspace-write-checkpoint";
+import { restoreWorkspaceWriteCheckpoint } from "@/lib/workspace-write-checkpoint";
 
 async function undoWrittenPathsOnDisk(
+  workspaceRoot: string | null,
   paths: string[],
   checkpoints: Array<{ id: string; paths: string[] }> = [],
 ): Promise<number> {
   const api = getDesktop();
-  if (!api) return 0;
+  if (!api || !workspaceRoot) return 0;
+  const covered = new Set(checkpoints.flatMap((checkpoint) => checkpoint.paths));
   const restored = new Set<string>();
   if (api.workspaceRestoreAgentCheckpoint) {
     for (const checkpoint of [...checkpoints].reverse()) {
@@ -43,25 +42,9 @@ async function undoWrittenPathsOnDisk(
       }
     }
   }
-  for (const path of paths.filter((item) => !restored.has(item))) {
-    const snap = takeWorkspaceWriteCheckpoint(path);
+  for (const path of paths.filter((item) => !covered.has(item))) {
     try {
-      if (snap !== undefined && api.workspaceApplyWriteFence) {
-        if (snap === "") {
-          if (api.workspaceGitDiscardFile) {
-            const d = await api.workspaceGitDiscardFile({ path });
-            if (d.ok) restored.add(path);
-          }
-        } else {
-          const r = await api.workspaceApplyWriteFence([{ path, content: snap }]);
-          if (r?.written?.length) restored.add(path);
-        }
-        continue;
-      }
-      if (api.workspaceGitDiscardFile) {
-        const d = await api.workspaceGitDiscardFile({ path });
-        if (d.ok) restored.add(path);
-      }
+      if ((await restoreWorkspaceWriteCheckpoint(api, workspaceRoot, path)).ok) restored.add(path);
     } catch {
       /* 单文件失败继续 */
     }
@@ -100,7 +83,12 @@ export function WorkbenchComposerFileSync() {
   const pendingPaths = useMemo(
     () =>
       pending.items
-        .map((it) => String(it.path || "").replace(/\\/g, "/").replace(/^\.\//, "").trim())
+        .map((it) =>
+          String(it.path || "")
+            .replace(/\\/g, "/")
+            .replace(/^\.\//, "")
+            .trim(),
+        )
         .filter(Boolean),
     [pending.items],
   );
@@ -108,7 +96,12 @@ export function WorkbenchComposerFileSync() {
   const writtenPaths = useMemo(
     () =>
       (written.paths || [])
-        .map((p) => String(p || "").replace(/\\/g, "/").replace(/^\.\//, "").trim())
+        .map((p) =>
+          String(p || "")
+            .replace(/\\/g, "/")
+            .replace(/^\.\//, "")
+            .trim(),
+        )
         .filter(Boolean),
     [written.paths],
   );
@@ -148,7 +141,11 @@ export function WorkbenchComposerFileSync() {
           }
           // 3) 已写盘 → 检查点/git 还原（对齐 Cursor Undo All）
           if (diskPaths.length) {
-            const n = await undoWrittenPathsOnDisk(diskPaths, written.checkpoints);
+            const n = await undoWrittenPathsOnDisk(
+              ws.workspaceRoot,
+              diskPaths,
+              written.checkpoints,
+            );
             clearAgentWrittenReview();
             clearRecentlyWrittenPaths();
             void ws.refreshFiles?.();

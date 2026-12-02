@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   useState,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useCallback,
@@ -10,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AppShell } from "@/components/app-shell";
-import { useChatState } from "@/contexts/chat-state-context";
+import { useChatState } from "@/contexts/use-chat-state";
 import { WorkbenchMainLayout } from "@/components/workbench-main-layout";
 import { getDesktop } from "@/lib/desktop-api";
 import {
@@ -22,12 +23,9 @@ import {
   resolveModelForExecution,
   type ModelCatalogPools,
 } from "@/lib/model-catalog";
-import { useHasDesktop } from "@/hooks/use-desktop-ready";
+import { useHasDesktop } from "@/hooks/desktop-ready";
 import { isAutoAgentBasename } from "@/lib/agent-basename";
-import {
-  useOrchestrationExecution,
-  useChatSessionRevision,
-} from "@/hooks/use-orchestration-execution";
+import { useOrchestrationExecution, useChatSessionRevision } from "@/hooks/orchestration-execution";
 import { buildClaudeCodePrompt } from "@/lib/claude-prompt";
 import {
   collectAtSkillStems,
@@ -44,10 +42,7 @@ import {
   hasAgentWriteEvidence,
   looksLikeAgentAskingConfirmation,
 } from "@/lib/agent-no-confirm";
-import {
-  formatAgentTurnMetaAppendix,
-  lastAgentTurnMeta,
-} from "@/lib/agent-turn-meta";
+import { formatAgentTurnMetaAppendix, lastAgentTurnMeta } from "@/lib/agent-turn-meta";
 import {
   cliPermissionModeForInteraction,
   getWorkbenchInteractionMode,
@@ -77,7 +72,6 @@ import {
 } from "@/lib/chat-image-attach";
 import { type PriorTurn, type UserImageAttachment } from "@/lib/ollama-messages";
 import {
-  applyPendingWorkspaceWrite,
   collapseAcceptedWorkspaceWriteForHistory,
   collapseWorkspaceWriteForHistory,
   ingestWorkspaceWritesAndCollapseDisplay,
@@ -91,11 +85,8 @@ import {
   setPendingWritesState,
   type PendingWriteItem,
 } from "@/lib/workbench-pending-writes";
-import {
-  clearRejectedWorkspaceWrite,
-  rejectWorkspaceWrite,
-} from "@/lib/rejected-workspace-writes";
-import { resolveWorkspaceEditContent } from "@/lib/resolve-workspace-edit-content";
+import { clearRejectedWorkspaceWrite, rejectWorkspaceWrite } from "@/lib/rejected-workspace-writes";
+import { applyWorkspaceEdits } from "@/lib/resolve-workspace-edit-content";
 import { stashWorkspaceWriteCheckpoint } from "@/lib/workspace-write-checkpoint";
 import {
   clearSessionHistoryCheckpoint,
@@ -223,7 +214,12 @@ import {
 import { type PendingTerminalSnippet } from "@/components/composer-terminal-attachments";
 import { type DomElementPayload, type PendingDomElement } from "@/lib/dom-element-meta";
 import type { TerminalSelectionPayload } from "@/lib/terminal-selection-meta";
-import { chatRouteSearch, EMPTY_CHAT_SEARCH, parseGraphView, type ChatRouteSearch } from "@/lib/chat-route-search";
+import {
+  chatRouteSearch,
+  EMPTY_CHAT_SEARCH,
+  parseGraphView,
+  type ChatRouteSearch,
+} from "@/lib/chat-route-search";
 import type { DesktopApi } from "@/types/desktop";
 import {
   assistantBubbleName,
@@ -250,6 +246,7 @@ import {
   type Msg,
   type OrchMode,
 } from "@/lib/chat-send-helpers";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { chooseWorkspaceWithFeedback } from "@/lib/choose-workspace";
 import {
   hydrateContextHistoryUsage,
@@ -283,6 +280,7 @@ const EMPTY_SESSION_WELCOME = "新对话已开始。";
 const RUN_PROJECT_PREVIEW_TIMEOUT_MS = 120_000;
 
 function ChatPage() {
+  const { prepareWorkspaceChange, workspaceRoot } = useWorkbenchWorkspace();
   const hasDesktopApi = useHasDesktop();
   const navigate = useNavigate();
   const {
@@ -302,12 +300,13 @@ function ChatPage() {
   } = useOrchestrationExecution();
   const chatCtx = useChatState();
   const sessionRevision = useChatSessionRevision();
+  const { syncChatPageMounted } = chatCtx;
 
   // ---- 通知上下文 ChatPage 已挂载（GlobalChatPanel 据此决定是否接管流） ----
   useEffect(() => {
-    chatCtx.syncChatPageMounted(true);
-    return () => chatCtx.syncChatPageMounted(false);
-  }, [chatCtx]); // eslint-disable-line
+    syncChatPageMounted(true);
+    return () => syncChatPageMounted(false);
+  }, [syncChatPageMounted]);
 
   const [input, setInput] = useState("");
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
@@ -404,13 +403,14 @@ function ChatPage() {
   const chainDocsInjectedRef = useRef(false);
   const expandInjectedPathsRef = useRef<string[]>([]);
   const runWorkflowFromWbsRef = useRef<
-    ((opts?: {
-      preferredPath?: string;
-      quietPickToast?: boolean;
-      wbsOnly?: boolean;
-      autoRun?: boolean;
-      recordUserLine?: string;
-    }) => Promise<WbsChainSyncResult | null>) | null
+    | ((opts?: {
+        preferredPath?: string;
+        quietPickToast?: boolean;
+        wbsOnly?: boolean;
+        autoRun?: boolean;
+        recordUserLine?: string;
+      }) => Promise<WbsChainSyncResult | null>)
+    | null
   >(null);
   const composerDraftsRef = useRef<
     Record<
@@ -559,7 +559,7 @@ function ChatPage() {
           toast.error("无法读取附件");
           return;
         }
-      setPendingFiles((p) => [...p, ...entries]);
+        setPendingFiles((p) => [...p, ...entries]);
       })();
       e.target.value = "";
     },
@@ -866,38 +866,47 @@ function ChatPage() {
     editComposerRef.current = editComposer;
   }, [editComposer]);
 
-  const persist = useCallback(async (nextSessions: ChatSession[], nextActive: string, historyRewrite?: ChatHistoryRewrite) => {
-    const api = getDesktop();
-    if (!api && historyRewrite) throw new Error("本机连接服务暂不可用，聊天历史未保存。");
-    if (!api) return;
-    if (!nextSessions.length) return;
-    const wsKey = workspaceSessionKey(workspacePathRef.current);
-    activeByWorkspaceRef.current = {
-      ...activeByWorkspaceRef.current,
-      [wsKey]: nextActive,
-    };
-    const saved = await api.saveChatSessions({
-      activeId: nextActive,
-      activeByWorkspace: activeByWorkspaceRef.current,
-      sessions: historyRewrite ? nextSessions.filter((session) => session.id === historyRewrite.sessionId) : nextSessions,
-      ...(historyRewrite ? { historyRewrite } : {}),
-      composerDrafts: composerDraftsRef.current,
-    });
-    if (historyRewrite) {
-      if (!saved?.ok) throw new Error(saved?.error || "聊天历史未保存。");
-      return;
-    }
-    const cached = getChatSessionsCache();
-    setChatSessionsCache({
-      sessions: nextSessions,
-      activeId: nextActive,
-      activeByWorkspace: activeByWorkspaceRef.current,
-      workspacePath: workspacePathRef.current,
-      composerDrafts: composerDraftsRef.current,
-      explicitEmptySessionId: cached?.explicitEmptySessionId ?? null,
-      localAgentBasename: cached?.localAgentBasename,
-    });
-  }, []);
+  const persist = useCallback(
+    async (
+      nextSessions: ChatSession[],
+      nextActive: string,
+      historyRewrite?: ChatHistoryRewrite,
+    ) => {
+      const api = getDesktop();
+      if (!api && historyRewrite) throw new Error("本机连接服务暂不可用，聊天历史未保存。");
+      if (!api) return;
+      if (!nextSessions.length) return;
+      const wsKey = workspaceSessionKey(workspacePathRef.current);
+      activeByWorkspaceRef.current = {
+        ...activeByWorkspaceRef.current,
+        [wsKey]: nextActive,
+      };
+      const saved = await api.saveChatSessions({
+        activeId: nextActive,
+        activeByWorkspace: activeByWorkspaceRef.current,
+        sessions: historyRewrite
+          ? nextSessions.filter((session) => session.id === historyRewrite.sessionId)
+          : nextSessions,
+        ...(historyRewrite ? { historyRewrite } : {}),
+        composerDrafts: composerDraftsRef.current,
+      });
+      if (historyRewrite) {
+        if (!saved?.ok) throw new Error(saved?.error || "聊天历史未保存。");
+        return;
+      }
+      const cached = getChatSessionsCache();
+      setChatSessionsCache({
+        sessions: nextSessions,
+        activeId: nextActive,
+        activeByWorkspace: activeByWorkspaceRef.current,
+        workspacePath: workspacePathRef.current,
+        composerDrafts: composerDraftsRef.current,
+        explicitEmptySessionId: cached?.explicitEmptySessionId ?? null,
+        localAgentBasename: cached?.localAgentBasename,
+      });
+    },
+    [],
+  );
 
   const flushComposerDraftsToDb = useCallback(async () => {
     const api = getDesktop();
@@ -936,7 +945,9 @@ function ChatPage() {
         if (!rewritten) throw new Error("会话不存在，无法保存聊天历史。");
         rewritten.historyRevision = historyRewrite.baseRevision + 1;
         await persist(nextSessions, persistActiveId, historyRewrite);
-        nextSessions = sessionsRef.current.map((session) => session.id === sessionId ? rewritten : session);
+        nextSessions = sessionsRef.current.map((session) =>
+          session.id === sessionId ? rewritten : session,
+        );
       }
       sessionsRef.current = nextSessions;
       setSessions(nextSessions);
@@ -1016,14 +1027,7 @@ function ChatPage() {
         await pruneWorkspaceSessions(sessionId);
       }
     },
-    [
-      chatCtx,
-      patchSession,
-      globalModel,
-      showLocalHistory,
-      clearExplicitEmptyChatSessionIf,
-      pruneWorkspaceSessions,
-    ],
+    [chatCtx, patchSession, globalModel, showLocalHistory, pruneWorkspaceSessions],
   );
 
   /** 本地命令（如生成任务链）写入会话历史，不调用模型 */
@@ -1072,7 +1076,7 @@ function ChatPage() {
   const performConfirmWriteForText = useCallback(
     async (rawContent: string, userLineContent: string) => {
       const api = getDesktop();
-      if (!api?.workspaceApplyWriteFence) {
+      if (!workspaceRoot || !api?.workspaceApplyWriteFence) {
         toast.error("当前无法写入工作区。");
         return;
       }
@@ -1095,12 +1099,11 @@ function ChatPage() {
       setStopRequested(false);
       setSessionSending(activeId, true);
       try {
-        const res = await api.workspaceApplyWriteFence(items);
+        const res = await api.workspaceApplyWriteFence(items, workspaceRoot);
         const written = res?.written ?? [];
         if (written.length > 0) {
           const summary =
-            `【一键写入】已将内容写入当前工作区：\n` +
-            written.map((p) => `- \`${p}\``).join("\n");
+            `【一键写入】已将内容写入当前工作区：\n` + written.map((p) => `- \`${p}\``).join("\n");
           const writtenSet = new Set(written.map((p) => p.replace(/\\/g, "/")));
           const hist = sess.history.map((m) => {
             if (m.role !== "assistant") return m;
@@ -1145,7 +1148,15 @@ function ChatPage() {
         setSessionSending(activeId, false);
       }
     },
-    [activeId, sessions, persist, showLocalHistory],
+    [
+      activeId,
+      sessions,
+      persist,
+      showLocalHistory,
+      workspaceRoot,
+      getCachedSettings,
+      setSessionSending,
+    ],
   );
 
   /** 气泡右键写入：仅 workspace-write 围栏（无关键词硬编码路径） */
@@ -1158,7 +1169,7 @@ function ChatPage() {
       }
       void (async () => {
         const api = getDesktop();
-        if (!api?.workspaceApplyWriteFence) {
+        if (!workspaceRoot || !api?.workspaceApplyWriteFence) {
           toast.error("当前无法写入工作区。");
           return;
         }
@@ -1167,7 +1178,7 @@ function ChatPage() {
         setStopRequested(false);
         setSessionSending(activeId, true);
         try {
-          const res = await api.workspaceApplyWriteFence(items);
+          const res = await api.workspaceApplyWriteFence(items, workspaceRoot);
           const written = res?.written ?? [];
           if (written.length > 0) {
             const summary =
@@ -1219,7 +1230,15 @@ function ChatPage() {
         }
       })();
     },
-    [activeId, sessions, persist, showLocalHistory],
+    [
+      activeId,
+      sessions,
+      persist,
+      showLocalHistory,
+      workspaceRoot,
+      getCachedSettings,
+      setSessionSending,
+    ],
   );
 
   const handleBubbleGenerateChain = useCallback(
@@ -1284,48 +1303,45 @@ function ChatPage() {
       }
     }
 
-    const applyOne = async (item: PendingWriteItem) => {
+    const applyItems = async (selected: PendingWriteItem[]) => {
       const api = getDesktop();
-      if (!api) return;
-      const resolved = await resolveWorkspaceEditContent({
-        path: item.path,
-        content: item.content,
-        source: item.source,
-        diffBody: item.diffBody,
-        readFile: api.readWorkspaceTextFile
-          ? (p) => api.readWorkspaceTextFile!(p)
-          : undefined,
-      });
-      if (!resolved.ok) {
-        toast.error(resolved.error);
+      const sessionId = activeIdRef.current;
+      if (!workspaceRoot || !api?.readWorkspaceTextFile || !api.workspaceApplyWriteFence) {
+        toast.error("当前无法写入工作区。");
         return;
       }
-      stashWorkspaceWriteCheckpoint(item.path, resolved.previous);
-      const r = await applyPendingWorkspaceWrite(api, {
-        path: item.path,
-        content: resolved.text,
-      });
-      if (!r.ok) {
-        toast.error(r.error || "写入失败");
-        return;
-      }
-      clearRejectedWorkspaceWrite(item.path, item.diffBody || item.content);
-      const sess = sessionsRef.current.find((s) => s.id === activeIdRef.current);
-      const msg = sess?.history[item.historyIndex];
-      if (msg?.role === "assistant") {
-        const next = collapseAcceptedWorkspaceWriteForHistory(msg.content, item.path);
-        await handleAssistantContentPatch(item.historyIndex, next);
+      try {
+        const result = await applyWorkspaceEdits(api, workspaceRoot, selected);
+        if (!result.ok) {
+          toast.error(result.error || "写入失败");
+          return;
+        }
+        for (const item of selected) {
+          const patch = result.patches?.find((entry) => entry.path === item.path);
+          if (patch?.checkpointBefore !== undefined) {
+            stashWorkspaceWriteCheckpoint(item.path, patch.checkpointBefore, workspaceRoot, patch);
+          }
+          clearRejectedWorkspaceWrite(item.path, item.diffBody || item.content);
+          if (activeIdRef.current !== sessionId) continue;
+          const session = sessionsRef.current.find((entry) => entry.id === sessionId);
+          const message = session?.history[item.historyIndex];
+          if (message?.role === "assistant") {
+            const next = collapseAcceptedWorkspaceWriteForHistory(message.content, item.path);
+            await handleAssistantContentPatch(item.historyIndex, next);
+          }
+        }
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "写入失败");
       }
     };
 
+    const applyOne = (item: PendingWriteItem) => applyItems([item]);
     const rejectOne = (item: PendingWriteItem) => {
       rejectWorkspaceWrite(item.path, item.content);
       setMessages((prev) => prev.map((m) => ({ ...m })));
     };
 
-    const applyAll = async () => {
-      for (const item of items) await applyOne(item);
-    };
+    const applyAll = () => applyItems(items);
     const rejectAll = () => {
       for (const item of items) rejectWorkspaceWrite(item.path, item.content);
       setMessages((prev) => prev.map((m) => ({ ...m })));
@@ -1351,7 +1367,7 @@ function ChatPage() {
       focusHistoryIndex,
     });
     return () => clearPendingWritesState();
-  }, [messages, handleAssistantContentPatch]);
+  }, [messages, handleAssistantContentPatch, workspaceRoot, scrollAreaRef]);
 
   const performBulkWriteProject = useCallback(
     async (userLineContent: string) => {
@@ -1400,7 +1416,7 @@ function ChatPage() {
         setSessionSending(activeId, false);
       }
     },
-    [activeId, sessions, persist, showLocalHistory],
+    [activeId, sessions, persist, showLocalHistory, getCachedSettings, setSessionSending],
   );
 
   const runProjectPreview = useCallback(
@@ -1489,7 +1505,7 @@ function ChatPage() {
         toast.warning("服务启动失败，请查看对话中的错误信息");
       }
     },
-    [appendLocalChatLines],
+    [appendLocalChatLines, setSessionSending],
   );
 
   // ---- 挂载时优先从 ChatStateContext 恢复（跨导航保持最新数据） ----
@@ -1550,8 +1566,13 @@ function ChatPage() {
         filterSessionsForWorkspaceTabs(resolved.sessions, workspace).map((s) => s.id),
       );
       const ctxTabIds = chatCtx.openTabIds.filter((id) => visibleIds.has(id));
-      if (ctxTabIds.length > 0 && ctxTabIds.some((tid) => resolved.sessions.some((s) => s.id === tid))) {
-        setOpenTabIds(ctxTabIds.includes(ctxAid) ? ctxTabIds : [...new Set([...ctxTabIds, ctxAid])]);
+      if (
+        ctxTabIds.length > 0 &&
+        ctxTabIds.some((tid) => resolved.sessions.some((s) => s.id === tid))
+      ) {
+        setOpenTabIds(
+          ctxTabIds.includes(ctxAid) ? ctxTabIds : [...new Set([...ctxTabIds, ctxAid])],
+        );
       } else {
         setOpenTabIds([ctxAid]);
       }
@@ -1617,7 +1638,7 @@ function ChatPage() {
     })();
   }, [hasDesktopApi, urlNewSession, chatCtx.sessions.length, chatCtx.messages.length]); // eslint-disable-line
 
-  useEffect(() => {
+  const hydrateChatSessions = useEffectEvent(() => {
     if (!hasDesktopApi) return;
     if (sessionsHydratedRef.current) return; // 上下文恢复已处理，跳过磁盘 hydration
     void (async () => {
@@ -1654,15 +1675,16 @@ function ChatPage() {
         settings.orchestrationMode === "local-mcp" ? "local-mcp" : "claude-code";
       setOrchMode(mode);
       setOrchModeReady(true);
-      setLocalAgentBasename(
-        agentBasenameForWorkspace(settings, workspacePathRef.current),
-      );
+      setLocalAgentBasename(agentBasenameForWorkspace(settings, workspacePathRef.current));
 
       let claudePool: string[] = [];
       let localPool: string[] = [];
       if (bridgeOk) {
         try {
-          const [pools, configured] = await Promise.all([loadChatModelPools(api), loadConfiguredModelPools(api)]);
+          const [pools, configured] = await Promise.all([
+            loadChatModelPools(api),
+            loadConfiguredModelPools(api),
+          ]);
           claudePool = pools.cloudModels;
           localPool = pools.localModels;
           setLocalModelError(pools.localModelError);
@@ -1729,8 +1751,7 @@ function ChatPage() {
 
       const cached = getChatSessionsCache();
       const cacheMatchesWorkspace =
-        cached &&
-        chatSessionsCacheMatchesWorkspace(cached.workspacePath, workspace);
+        cached && chatSessionsCacheMatchesWorkspace(cached.workspacePath, workspace);
       const explicitEmptyId = cacheMatchesWorkspace
         ? cached.explicitEmptySessionId
         : (chatCtx.explicitEmptySessionId ?? null);
@@ -1940,7 +1961,10 @@ function ChatPage() {
       }
       markSessionsHydrated();
     })();
-  }, [hasDesktopApi, markSessionsHydrated]);
+  });
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- React 19 Effect Event reads current state without resubscribing.
+  useEffect(() => hydrateChatSessions(), [hasDesktopApi, markSessionsHydrated]);
 
   // 页面/Bridge 重启后，将持久化 Host 运行的真实终态挂回原会话。
   // 只按用户消息中显式保存的 requestId 匹配，禁止按文案或时间猜测。
@@ -1957,7 +1981,8 @@ function ChatPage() {
         [...chatCtx.activeRequestIdsRef.current.values()].some(
           (requestId) => requestId === item.requestId,
         )
-      ) continue;
+      )
+        continue;
 
       recoveringHostRequestsRef.current.add(item.requestId);
       setSessionSending(item.sessionId, true);
@@ -2032,8 +2057,7 @@ function ChatPage() {
           const assistant = buildRecoveredHostAssistant(result, item.modelId, item.requestId);
           const nextSessions = await patchSession(item.sessionId, (session) => {
             const userIndex = session.history.findIndex(
-              (message) =>
-                message.role === "user" && message.agentRequestId === item.requestId,
+              (message) => message.role === "user" && message.agentRequestId === item.requestId,
             );
             if (userIndex < 0 || session.history[userIndex + 1]?.role === "assistant") {
               return session;
@@ -2042,9 +2066,7 @@ function ChatPage() {
             history.splice(userIndex + 1, 0, assistant);
             return { ...session, history };
           });
-          const recoveredSession = nextSessions.find(
-            (session) => session.id === item.sessionId,
-          );
+          const recoveredSession = nextSessions.find((session) => session.id === item.sessionId);
           if (recoveredSession && item.sessionId === activeIdRef.current) {
             const display = diskToDisplay(recoveredSession.history, item.modelId);
             setMessages(display);
@@ -2071,38 +2093,40 @@ function ChatPage() {
   }, [hasDesktopApi, sessionsHydrated]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 离开聊天页时写入内存缓存并落盘，避免切换侧栏后丢失会话与草稿 */
+  const flushChatPageOnLeave = useEffectEvent(() => {
+    if (!sessionsHydratedRef.current) return;
+    // 如果任何会话有进行中的流请求，skip persist（sendChat 会通过 patchSession 落盘最终数据）
+    if (
+      chatCtx.activeRequestIdsRef.current.size > 0 ||
+      Object.keys(sendingSessionsRef.current).length > 0
+    ) {
+      return;
+    }
+    // 不在清理时清除 activeStreamRequestId/sending，GlobalChatPanel 需要它们继续处理流式更新
+    const list = sessionsRef.current;
+    const cacheHasHistory = getChatSessionsCache()?.sessions?.some(
+      (s) => (s.history?.length ?? 0) > 0,
+    );
+    const hasHistory = list.some((s) => s.history.length > 0);
+    if (!list.length && !cacheHasHistory) return;
+    const cached = getChatSessionsCache();
+    setChatSessionsCache({
+      sessions: sessionsRef.current,
+      activeId: activeIdRef.current,
+      activeByWorkspace: activeByWorkspaceRef.current,
+      workspacePath: workspacePathRef.current,
+      composerDrafts: composerDraftsRef.current,
+      explicitEmptySessionId: cached?.explicitEmptySessionId ?? null,
+      localAgentBasename: cached?.localAgentBasename,
+    });
+    // 同步 openTabIds 到 context，跨路由切换保留标签页状态
+    chatCtx.syncOpenTabIds(openTabIds);
+    void persist(sessionsRef.current, activeIdRef.current);
+  });
   useEffect(() => {
     if (!hasDesktopApi) return;
-    return () => {
-      if (!sessionsHydratedRef.current) return;
-      // 如果任何会话有进行中的流请求，skip persist（sendChat 会通过 patchSession 落盘最终数据）
-      if (
-        chatCtx.activeRequestIdsRef.current.size > 0 ||
-        Object.keys(sendingSessionsRef.current).length > 0
-      ) {
-        return;
-      }
-      // 不在清理时清除 activeStreamRequestId/sending，GlobalChatPanel 需要它们继续处理流式更新
-      const list = sessionsRef.current;
-      const cacheHasHistory = getChatSessionsCache()?.sessions?.some(
-        (s) => (s.history?.length ?? 0) > 0,
-      );
-      const hasHistory = list.some((s) => s.history.length > 0);
-      if (!list.length && !cacheHasHistory) return;
-      const cached = getChatSessionsCache();
-      setChatSessionsCache({
-        sessions: sessionsRef.current,
-        activeId: activeIdRef.current,
-        activeByWorkspace: activeByWorkspaceRef.current,
-        workspacePath: workspacePathRef.current,
-        composerDrafts: composerDraftsRef.current,
-        explicitEmptySessionId: cached?.explicitEmptySessionId ?? null,
-        localAgentBasename: cached?.localAgentBasename,
-      });
-      // 同步 openTabIds 到 context，跨路由切换保留标签页状态
-      chatCtx.syncOpenTabIds(openTabIds);
-      void persist(sessionsRef.current, activeIdRef.current);
-    };
+    return () => flushChatPageOnLeave();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- effect cleanup reads current state via an Effect Event.
   }, [hasDesktopApi, persist]);
 
   /** 从设置页返回、供应商同步或 Bridge 恢复后重新拉取模型列表 */
@@ -2181,7 +2205,7 @@ function ChatPage() {
         setMessages(chatCtx.messages);
       }
     }
-  }, [chatCtx.activeStreamRequestId]);
+  }, [chatCtx.activeStreamRequestId, chatCtx.messages]);
 
   /** 持续从 context / perSession 同步最新累积消息（跨页续流优先池） */
   useEffect(() => {
@@ -2211,6 +2235,8 @@ function ChatPage() {
     chatCtx.activeStreamRequestId,
     chatCtx.sendingSessions,
     chatCtx.perSessionMessages,
+    chatCtx.activeRequestIdsRef,
+    chatCtx.perSessionMessagesRef,
   ]);
 
   const visibleSessions = useMemo(
@@ -2248,7 +2274,7 @@ function ChatPage() {
   const displayModel = activeSession?.modelId?.trim() || globalModel || "未选模型";
   const primaryModelFallback = AUTO_MODEL_ID;
 
-  const handleAgentChange = async (basename: string) => {
+  const handleAgentChange = useCallback(async (basename: string) => {
     const api = getDesktop();
     if (!api) return;
     const nextBasename = basename.trim();
@@ -2271,57 +2297,15 @@ function ChatPage() {
     if (cached) {
       setChatSessionsCache({ ...cached, localAgentBasename: nextBasename });
     }
-  };
+  }, []);
 
   const handleWorkspaceChipClick = useCallback(() => {
     const api = getDesktop();
     if (!api) return;
-    void chooseWorkspaceWithFeedback(api);
-  }, []);
-
-  const handleModelPick = async (pick: { mode: OrchMode; model: string }) => {
-    const api = getDesktop();
-    if (!api) return;
-    const nextModel = isAutoModelSelection(pick.model) ? AUTO_MODEL_ID : pick.model;
-    const nextMode = isAutoModelSelection(pick.model) ? orchMode : pick.mode;
-    if (nextMode !== orchMode) {
-      setOrchMode(nextMode);
-      const s = await api.getChatSettings();
-      await api.saveChatSettings({ ...fullChatSettingsPayload(s), orchestrationMode: nextMode });
-    }
-    if (
-      nextMode === "claude-code" &&
-      nextModel &&
-      !isAutoModelSelection(nextModel) &&
-      api.cloudProvidersListProviders &&
-      api.cloudProvidersSetCurrentProvider
-    ) {
-      try {
-        const listed = await api.cloudProvidersListProviders();
-        const matches = (listed.providers || []).filter((p) => p.models?.includes(nextModel));
-        const provider = matches.find((p) => p.isCurrent) || matches[0];
-        if (provider) {
-          await api.cloudProvidersSetCurrentProvider({
-            providerId: provider.id,
-            model: nextModel,
-            syncWorkbench: false,
-          });
-        }
-      } catch {
-        /* 后端 send 时仍会按模型解析供应商 env */
-      }
-    }
-    const next = sessions.map((s) => (s.id === activeId ? { ...s, modelId: nextModel } : s));
-    setSessions(next);
-    setGlobalModel(nextModel);
-    chatCtx.syncSessions(next);
-    chatCtx.syncGlobalModel(nextModel);
-    const s = await api.getChatSettings();
-    await api.saveChatSettings({ ...fullChatSettingsPayload(s), model: nextModel });
-    await persist(next, activeId);
-    const sess = next.find((s) => s.id === activeId);
-    syncMessagesFromSession(sess);
-  };
+    void prepareWorkspaceChange().then((ready) => {
+      if (ready) void chooseWorkspaceWithFeedback(api);
+    });
+  }, [prepareWorkspaceChange]);
 
   const syncMessagesFromSession = useCallback(
     (sess: ChatSession | undefined) => {
@@ -2375,8 +2359,55 @@ function ChatPage() {
     [globalModel],
   );
 
+  const handleModelPick = useCallback(
+    async (pick: { mode: OrchMode; model: string }) => {
+      const api = getDesktop();
+      if (!api) return;
+      const nextModel = isAutoModelSelection(pick.model) ? AUTO_MODEL_ID : pick.model;
+      const nextMode = isAutoModelSelection(pick.model) ? orchMode : pick.mode;
+      if (nextMode !== orchMode) {
+        setOrchMode(nextMode);
+        const s = await api.getChatSettings();
+        await api.saveChatSettings({ ...fullChatSettingsPayload(s), orchestrationMode: nextMode });
+      }
+      if (
+        nextMode === "claude-code" &&
+        nextModel &&
+        !isAutoModelSelection(nextModel) &&
+        api.cloudProvidersListProviders &&
+        api.cloudProvidersSetCurrentProvider
+      ) {
+        try {
+          const listed = await api.cloudProvidersListProviders();
+          const matches = (listed.providers || []).filter((p) => p.models?.includes(nextModel));
+          const provider = matches.find((p) => p.isCurrent) || matches[0];
+          if (provider) {
+            await api.cloudProvidersSetCurrentProvider({
+              providerId: provider.id,
+              model: nextModel,
+              syncWorkbench: false,
+            });
+          }
+        } catch {
+          /* 后端 send 时仍会按模型解析供应商 env */
+        }
+      }
+      const next = sessions.map((s) => (s.id === activeId ? { ...s, modelId: nextModel } : s));
+      setSessions(next);
+      setGlobalModel(nextModel);
+      chatCtx.syncSessions(next);
+      chatCtx.syncGlobalModel(nextModel);
+      const s = await api.getChatSettings();
+      await api.saveChatSettings({ ...fullChatSettingsPayload(s), model: nextModel });
+      await persist(next, activeId);
+      const sess = next.find((s) => s.id === activeId);
+      syncMessagesFromSession(sess);
+    },
+    [activeId, chatCtx, orchMode, persist, sessions, syncMessagesFromSession],
+  );
+
   /** 客户端 hydration 后、首帧绘制前从 sessionStorage 恢复（SSR 与首屏 state 保持一致，避免 mismatch） */
-  useLayoutEffect(() => {
+  const restoreCachedChatView = useEffectEvent(() => {
     if (sessionsHydratedRef.current) return;
     const cached = getChatSessionsCache();
     if (!cached?.sessions?.length) return;
@@ -2406,9 +2437,9 @@ function ChatPage() {
       setMessages(liveMsgs);
     } else if (!streamLive) {
       const sess = list.find((s) => s.id === aid);
-    if (sess?.history?.length) {
-      const ml = sess.modelId?.trim() || globalModel || "模型";
-      setMessages(diskToDisplay(sess.history, ml));
+      if (sess?.history?.length) {
+        const ml = sess.modelId?.trim() || globalModel || "模型";
+        setMessages(diskToDisplay(sess.history, ml));
       }
     }
     // 优先从 context 恢复已打开的标签页（跨路由切换保留），否则回退到仅打开活跃会话
@@ -2421,7 +2452,10 @@ function ChatPage() {
     } else {
       setOpenTabIds([cached.activeId]);
     }
-  }, [globalModel, chatCtx.openTabIds]);
+  });
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- React 19 Effect Event reads current state without resubscribing.
+  useLayoutEffect(() => restoreCachedChatView(), [globalModel, chatCtx.openTabIds]);
 
   /** 后台任务链写入会话后同步 UI（切换页签返回聊天页亦生效） */
   const refreshSessionsFromDisk = useCallback(async () => {
@@ -2477,9 +2511,9 @@ function ChatPage() {
     } catch {
       /* ignore */
     }
-  }, [syncMessagesFromSession]);
+  }, [syncMessagesFromSession, chatCtx.explicitEmptySessionId]);
 
-  useEffect(() => {
+  const syncFinishedChain = useEffectEvent(() => {
     if (!hasDesktopApi) return;
     const api = getDesktop();
     if (!api) return;
@@ -2514,9 +2548,7 @@ function ChatPage() {
         streamLive: false,
       });
       if (
-        liveMsgs?.some(
-          (m) => m.role === "assistant" && m.content && m.content !== "__WAITING__",
-        )
+        liveMsgs?.some((m) => m.role === "assistant" && m.content && m.content !== "__WAITING__")
       ) {
         return;
       }
@@ -2555,7 +2587,13 @@ function ChatPage() {
         live && fromMerged && live.history.length >= fromMerged.history.length ? live : fromMerged;
       syncMessagesFromSession(sess);
     });
-  }, [sessionRevision, chainRunning, hasDesktopApi, syncExecutionState, syncMessagesFromSession]);
+  });
+
+  useEffect(
+    () => syncFinishedChain(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Effect Event is not a trigger.
+    [sessionRevision, chainRunning, hasDesktopApi, syncExecutionState, syncMessagesFromSession],
+  );
 
   const handleHistoryOpen = useCallback(() => {
     void refreshSessionsFromDisk();
@@ -2608,7 +2646,7 @@ function ChatPage() {
           /* fall through */
         }
         const sess = sessionsRef.current.find((s) => s.id === sessionId);
-    syncMessagesFromSession(sess);
+        syncMessagesFromSession(sess);
         loadComposerDraft(sessionId);
       })();
       return;
@@ -2714,9 +2752,9 @@ function ChatPage() {
         toast.error("无法读取附件");
         return;
       }
-        setEditComposer((prev) =>
-          prev ? { ...prev, pendingFiles: [...prev.pendingFiles, ...entries] } : prev,
-        );
+      setEditComposer((prev) =>
+        prev ? { ...prev, pendingFiles: [...prev.pendingFiles, ...entries] } : prev,
+      );
     },
     [appendEditComposerImageFiles],
   );
@@ -2770,57 +2808,69 @@ function ChatPage() {
     { icon: Sparkle, label: "超能模式" },
   ];
 
-  const handleSessionChange = async (id: string) => {
-    if (id === activeIdRef.current) return;
-    resetScrollFollow();
-    saveComposerDraft(activeIdRef.current);
-    setEditHistoryIndex(null);
-    editHistoryIndexRef.current = null;
-    setEditComposer(null);
-    const api = getDesktop();
-    const s = sessionsRef.current.find((x) => x.id === id);
-    setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    switchActiveSession(id);
-    loadComposerDraft(id);
-    const streamLive = isChatStreamLive({
-      sessionId: id,
-      activeStreamRequestId: chatCtx.activeStreamRequestId,
-      activeRequestIds: chatCtx.activeRequestIdsRef.current,
-      sendingSessions: {
-        ...chatCtx.sendingSessions,
-        ...sendingSessionsRef.current,
-      },
-    });
-    const live = pickLiveChatMessages({
-      sessionId: id,
-      ctxActiveId: id,
-      ctxMessages: chatCtx.messages,
-      perSession: chatCtx.perSessionMessagesRef.current[id],
-      streamLive,
-    });
-    if (live?.length) {
-      setMessages(live);
-      chatCtx.syncMessages(live);
-    } else if (!streamLive) {
-    syncMessagesFromSession(s);
-      if (s) {
-      const ml = s.modelId?.trim() || globalModel || "模型";
-      chatCtx.syncMessages(diskToDisplay(s.history, ml));
+  const handleSessionChange = useCallback(
+    async (id: string) => {
+      if (id === activeIdRef.current) return;
+      resetScrollFollow();
+      saveComposerDraft(activeIdRef.current);
+      setEditHistoryIndex(null);
+      editHistoryIndexRef.current = null;
+      setEditComposer(null);
+      const api = getDesktop();
+      const s = sessionsRef.current.find((x) => x.id === id);
+      setOpenTabIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      switchActiveSession(id);
+      loadComposerDraft(id);
+      const streamLive = isChatStreamLive({
+        sessionId: id,
+        activeStreamRequestId: chatCtx.activeStreamRequestId,
+        activeRequestIds: chatCtx.activeRequestIdsRef.current,
+        sendingSessions: {
+          ...chatCtx.sendingSessions,
+          ...sendingSessionsRef.current,
+        },
+      });
+      const live = pickLiveChatMessages({
+        sessionId: id,
+        ctxActiveId: id,
+        ctxMessages: chatCtx.messages,
+        perSession: chatCtx.perSessionMessagesRef.current[id],
+        streamLive,
+      });
+      if (live?.length) {
+        setMessages(live);
+        chatCtx.syncMessages(live);
+      } else if (!streamLive) {
+        syncMessagesFromSession(s);
+        if (s) {
+          const ml = s.modelId?.trim() || globalModel || "模型";
+          chatCtx.syncMessages(diskToDisplay(s.history, ml));
+        }
       }
-    }
-    if (api) await persist(sessionsRef.current, id);
-    setChatSessionsCache({
-      sessions: sessionsRef.current,
-      activeId: id,
-      activeByWorkspace: activeByWorkspaceRef.current,
-      workspacePath: workspacePathRef.current,
-      composerDrafts: composerDraftsRef.current,
-      explicitEmptySessionId: getChatSessionsCache()?.explicitEmptySessionId ?? null,
-      localAgentBasename: getChatSessionsCache()?.localAgentBasename,
-    });
-    // 直接同步上下文，不依赖 useLayoutEffect（可能在组件卸载前未执行）
-    chatCtx.syncSessions(sessionsRef.current);
-  };
+      if (api) await persist(sessionsRef.current, id);
+      setChatSessionsCache({
+        sessions: sessionsRef.current,
+        activeId: id,
+        activeByWorkspace: activeByWorkspaceRef.current,
+        workspacePath: workspacePathRef.current,
+        composerDrafts: composerDraftsRef.current,
+        explicitEmptySessionId: getChatSessionsCache()?.explicitEmptySessionId ?? null,
+        localAgentBasename: getChatSessionsCache()?.localAgentBasename,
+      });
+      // 直接同步上下文，不依赖 useLayoutEffect（可能在组件卸载前未执行）
+      chatCtx.syncSessions(sessionsRef.current);
+    },
+    [
+      chatCtx,
+      globalModel,
+      loadComposerDraft,
+      persist,
+      resetScrollFollow,
+      saveComposerDraft,
+      switchActiveSession,
+      syncMessagesFromSession,
+    ],
+  );
 
   const handleDeleteHistorySession = useCallback(
     async (sessionId: string) => {
@@ -2839,24 +2889,45 @@ function ChatPage() {
     [chatCtx, activeId, handleSessionChange, persist],
   );
 
-  /** 快速触发任务链：同步模板 → 创建链 → 激活 → 执行 */
-  const handleAddTask = useCallback(
-    async (templateId: string) => {
-      const api = getDesktop();
-      if (!api?.orchestrationCreateChain || !api.orchestrationActivateChain) {
-        toast.error("任务链功能不可用，请重启应用。");
-        return;
-      }
-      if (chainRunningRef.current) {
-        toast.info("任务链已在后台执行中。");
-        return;
-      }
-      await syncOfficialGenericChains();
-      const template = getChainTemplate(templateId);
-      if (!template) {
-        toast.error("未找到对应的任务链模板。");
-        return;
-      }
+  /** 快速触发任务链：优先复用同模板闲置链 → 否则创建 → 生成计划草稿 → 去任务链页确认 */
+  const handleAddTask = useCallback(async (templateId: string) => {
+    const api = getDesktop();
+    if (
+      !api?.orchestrationCreateChain ||
+      !api.orchestrationActivateChain ||
+      !api.orchestrationPlanChainRun
+    ) {
+      toast.error("任务链功能不可用，请重启应用。");
+      return;
+    }
+    if (chainRunningRef.current) {
+      toast.info("任务链已在后台执行中。");
+      return;
+    }
+    await syncOfficialGenericChains();
+    const template = getChainTemplate(templateId);
+    if (!template) {
+      toast.error("未找到对应的任务链模板。");
+      return;
+    }
+
+    let chainId = "";
+    let reused = false;
+    const listed = await api.orchestrationListChains?.();
+    const existing = listed?.ok
+      ? (listed.items ?? []).find(
+          (item) =>
+            item.templateId === template.id &&
+            item.enabled !== false &&
+            ["idle", "completed", "paused", "failed", "partial_success"].includes(
+              String(item.status || "idle"),
+            ),
+        )
+      : undefined;
+    if (existing?.id) {
+      chainId = existing.id;
+      reused = true;
+    } else {
       const steps = applyChainTemplate(template, {});
       const chainR = await api.orchestrationCreateChain({
         name: template.name,
@@ -2869,15 +2940,40 @@ function ChatPage() {
         toast.error(chainR.error ?? "创建任务链失败");
         return;
       }
-      const actR = await api.orchestrationActivateChain(chainR.chain.id);
-      if (!actR.ok) {
-        toast.error(actR.error ?? "激活任务链失败");
-        return;
-      }
-      await runOrchestrationChain({ skipConfirm: true });
-    },
-    [runOrchestrationChain],
-  );
+      chainId = chainR.chain.id;
+    }
+
+    const actR = await api.orchestrationActivateChain(chainId);
+    if (!actR.ok) {
+      toast.error(actR.error ?? "激活任务链失败");
+      return;
+    }
+    const planned = await api.orchestrationPlanChainRun({
+      inputs: {},
+      source: "chat-quick-trigger",
+      pinnedSessionId: activeIdRef.current || undefined,
+    });
+    if (!planned.ok || !planned.steps?.length) {
+      toast.error(planned.error ?? "生成执行计划失败");
+      return;
+    }
+    const { openChainPlanPreview } = await import("@/lib/chain-plan-preview-store");
+    openChainPlanPreview({
+      chainId,
+      chainName: template.name,
+      inputs: planned.inputs ?? {},
+      pinnedSessionId: planned.pinnedSessionId ?? activeIdRef.current,
+      model: planned.model,
+      steps: planned.steps,
+      warnings: Array.isArray(planned.warnings) ? planned.warnings.map(String) : [],
+      source: "chat-quick-trigger",
+    });
+    toast.success(
+      reused
+        ? `已打开已有「${template.name}」计划（${planned.steps.length} 步），请确认后执行`
+        : `已生成「${template.name}」计划（${planned.steps.length} 步），请确认后执行`,
+    );
+  }, []);
 
   const activateHistorySession = useCallback(
     async (sessionId: string) => {
@@ -2916,6 +3012,7 @@ function ChatPage() {
       }
 
       if (!sameWorkspace && api && targetWs) {
+        if (!(await prepareWorkspaceChange())) return;
         pendingHistorySessionRef.current = sessionId;
         try {
           await api.chooseWorkspace(targetWs);
@@ -2949,10 +3046,10 @@ function ChatPage() {
         setMessages(live2);
         chatCtx.syncMessages(live2);
       } else if (!streamLive2) {
-      syncMessagesFromSession(sess);
+        syncMessagesFromSession(sess);
         if (sess) {
-        const ml2 = sess.modelId?.trim() || globalModel || "模型";
-        chatCtx.syncMessages(diskToDisplay(sess.history, ml2));
+          const ml2 = sess.modelId?.trim() || globalModel || "模型";
+          chatCtx.syncMessages(diskToDisplay(sess.history, ml2));
         }
       }
       if (api) await persist(sessionsRef.current, sessionId);
@@ -2966,9 +3063,12 @@ function ChatPage() {
       syncMessagesFromSession,
       persist,
       chatCtx,
+      prepareWorkspaceChange,
+      globalModel,
+      switchActiveSession,
     ],
   );
-  const handleNewSession = async () => {
+  const handleNewSession = useCallback(async () => {
     if (newSessionInFlightRef.current) return;
     newSessionInFlightRef.current = true;
     try {
@@ -3011,7 +3111,14 @@ function ChatPage() {
     } finally {
       newSessionInFlightRef.current = false;
     }
-  };
+  }, [
+    chatCtx,
+    getCachedSettings,
+    persist,
+    resetScrollFollow,
+    saveComposerDraft,
+    switchActiveSession,
+  ]);
 
   useEffect(() => {
     if (!urlSessionId || !hasDesktopApi || sessions.length === 0) return;
@@ -3030,7 +3137,7 @@ function ChatPage() {
     void handleNewSession().finally(() => {
       navigate({ to: "/", search: EMPTY_CHAT_SEARCH, replace: true });
     });
-  }, [urlNewSession, hasDesktopApi, sessions.length, navigate]);
+  }, [urlNewSession, hasDesktopApi, sessions.length, navigate, handleNewSession]);
 
   useEffect(() => {
     if (!urlClaudeResume || !hasDesktopApi || sessions.length === 0) return;
@@ -3080,6 +3187,7 @@ function ChatPage() {
     navigate,
     persist,
     switchActiveSession,
+    getCachedSettings,
   ]);
 
   const handleCloseSession = async (id: string) => {
@@ -3170,9 +3278,7 @@ function ChatPage() {
       return;
     }
     if (
-      !confirm(
-        "将从最近一条助手气泡解析 delegation-v1，按顺序调用各子 Agent。可能较久，是否继续？",
-      )
+      !confirm("将从最近一条助手气泡解析 delegation-v1，按顺序调用各子 Agent。可能较久，是否继续？")
     ) {
       return;
     }
@@ -3222,10 +3328,23 @@ function ChatPage() {
     } finally {
       setSessionSending(activeId, false);
     }
-  }, [activeId, persist, sessions, localOllamaTags, orchestratorModels, showLocalHistory]);
+  }, [
+    activeId,
+    persist,
+    sessions,
+    localOllamaTags,
+    orchestratorModels,
+    showLocalHistory,
+    getCachedSettings,
+    orchMode,
+    setSessionSending,
+  ]);
 
   const runParallelDelegation = useCallback(
-    async (config: ParallelDispatchConfig, continuation?: { id: string; text: string; workspacePath?: string }) => {
+    async (
+      config: ParallelDispatchConfig,
+      continuation?: { id: string; text: string; workspacePath?: string },
+    ) => {
       const api = getDesktop();
       if (!api?.multiAgentExecuteParallel) {
         toast.error("请完全退出并重启桌面应用以加载并行执行功能。");
@@ -3233,7 +3352,7 @@ function ChatPage() {
       }
       const sess = sessionsRef.current.find((s) => s.id === activeId);
       if (!sess) return;
-      const workspacePath = continuation?.workspacePath || await api.getWorkspace();
+      const workspacePath = continuation?.workspacePath || (await api.getWorkspace());
       if (!workspacePath) {
         toast.error("未选择工作区");
         return;
@@ -3246,12 +3365,15 @@ function ChatPage() {
       try {
         const userMessage: DiskMsg = {
           role: "user",
-          content: continuation?.text || `【并行执行】以下任务将同时分发给 ${config.agents.length} 个 Agent：${config.agents.join("、")}\n\n${config.task}`,
+          content:
+            continuation?.text ||
+            `【并行执行】以下任务将同时分发给 ${config.agents.length} 个 Agent：${config.agents.join("、")}\n\n${config.task}`,
           ts: Date.now(),
           parallelRun: { id: runId, config, workspacePath, status: "running" },
         };
         const startedSessions = await patchSession(activeId, (session) => ({
-          ...session, history: [...session.history, userMessage],
+          ...session,
+          history: [...session.history, userMessage],
         }));
         if (activeIdRef.current === activeId) {
           const started = startedSessions.find((s) => s.id === activeId);
@@ -3271,7 +3393,11 @@ function ChatPage() {
         });
 
         const status = r.status ?? (r.ok ? "succeeded" : "failed");
-        const label = { succeeded: "并行执行完成", partial: "并行执行部分完成", failed: "并行执行失败" }[status];
+        const label = {
+          succeeded: "并行执行完成",
+          partial: "并行执行部分完成",
+          failed: "并行执行失败",
+        }[status];
         const outputs = r.outputs ?? [];
         const completed = outputs.filter((output) => output.ok).length;
         let block = `**${label}**。已完成 ${completed}/${config.agents.length} 个分支。`;
@@ -3286,7 +3412,9 @@ function ChatPage() {
           }
           return {
             role: "assistant",
-            content: stripLargeAssistantArtifacts(stripWorkspaceWriteFencesForHistory(output.output || "")),
+            content: stripLargeAssistantArtifacts(
+              stripWorkspaceWriteFencesForHistory(output.output || ""),
+            ),
             agentStem: output.agentName,
             agentLabel: output.agentName,
             agentTurn: output.agentTurn,
@@ -3319,7 +3447,8 @@ function ChatPage() {
           parallelRun: { id: runId, config, workspacePath, status },
         };
         const nextSessions = await patchSession(activeId, (session) => ({
-          ...session, history: [...session.history, ...branchMessages, assistant],
+          ...session,
+          history: [...session.history, ...branchMessages, assistant],
         }));
         if (activeIdRef.current === activeId) {
           const next = nextSessions.find((s) => s.id === activeId);
@@ -3334,7 +3463,7 @@ function ChatPage() {
         setSessionSending(activeId, false);
       }
     },
-    [activeId, patchSession, showLocalHistory],
+    [activeId, patchSession, showLocalHistory, getCachedSettings, setSessionSending],
   );
 
   const { sendChat, stopChat, resendUserMessageImpl } = useChatSend({
@@ -3441,18 +3570,22 @@ function ChatPage() {
       }
       setWorkbenchInteractionMode(mode);
       sendPayloadOverrideRef.current = {
-        text: "继续此任务", resumeRequestId: requestId,
-        pendingImages: [], pendingFiles: [], pendingTerminalSnippets: [], pendingDomElements: [],
+        text: "继续此任务",
+        resumeRequestId: requestId,
+        pendingImages: [],
+        pendingFiles: [],
+        pendingTerminalSnippets: [],
+        pendingDomElements: [],
       };
       void sendChat();
     });
     setAgentFixHandler((snippet) => {
       setWorkbenchInteractionMode("agent");
-        sendPayloadOverrideRef.current = {
+      sendPayloadOverrideRef.current = {
         text: `请根据以下终端失败输出修复相关代码并落盘：\n\n\`\`\`\n${snippet}\n\`\`\``,
-          pendingImages: [],
-          pendingFiles: [],
-          pendingTerminalSnippets: [],
+        pendingImages: [],
+        pendingFiles: [],
+        pendingTerminalSnippets: [],
         pendingDomElements: [],
       };
       void sendChat();
@@ -3477,11 +3610,16 @@ function ChatPage() {
       try {
         const current = sessionsRef.current.find((s) => s.id === sessionId);
         if (!current) throw new Error("恢复检查点失败：会话不存在");
-        const nextSessions = await patchSession(sessionId, (s) => {
-          const head = s.history.slice(0, cp.keepUntil);
-          const restored = [...head, ...(cp.discarded as DiskMsg[])];
-          return { ...s, history: restored, modelHistory: null, modelHistoryCoreLen: null };
-        }, undefined, createHistoryRewrite(current, cp.keepUntil));
+        const nextSessions = await patchSession(
+          sessionId,
+          (s) => {
+            const head = s.history.slice(0, cp.keepUntil);
+            const restored = [...head, ...(cp.discarded as DiskMsg[])];
+            return { ...s, history: restored, modelHistory: null, modelHistoryCoreLen: null };
+          },
+          undefined,
+          createHistoryRewrite(current, cp.keepUntil),
+        );
         clearSessionHistoryCheckpoint();
         const updated = nextSessions.find((s) => s.id === sessionId);
         if (!updated) {
@@ -3494,13 +3632,13 @@ function ChatPage() {
           setMessages(display);
           chatCtx.syncMessages(display);
           chatCtx.syncSessionMessages(sessionId, display);
-      } else {
+        } else {
           toast.success("已恢复检查点（请切换到对应会话查看）");
           return true;
         }
         toast.success("已恢复检查点之后的消息");
         return true;
-    } catch (e) {
+      } catch (e) {
         toast.error(e instanceof Error ? e.message : "恢复检查点失败");
         return false;
       }
@@ -3681,9 +3819,11 @@ function ChatPage() {
     persist,
     localOllamaTags,
     orchestratorModels,
+    getCachedSettings,
+    switchActiveSession,
   ]);
 
-  /** 从工作区 WBS 文档生成项目任务链（可选自动执行） */
+  /** 从工作区 WBS 文档生成项目任务链（autoRun 时生成计划草稿并打开任务链页确认） */
   const runWorkflowFromWbs = async (opts?: {
     preferredPath?: string;
     quietPickToast?: boolean;
@@ -3794,12 +3934,39 @@ function ChatPage() {
       };
 
       if (autoRun) {
-        if (!opts?.quietPickToast) {
-          toast.success(
-            `已基于 ${pickedPath} 同步任务链「${saved.chainName}」（${saved.stepCount} 步）到列表，开始执行…`,
-          );
+        const apiPlan = getDesktop();
+        if (!apiPlan?.orchestrationPlanChainRun) {
+          toast.error("任务链已同步，但无法生成执行计划：请重启应用后到任务链页确认。");
+        } else {
+          const planned = await apiPlan.orchestrationPlanChainRun({
+            inputs: {},
+            source: "wbs-sync",
+            pinnedSessionId: activeIdRef.current || undefined,
+          });
+          if (!planned.ok || !planned.steps?.length) {
+            toast.error(
+              planned.error ??
+                `任务链「${saved.chainName}」已同步，生成执行计划失败；请到任务链页手动执行`,
+            );
+          } else {
+            const { openChainPlanPreview } = await import("@/lib/chain-plan-preview-store");
+            openChainPlanPreview({
+              chainId: saved.chainId,
+              chainName: saved.chainName,
+              inputs: planned.inputs ?? {},
+              pinnedSessionId: planned.pinnedSessionId ?? activeIdRef.current,
+              model: planned.model,
+              steps: planned.steps,
+              warnings: Array.isArray(planned.warnings) ? planned.warnings.map(String) : [],
+              source: "wbs-sync",
+            });
+            if (!opts?.quietPickToast) {
+              toast.success(
+                `已基于 ${pickedPath} 同步「${saved.chainName}」（${planned.steps.length} 步），请确认后执行`,
+              );
+            }
+          }
         }
-        await runOrchestrationChain({ skipConfirm: true, pinnedSessionId: activeIdRef.current });
       } else if (!opts?.quietPickToast) {
         toast.success(
           `已生成任务链「${saved.chainName}」（${saved.stepCount} 步），可在侧栏「任务链」查看并执行`,
@@ -3834,21 +4001,20 @@ function ChatPage() {
     if (!api) return;
     const loaded = await api.orchestrationLoadChain();
     const st = loaded.ok ? loaded.state : null;
-    const hasPending =
-      Boolean(st) &&
-      Array.isArray(st?.steps) &&
-      (st?.steps?.length ?? 0) > 0 &&
-      (st?.currentIndex ?? 0) < (st?.steps?.length ?? 0);
+    // 两种模式的进度都优先以本次 run 的计划为准，没有计划时退回流程步骤
+    const effectiveSteps = st?.plan?.length ? st.plan : st?.steps;
+    const total = Array.isArray(effectiveSteps) ? effectiveSteps.length : 0;
+    const hasPending = Boolean(st) && total > 0 && (st?.currentIndex ?? 0) < total;
     if (hasPending) {
       // 用户点击“继续执行”即视为确认继续，跳过二次确认弹窗
-      await runOrchestrationChain({ skipConfirm: true, pinnedSessionId: activeIdRef.current });
+      await runOrchestrationChain({
+        skipConfirm: true,
+        pinnedSessionId: activeIdRef.current,
+        source: "chat-continue",
+      });
       return;
     }
-    const hasCompleted =
-      Boolean(st) &&
-      Array.isArray(st?.steps) &&
-      (st?.steps?.length ?? 0) > 0 &&
-      (st?.currentIndex ?? 0) >= (st?.steps?.length ?? 0);
+    const hasCompleted = Boolean(st) && total > 0 && (st?.currentIndex ?? 0) >= total;
     if (hasCompleted) {
       return;
     }
@@ -4026,6 +4192,13 @@ function ChatPage() {
     cancelEditUserMessage,
     stopChat,
     selectedSkillStems,
+    composerPlaceholder,
+    handleInlineComposerPaste,
+    inlineOnRemoveDomElement,
+    inlineOnRemoveFile,
+    inlineOnRemoveImage,
+    inlineOnRemoveTerminalSnippet,
+    sendChat,
   ]);
 
   const editingUserMessage = useMemo((): Msg | null => {

@@ -3,7 +3,7 @@ import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { WorkbenchProblemsProvider } from "@/contexts/workbench-problems-context";
-import { WorkbenchWorkspaceProvider, useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { WorkbenchComposerBridgeProvider } from "@/contexts/workbench-composer-bridge-context";
 import { WorkbenchTerminalBridgeProvider } from "@/contexts/workbench-terminal-bridge-context";
 import { WorkbenchComposerFileSync } from "@/components/workbench-composer-file-sync";
@@ -21,7 +21,7 @@ import {
   subscribeWorkbenchLayoutToggle,
   subscribeWorkbenchQuickOpen,
 } from "@/lib/workbench-side-tab";
-import { useTheme } from "@/hooks/use-theme";
+import { useTheme } from "@/hooks/theme";
 import type { TerminalSelectionPayload } from "@/lib/terminal-selection-meta";
 import type { DomElementPayload } from "@/lib/dom-element-meta";
 
@@ -116,77 +116,77 @@ export function WorkbenchMainLayout({
   }, [onOpenChatPanel, onPrefillComposer]);
 
   return (
-    <WorkbenchWorkspaceProvider>
+    <>
       <WorkbenchGraphLaunch />
       <WorkbenchComposerFileSync />
       <WorkbenchQuickOpenHost />
       <WorkbenchCommandPaletteHost />
       <WorkbenchComposerBridgeProvider>
         <WorkbenchTerminalBridgeProvider>
-        <WorkbenchChatComposerBridge
-          onOpenChatPanel={onOpenChatPanel}
-          onInsertTerminalSelection={onInsertTerminalSelection}
-          onInsertDomElement={onInsertDomElement}
-          onPrefillComposer={onPrefillComposer}
-        />
-        <WorkbenchProblemsProvider>
-        <div className="workbench-shell flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="min-h-0 flex-1 overflow-hidden">
-            <ResizablePanelGroup
-            key={prefsLoaded ? "workbench-cursor-ready" : "workbench-cursor-boot"}
-            orientation="horizontal"
-            className="h-full min-h-0 flex-1"
-            id="workbench-cursor-v3"
-            defaultLayout={defaultLayout ?? FALLBACK_LAYOUT}
-            onLayoutChanged={onLayoutChanged}
-          >
-            <ResizablePanel
-              id="workbench-left"
-              panelRef={leftPanelRef}
-              collapsible
-              collapsedSize="0"
-              defaultSize="22"
-              minSize="16"
-              maxSize="38"
-            >
-              <div className="h-full min-w-0 overflow-hidden">
-                <WorkbenchLeftSidebar />
+          <WorkbenchChatComposerBridge
+            onOpenChatPanel={onOpenChatPanel}
+            onInsertTerminalSelection={onInsertTerminalSelection}
+            onInsertDomElement={onInsertDomElement}
+            onPrefillComposer={onPrefillComposer}
+          />
+          <WorkbenchProblemsProvider>
+            <div className="workbench-shell flex min-h-0 flex-1 flex-col overflow-hidden">
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <ResizablePanelGroup
+                  key={prefsLoaded ? "workbench-cursor-ready" : "workbench-cursor-boot"}
+                  orientation="horizontal"
+                  className="h-full min-h-0 flex-1"
+                  id="workbench-cursor-v3"
+                  defaultLayout={defaultLayout ?? FALLBACK_LAYOUT}
+                  onLayoutChanged={onLayoutChanged}
+                >
+                  <ResizablePanel
+                    id="workbench-left"
+                    panelRef={leftPanelRef}
+                    collapsible
+                    collapsedSize="0"
+                    defaultSize="22"
+                    minSize="16"
+                    maxSize="38"
+                  >
+                    <div className="h-full min-w-0 overflow-hidden">
+                      <WorkbenchLeftSidebar />
+                    </div>
+                  </ResizablePanel>
+                  <ResizableHandle />
+                  <ResizablePanel id="workbench-center" defaultSize="38" minSize="22">
+                    <div className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
+                      <WorkbenchCenterPanel
+                        terminalOpen={terminalOpen}
+                        onTerminalOpenChange={onTerminalOpenChange}
+                      />
+                    </div>
+                  </ResizablePanel>
+                  <ResizableHandle />
+                  <ResizablePanel
+                    id="workbench-chat"
+                    panelRef={chatPanelRef}
+                    collapsible
+                    collapsedSize="0"
+                    defaultSize="40"
+                    minSize="28"
+                    maxSize="58"
+                  >
+                    <WorkbenchChatPaneShell header={chatHeader} bodyMountRef={chatBodyMountRef} />
+                  </ResizablePanel>
+                </ResizablePanelGroup>
               </div>
-            </ResizablePanel>
-            <ResizableHandle />
-            <ResizablePanel id="workbench-center" defaultSize="38" minSize="22">
-              <div className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-                  <WorkbenchCenterPanel
-                    terminalOpen={terminalOpen}
-                    onTerminalOpenChange={onTerminalOpenChange}
-                  />
-              </div>
-            </ResizablePanel>
-            <ResizableHandle />
-            <ResizablePanel
-              id="workbench-chat"
-              panelRef={chatPanelRef}
-              collapsible
-              collapsedSize="0"
-              defaultSize="40"
-              minSize="28"
-              maxSize="58"
-            >
-              <WorkbenchChatPaneShell header={chatHeader} bodyMountRef={chatBodyMountRef} />
-            </ResizablePanel>
-          </ResizablePanelGroup>
-          </div>
-          <WorkbenchStatusBar onOpenProblems={onOpenProblems} />
-        </div>
-        </WorkbenchProblemsProvider>
+              <WorkbenchStatusBar onOpenProblems={onOpenProblems} />
+            </div>
+          </WorkbenchProblemsProvider>
         </WorkbenchTerminalBridgeProvider>
       </WorkbenchComposerBridgeProvider>
-    </WorkbenchWorkspaceProvider>
+    </>
   );
 }
 
 function WorkbenchGraphLaunch() {
-  const graphView = useSearch({ from: "/", select: search => search.graphView });
+  const graphView = useSearch({ from: "/", select: (search) => search.graphView });
   const navigate = useNavigate({ from: "/" });
   const { openBrowserTab } = useWorkbenchWorkspace();
   useEffect(() => {
@@ -194,7 +194,11 @@ function WorkbenchGraphLaunch() {
     const url = new URL("/workspace-graph", window.location.origin);
     if (graphView !== "graph") url.searchParams.set("view", graphView);
     openBrowserTab(url.href, { label: graphView === "graph" ? "项目图谱" : "项目状态图谱" });
-    void navigate({ search: previous => ({ ...previous, graphView: undefined }), replace: true, resetScroll: false });
+    void navigate({
+      search: (previous) => ({ ...previous, graphView: undefined }),
+      replace: true,
+      resetScroll: false,
+    });
   }, [graphView, navigate, openBrowserTab]);
   return null;
 }

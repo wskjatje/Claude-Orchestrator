@@ -2,7 +2,7 @@
  * 浏览器模式下注入 window.desktop，通过本机 Web Bridge RPC 调用 Claude Code CLI。
  * 需先启动：npm run bridge（或 npm run web:dev:full）
  */
-import type { DesktopApi } from "@/types/desktop";
+import type { ChainRunPlanStep, DesktopApi } from "@/types/desktop";
 import { appendOutput } from "@/lib/workbench-output-log";
 import { installEmbeddedBrowserBridge } from "@/lib/install-embedded-browser-bridge";
 import {
@@ -67,7 +67,10 @@ async function rpc<T>(channel: string, ...args: unknown[]): Promise<T> {
     const msg = e instanceof Error ? e.message : String(e);
     appendOutput("bridge", `RPC ${channel} 不可达: ${msg}`);
     // 裸 Failed to fetch 常见于切页中断；桥仍健康时勿报「无法连接本机服务」
-    if (/^Failed to fetch$/i.test(msg) || /^NetworkError when attempting to fetch resource\.?$/i.test(msg)) {
+    if (
+      /^Failed to fetch$/i.test(msg) ||
+      /^NetworkError when attempting to fetch resource\.?$/i.test(msg)
+    ) {
       const healthy = await pingHealthQuick();
       if (healthy) throw new Error(formatRpcInterruptedError());
       throw new Error(formatBridgeConnectionError(msg));
@@ -129,10 +132,7 @@ function connectBridgeEvents() {
     dispatchBridgeEvent(channel, detail);
 
   const prev = w[BRIDGE_EVENTS_SOCKET_KEY] as WebSocket | undefined;
-  if (
-    prev &&
-    (prev.readyState === WebSocket.CONNECTING || prev.readyState === WebSocket.OPEN)
-  ) {
+  if (prev && (prev.readyState === WebSocket.CONNECTING || prev.readyState === WebSocket.OPEN)) {
     return;
   }
 
@@ -183,7 +183,8 @@ export function createDesktopRpcApi(): DesktopApi {
     readReferenceTextFiles: (filePaths: string[]) =>
       rpc("files:readTextPaths", { paths: filePaths }),
     clearWorkspace: () => rpc("workspace:clear"),
-    workspaceApplyWriteFence: (items) => rpc("workspace:applyWriteFence", items),
+    workspaceApplyWriteFence: (items, expectedWorkspace) =>
+      rpc("workspace:applyWriteFence", items, expectedWorkspace),
     workspaceIngestFromAssistantText: (payload) =>
       rpc("workspace:ingestFromAssistantText", payload),
     workspaceBulkIngestFromHistory: (payload) => rpc("workspace:bulkIngestFromHistory", payload),
@@ -194,7 +195,9 @@ export function createDesktopRpcApi(): DesktopApi {
     workspacePickLandingUrl: (payload) => rpc("workspace:pickLandingUrl", payload),
     workspaceOpenApiSummary: (payload) => rpc("workspace:openApiSummary", payload),
     workspaceGetExecutionSnapshot: () => rpc("workspace:getExecutionSnapshot"),
-    readWorkspaceTextFile: (relPath) => rpc("workspace:readTextFile", relPath),
+    readWorkspaceTextFile: (relPath, expectedWorkspace) =>
+      rpc("workspace:readTextFile", relPath, expectedWorkspace),
+    mutateExplorerPath: (body) => rpc("workspace:mutateExplorerPath", body),
     workspaceLintFiles: (relPaths, mode) => rpc("workspace:lintFiles", relPaths, mode),
     listWorkspaceProjectRules: () => rpc("workspace:listProjectRules"),
     workspaceTsDefinition: (payload) => rpc("workspace:tsDefinition", payload),
@@ -215,8 +218,7 @@ export function createDesktopRpcApi(): DesktopApi {
     graphifyUpdateFiles: (payload) => rpc("workspace:graphifyUpdateFiles", payload || {}),
     graphifyPreview: (payload) => rpc("workspace:graphifyPreview", payload || {}),
     graphifyLabels: (payload) => rpc("workspace:graphifyLabels", payload || {}),
-    workspaceCodeIndexBuild: (payload) =>
-      rpc("workspace:codeIndexBuild", payload || {}),
+    workspaceCodeIndexBuild: (payload) => rpc("workspace:codeIndexBuild", payload || {}),
     workspaceCodeIndexSearch: (payload) => rpc("workspace:codeIndexSearch", payload),
     workspaceCodeIndexStatus: () => rpc("workspace:codeIndexStatus"),
     workspaceCodeIndexUpdateFiles: (payload) =>
@@ -228,8 +230,7 @@ export function createDesktopRpcApi(): DesktopApi {
     hostAgentAbort: (request) => rpc("host-agent:abort", request),
     hostAgentStatus: (request) => rpc("host-agent:status", request),
     hostAgentResolveContinuation: (request) => rpc("host-agent:resolveContinuation", request),
-    workspaceAbortRunCommand: (runId) =>
-      rpc("workspace:abortRunCommand", runId ? { runId } : {}),
+    workspaceAbortRunCommand: (runId) => rpc("workspace:abortRunCommand", runId ? { runId } : {}),
     claudeCodeEnsureCli: () => rpc("claude-code:ensureCli"),
     workspaceTsCodeFixes: (payload) => rpc("workspace:tsCodeFixes", payload),
     workspaceTsApplyCodeFix: (payload) => rpc("workspace:tsApplyCodeFix", payload),
@@ -242,8 +243,7 @@ export function createDesktopRpcApi(): DesktopApi {
     workspacePythonRename: (payload) => rpc("workspace:pythonRename", payload),
     workspaceExternalLspDefinition: (payload) => rpc("workspace:externalLspDefinition", payload),
     workspaceExternalLspHover: (payload) => rpc("workspace:externalLspHover", payload),
-    workspaceExternalLspCompletions: (payload) =>
-      rpc("workspace:externalLspCompletions", payload),
+    workspaceExternalLspCompletions: (payload) => rpc("workspace:externalLspCompletions", payload),
     workspaceExternalLspReferences: (payload) => rpc("workspace:externalLspReferences", payload),
     workspaceExternalLspRename: (payload) => rpc("workspace:externalLspRename", payload),
     workspaceExternalLspDocumentSymbols: (payload) =>
@@ -271,8 +271,7 @@ export function createDesktopRpcApi(): DesktopApi {
     onWorkspaceChanged: (fn) => onBridgeEvent("workspace:changed", fn),
     onWorkspaceRulesChanged: (fn) => onBridgeEvent("workspace:rules-changed", fn),
     onGraphifyChanged: (fn) => onBridgeEvent("workspace:graphify-changed", fn),
-    getCrossAgentContext: (opts) =>
-      rpc("memory:getCrossAgentContextText", opts || {}),
+    getCrossAgentContext: (opts) => rpc("memory:getCrossAgentContextText", opts || {}),
     getChatSettings: () => rpc("chat-settings:get"),
     saveChatSettings: (body) => rpc("chat-settings:save", body),
     getUiPrefs: () => rpc("ui-prefs:get"),
@@ -372,10 +371,26 @@ export function createDesktopRpcApi(): DesktopApi {
     orchestrationDeleteChain: (id) => rpc("orchestration:deleteChain", { id }),
     orchestrationActivateChain: (id) => rpc("orchestration:activateChain", { id }),
     orchestrationToggleChainEnabled: (payload) => rpc("orchestration:toggleChainEnabled", payload),
-    orchestrationStartChainRun: (payload?: { pinnedSessionId?: string }) =>
-      rpc("orchestration:startChainRun", payload),
+    orchestrationStartChainRun: (payload?: {
+      pinnedSessionId?: string;
+      resumeOnly?: boolean;
+      inputs?: Record<string, string>;
+      source?: string;
+      plan?: ChainRunPlanStep[];
+      autoPlan?: boolean;
+      replan?: boolean;
+    }) => rpc("orchestration:startChainRun", payload),
+    orchestrationPlanChainRun: (payload?: {
+      pinnedSessionId?: string;
+      inputs?: Record<string, string>;
+      source?: string;
+    }) => rpc("orchestration:planChainRun", payload),
     orchestrationStopChainRun: () => rpc("orchestration:stopChainRun"),
     orchestrationGetChainRunStatus: () => rpc("orchestration:getChainRunStatus"),
+    orchestrationListChainRuns: (payload?: { chainId: string; limit?: number }) =>
+      rpc("orchestration:listChainRuns", payload),
+    orchestrationGetChainRun: (payload: { chainId: string; runId: string }) =>
+      rpc("orchestration:getChainRun", payload),
     multiAgentExecuteDelegation: (payload) => rpc("multi-agent:executeDelegation", payload),
     multiAgentExecuteParallel: (payload) => rpc("multi-agent:executeParallel", payload),
     agentOsMetaAnalyze: () => rpc("agent-os:metaAnalyze"),
@@ -430,7 +445,14 @@ export function createDesktopRpcApi(): DesktopApi {
 }
 
 /** Electron preload 保留的原生能力（勿被相对路径 RPC 覆盖） */
-const ELECTRON_NATIVE_DESKTOP_KEYS = ["chooseReferenceFiles"] as const;
+const ELECTRON_NATIVE_DESKTOP_KEYS = [
+  "chooseReferenceFiles",
+  "checkForUpdates",
+  "getUpdateStatus",
+  "installUpdate",
+  "openUpdateReleases",
+  "onUpdateStatus",
+] as const;
 
 /**
  * contextBridge / 宿主环境可能把 window.desktop 做成只读；
@@ -439,8 +461,7 @@ const ELECTRON_NATIVE_DESKTOP_KEYS = ["chooseReferenceFiles"] as const;
 function attachDesktopApi(api: DesktopApi): void {
   const prev = window.desktop;
   const desc = Object.getOwnPropertyDescriptor(window, "desktop");
-  const canReassign =
-    !desc || (desc.writable === true && desc.configurable !== false);
+  const canReassign = !desc || (desc.writable === true && desc.configurable !== false);
 
   if (prev && typeof prev === "object") {
     try {
@@ -469,8 +490,7 @@ function attachDesktopApi(api: DesktopApi): void {
     });
   } catch {
     // 宿主完全锁死时挂旁路，getDesktop 仍读 window.desktop；至少不抛 Unhandled Rejection
-    (window as Window & { __DESKTOP_API_FALLBACK__?: DesktopApi }).__DESKTOP_API_FALLBACK__ =
-      api;
+    (window as Window & { __DESKTOP_API_FALLBACK__?: DesktopApi }).__DESKTOP_API_FALLBACK__ = api;
   }
 }
 

@@ -201,7 +201,8 @@ function formatRunReply(input: RunReplyInput): string {
   if (note) lines.push(note, "");
 
   if (input.docsSkipped) {
-    if (input.openapiUrl) lines.push(`原始接口定义：[${input.openapiUrl}](${input.openapiUrl})`, "");
+    if (input.openapiUrl)
+      lines.push(`原始接口定义：[${input.openapiUrl}](${input.openapiUrl})`, "");
     if (input.endpoints && input.endpoints.length > 0) {
       const shown = input.endpoints.slice(0, 30);
       lines.push(`已从 \`/openapi.json\` 读取到 ${input.endpoints.length} 个接口：`, "");
@@ -215,7 +216,7 @@ function formatRunReply(input: RunReplyInput): string {
     }
   }
 
-  lines.push(`停止服务：${input.stopHint || "在终端中按 \`Ctrl+C\`。"}`);
+  lines.push(`停止服务：${input.stopHint || "在终端中按 `Ctrl+C`。"}`);
   return lines.join("\n");
 }
 
@@ -285,7 +286,11 @@ function formatPreviewRunReply(
 
   const command = typeof preview.command === "string" ? preview.command : null;
   // 只有拿到真实页面地址才算 ready；服务在跑但只有接口时如实报 listening。
-  const status: RunReplyStatus = preview.url ? "ready" : preview.listening ? "listening" : "starting";
+  const status: RunReplyStatus = preview.url
+    ? "ready"
+    : preview.listening
+      ? "listening"
+      : "starting";
   return formatRunReply({
     plan,
     status,
@@ -328,7 +333,12 @@ type TerminalRunRecord = {
 let lastTerminalRun: TerminalRunRecord | null = null;
 
 function terminalRunKey(plan: ProjectRunPlan): string {
-  return [plan.kind || "", plan.cwdRel || ".", plan.entryRel || plan.script || "", plan.ctx?.name || ""].join("|");
+  return [
+    plan.kind || "",
+    plan.cwdRel || ".",
+    plan.entryRel || plan.script || "",
+    plan.ctx?.name || "",
+  ].join("|");
 }
 
 /** 单次探测本机地址；返回 null 表示当前 Bridge 不支持探测（旧版本）。 */
@@ -636,10 +646,7 @@ async function runProjectFromChatInner(
     }
 
     const terminalCommand = planToTerminalCommand(plan);
-    if (
-      (plan.kind === "python" || plan.kind === "npm-script") &&
-      terminalCommand
-    ) {
+    if ((plan.kind === "python" || plan.kind === "npm-script") && terminalCommand) {
       opts?.openTerminal?.();
       // 先切到终端 Tab，保证用户能立刻看到命令与输出
       workbenchTerminalFocusTab();
@@ -699,9 +706,7 @@ async function runProjectFromChatInner(
               ok: true,
               url: busyLanding.url,
               ranInTerminal: true,
-              autoOpen: !(
-                busyLanding.docsAssetsOk === false && isDocsLandingUrl(busyLanding.url)
-              ),
+              autoOpen: !(busyLanding.docsAssetsOk === false && isDocsLandingUrl(busyLanding.url)),
               displayText: formatOccupiedPortReuseReply(
                 plan,
                 terminalCommand,
@@ -724,7 +729,8 @@ async function runProjectFromChatInner(
         const ready = isHttpReady(landing.status);
         // FastAPI 的 /docs 依赖 cdn.jsdelivr.net：不可达时页面永远空白。
         // 此时不自动打开空白页，改为在对话里列出 openapi.json 的真实接口。
-        const docsOffline = ready && landing.docsAssetsOk === false && isDocsLandingUrl(landing.url);
+        const docsOffline =
+          ready && landing.docsAssetsOk === false && isDocsLandingUrl(landing.url);
         let endpoints: Array<{ method: string; path: string; summary?: string }> = [];
         if (docsOffline && api.workspaceOpenApiSummary) {
           try {

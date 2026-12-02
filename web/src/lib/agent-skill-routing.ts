@@ -1,6 +1,4 @@
-import {
-  buildAgentArtifactPathHint,
-} from "@/lib/agent-artifact-paths";
+import { buildAgentArtifactPathHint } from "@/lib/agent-artifact-paths";
 
 export type AgentRoutingMode = "claude-code" | "local-mcp";
 
@@ -71,13 +69,19 @@ export const AGENT_ROUTING_PRESETS: Record<string, AgentRoutingPreset> = {
     skills: ["交互流程", "视觉规范", "组件与可访问性基线"],
     tools: ["readWorkspaceTextFile", "workspace-write"],
   },
-  "__general__": {
+  __general__: {
     skills: [],
     tools: ["readWorkspaceTextFile", "listWorkspaceMarkdownFiles", "listFiles", "grep"],
   },
 };
 
-function buildRoutingToolHint(stem: string, mode: AgentRoutingMode, preset: AgentRoutingPreset, mcpChatToolName?: string, mcpListModelsToolName?: string): string {
+function buildRoutingToolHint(
+  stem: string,
+  mode: AgentRoutingMode,
+  preset: AgentRoutingPreset,
+  mcpChatToolName?: string,
+  mcpListModelsToolName?: string,
+): string {
   const chatTool = mcpChatToolName?.trim() || "ollama_chat";
   const listTool = mcpListModelsToolName?.trim() || "ollama_list_models";
   const always = [...preset.tools];
@@ -92,7 +96,8 @@ function buildAgentScopeGuard(stem: string, body: string): string {
   if (!UI_TASK_RE.test(body)) return "";
   if (UI_IMPLEMENTATION_STEMS.has(stem)) return "";
   const hints: Record<string, string> = {
-    "product-manager": "Output PRD only. NO UI → delegate to design-ui-designer or frontend-engineer.",
+    "product-manager":
+      "Output PRD only. NO UI → delegate to design-ui-designer or frontend-engineer.",
     "product-sprint-prioritizer": "Output sprint priority/user stories only. NO UI drafts.",
     "project-manager": "WBS/milestones only. NO page design or frontend code.",
     "software-architect": "Architecture/contracts only. NO page HTML/CSS.",
@@ -113,7 +118,7 @@ export function buildAgentRoutedInstruction(
 
   // 写盘细则以 turn-policy systemConstraint 为准；此处只提示勿伪称已落盘
   const writePolicy =
-    "【写盘·Cursor】仅当用户明确要求写/保存/生成文件时输出 ```workspace-write``` JSON（{\"path\":\"...\",\"content\":\"...\"}；也接受 contents）。" +
+    '【写盘·Cursor】仅当用户明确要求写/保存/生成文件时输出 ```workspace-write``` JSON（{"path":"...","content":"..."}；也接受 contents）。' +
     "禁止 YAML、禁止 ```json/裸 JSON 当写盘、禁止缺 path 猜 docs；无有效围栏勿声称已写入。回合策略见系统约束。";
 
   // 通用 Agent：无角色锁

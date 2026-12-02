@@ -703,7 +703,7 @@ assert(
 )
 assert(
   /allowAutoCrossPool: routeLock !== ['"]local['"] && routeLock !== ['"]cloud['"]/.test(srvRoute) &&
-    /allowAutoCrossPool: settings\.modelRouteLock !== ['"]local['"] && settings\.modelRouteLock !== ['"]cloud['"]/.test(
+    /allowAutoCrossPool:\s*settings\.modelRouteLock !== ['"]local['"] && settings\.modelRouteLock !== ['"]cloud['"]/.test(
       fs.readFileSync(path.join(root, 'web/src/hooks/use-chat-send.ts'), 'utf8'),
     ),
   'manual route locks disable Auto cross-pool selection on both paths',

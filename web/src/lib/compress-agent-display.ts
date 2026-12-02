@@ -16,7 +16,9 @@ const AGENT_TRACE_TOOL_NAME_RE =
 
 /** Host / CLI 工具名 → 轨迹规范名（Explored / Edited / Ran） */
 export function agentTraceToolLabel(raw: string): string {
-  const n = String(raw || "").trim().replace(/[….]+$/u, "");
+  const n = String(raw || "")
+    .trim()
+    .replace(/[….]+$/u, "");
   const map: Record<string, string> = {
     read_file: "Explored",
     list_dir: "Explored",
@@ -89,8 +91,12 @@ export function eventsHaveMcpTool(
   events?: Array<{ type?: string; tool?: string; name?: string } | null> | null,
   toolTrace?: Array<{ tool?: string; name?: string } | null> | null,
 ): boolean {
-  if (events?.some((e) => e && (e.type === "tool" || !e.type) &&
-    (isMcpToolName(e.name) || isMcpToolName(e.tool)))) {
+  if (
+    events?.some(
+      (e) =>
+        e && (e.type === "tool" || !e.type) && (isMcpToolName(e.name) || isMcpToolName(e.tool)),
+    )
+  ) {
     return true;
   }
   if (toolTrace?.some((t) => t && isMcpToolName(t.tool || t.name))) {
@@ -100,7 +106,9 @@ export function eventsHaveMcpTool(
 }
 
 function shortenToolPathArg(raw: string): string {
-  const s = String(raw || "").replace(/\\/g, "/").trim();
+  const s = String(raw || "")
+    .replace(/\\/g, "/")
+    .trim();
   if (!s) return s;
   const hit = s.match(
     /(?:^|\/)((?:src|tests?|docs|web|server|lib|app|components|routes|\.github)\/[\w./-]+)$/i,
@@ -260,15 +268,14 @@ export type HostToolTraceItem = {
 
 function detailFromArgs(args?: Record<string, unknown>): string {
   if (!args || typeof args !== "object") return "";
-  const raw =
-    args.path || args.file_path || args.query || args.command || args.pattern || "";
-  return String(raw || "").trim().slice(0, 120);
+  const raw = args.path || args.file_path || args.query || args.command || args.pattern || "";
+  return String(raw || "")
+    .trim()
+    .slice(0, 120);
 }
 
 /** Host toolTrace → StreamAgentEvent[] */
-export function toolTraceToStreamEvents(
-  trace?: HostToolTraceItem[] | null,
-): StreamAgentEvent[] {
+export function toolTraceToStreamEvents(trace?: HostToolTraceItem[] | null): StreamAgentEvent[] {
   if (!Array.isArray(trace) || !trace.length) return [];
   const out: StreamAgentEvent[] = [];
   const seen = new Set<string>();
@@ -285,7 +292,10 @@ export function toolTraceToStreamEvents(
     if (seen.has(key)) continue;
     seen.add(key);
     const isEdit = /^(Edit|Write)$/i.test(name);
-    const output = String(t?.output || "").trim().slice(0, 8000) || undefined;
+    const output =
+      String(t?.output || "")
+        .trim()
+        .slice(0, 8000) || undefined;
     out.push({
       type: "tool",
       callId: t.callId,
@@ -322,18 +332,10 @@ export function trailLinesToStreamEvents(text: string): StreamAgentEvent[] {
     const key = `${name}\0${arg}`;
     if (!name) continue;
     const isEdit = /^(Edit|Write)$/i.test(name);
-    const status: StreamAgentEvent["status"] = fail
-      ? "fail"
-      : running
-        ? "running"
-        : "ok";
+    const status: StreamAgentEvent["status"] = fail ? "fail" : running ? "running" : "ok";
     const prev = byKey.get(key);
     // 同工具后出现的状态覆盖先到的（running → ok/fail）
-    if (
-      prev &&
-      prev.status === "running" &&
-      (status === "ok" || status === "fail")
-    ) {
+    if (prev && prev.status === "running" && (status === "ok" || status === "fail")) {
       prev.status = status;
       continue;
     }
@@ -396,9 +398,7 @@ export function mergeStreamEvents(
         tool: e.tool,
         name,
         arg: arg || undefined,
-        path:
-          e.path ||
-          (/^(Edited|Edit|Write)$/i.test(name) && arg ? arg : undefined),
+        path: e.path || (/^(Edited|Edit|Write)$/i.test(name) && arg ? arg : undefined),
         status,
         ...(e.output != null ? { output: String(e.output) } : {}),
         ...(Array.isArray(e.todos) ? { todos: e.todos } : {}),
@@ -565,11 +565,7 @@ export function looksLikeUserFacingAnswer(text: string): boolean {
   if (!body || body.length < 48) return false;
   if (agentExecReportScore(body) >= 3) return false;
   if (looksLikeWriteCloseChatter(body)) return false;
-  if (
-    /优化方案|优先做|建议先|可观测|工程化|遗留|生产可观测|给我.*方案/i.test(
-      body,
-    )
-  ) {
+  if (/优化方案|优先做|建议先|可观测|工程化|遗留|生产可观测|给我.*方案/i.test(body)) {
     return true;
   }
   // 带标题或较长编号方案，且不是读盘流水 / 下一步推销
@@ -599,9 +595,7 @@ function capThoughtForFold(body: string): string {
   if (lines.length <= THOUGHT_FOLD_MAX_LINES && t.length <= THOUGHT_FOLD_MAX_CHARS) {
     return t;
   }
-  return (
-    lines.slice(0, THOUGHT_FOLD_MAX_LINES).join("\n").slice(0, THOUGHT_FOLD_MAX_CHARS) + "\n…"
-  );
+  return lines.slice(0, THOUGHT_FOLD_MAX_LINES).join("\n").slice(0, THOUGHT_FOLD_MAX_CHARS) + "\n…";
 }
 
 /** 从 Thought 正文去掉已升格为过程行的段落，避免百科式重复 */
@@ -696,14 +690,8 @@ export function takeCursorExecCloseProse(
 }
 
 /** 有实写时套 Cursor 执行反馈：长过程进 Thought，外露短收尾。 */
-export function applyCursorExecFeedbackTemplate(
-  body: string,
-  summary: string,
-): string {
-  const close =
-    takeCursorExecCloseProse(body) ||
-    summary ||
-    "";
+export function applyCursorExecFeedbackTemplate(body: string, summary: string): string {
+  const close = takeCursorExecCloseProse(body) || summary || "";
   const thoughtRaw = slimThoughtBody(stripCursorUnlikeWriteNarration(body)) || "";
   const thoughtSrc = capThoughtForFold(thoughtRaw);
   const needsFold =
@@ -749,9 +737,7 @@ export function shapeAgentTurnDisplay(opts: {
     ...(opts.writtenPaths || []).filter(Boolean),
     ...extractWrittenPathsFromAgentContent(body0),
   ].map((p) => p.replace(/\\/g, "/"));
-  const writtenUnique = [...new Set(written)].filter((p) =>
-    isPlausibleWorkspaceRelPath(p),
-  );
+  const writtenUnique = [...new Set(written)].filter((p) => isPlausibleWorkspaceRelPath(p));
 
   let events = mergeStreamEvents(
     opts.streamEvents,
@@ -768,9 +754,7 @@ export function shapeAgentTurnDisplay(opts: {
     ),
   );
   // 再滤一遍伪工具
-  events = events.filter(
-    (e) => e.type !== "tool" || isAgentTraceToolName(e.name || ""),
-  );
+  events = events.filter((e) => e.type !== "tool" || isAgentTraceToolName(e.name || ""));
 
   if (readPaths.length) {
     events = mergeStreamEvents(

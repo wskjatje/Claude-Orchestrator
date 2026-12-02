@@ -127,9 +127,7 @@ export function cliPermissionModeForTurn(opts: {
 }
 
 /** 是否在回复后自动把 workspace-write / diff 写入磁盘（仅看交互模式；回合意图另由 turn-policy 再闸） */
-export function shouldAutoApplyWorkspaceWrites(
-  m: WorkbenchInteractionMode = mode,
-): boolean {
+export function shouldAutoApplyWorkspaceWrites(m: WorkbenchInteractionMode = mode): boolean {
   return m === "agent";
 }
 

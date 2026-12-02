@@ -15,7 +15,9 @@ export type ReadWorkspaceTextResult = {
 export const DEFAULT_WBS_CANDIDATE_PATHS: string[] = [];
 
 function normalizeRelPath(raw: string): string {
-  return String(raw ?? "").replace(/\\/g, "/").trim();
+  return String(raw ?? "")
+    .replace(/\\/g, "/")
+    .trim();
 }
 
 function isParseableWbsText(text: string): boolean {
@@ -36,14 +38,12 @@ export async function discoverWbsDocument(
   },
 ): Promise<{ path: string; text: string; source: "filename" | "content-scan" } | null> {
   const preferred = normalizeRelPath(opts?.preferredPath ?? "");
-  let discoveredWbsPaths: string[] = [];
-  let docsMarkdownPaths: string[] = [];
+  const discoveredWbsPaths: string[] = [];
+  const docsMarkdownPaths: string[] = [];
 
   try {
     const files = await listMarkdownFiles();
-    const sorted = [...files].sort(
-      (a, b) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0),
-    );
+    const sorted = [...files].sort((a, b) => (b.mtimeMs ?? 0) - (a.mtimeMs ?? 0));
     for (const f of sorted) {
       const rel = normalizeRelPath(String(f.relPath ?? ""));
       if (!rel.endsWith(".md")) continue;

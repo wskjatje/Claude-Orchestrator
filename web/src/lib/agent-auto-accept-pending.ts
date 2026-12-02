@@ -1,6 +1,5 @@
 import { getDesktop } from "@/lib/desktop-api";
 import {
-  applyPendingWorkspaceWrite,
   collapseAcceptedWorkspaceWriteForHistory,
   collapseWorkspaceWriteForHistory,
 } from "@/lib/assistant-reply";
@@ -8,7 +7,7 @@ import type { AgentFilePatch } from "@/lib/agent-file-patch";
 import { mergeAgentFilePatches } from "@/lib/agent-file-patch";
 import { dedupeEditsByPath, parseChatFileEdits } from "@/lib/parse-chat-file-edits";
 import { stripStreamEventsBlock } from "@/lib/stream-agent-events";
-import { resolveWorkspaceEditContent } from "@/lib/resolve-workspace-edit-content";
+import { applyWorkspaceEdits } from "@/lib/resolve-workspace-edit-content";
 import { stashWorkspaceWriteCheckpoint } from "@/lib/workspace-write-checkpoint";
 import { clearRejectedWorkspaceWrite } from "@/lib/rejected-workspace-writes";
 import { getWorkbenchInteractionMode } from "@/lib/workbench-interaction-mode";
@@ -29,6 +28,7 @@ export async function autoAcceptPendingFromAssistantReply(
   assistantContent: string,
   opts?: {
     alreadyWrittenPaths?: string[];
+    workspaceRoot?: string | null;
     /** Host/本地工具已返回的写前/写后 */
     alreadyPatches?: AgentFilePatch[];
   },
@@ -46,9 +46,7 @@ export async function autoAcceptPendingFromAssistantReply(
     return { written: [], nextContent: assistantContent, failed: [], patches: [] };
   }
 
-  const already = new Set(
-    (opts?.alreadyWrittenPaths || []).map(normPath).filter(Boolean),
-  );
+  const already = new Set((opts?.alreadyWrittenPaths || []).map(normPath).filter(Boolean));
   let text = assistantContent;
   const written: string[] = [];
   const failed: string[] = [];
@@ -58,7 +56,8 @@ export async function autoAcceptPendingFromAssistantReply(
     const path = normPath(p.path);
     if (!path) continue;
     const checkpoint = p.checkpointBefore ?? p.before;
-    if (checkpoint !== undefined) stashWorkspaceWriteCheckpoint(path, checkpoint);
+    if (checkpoint !== undefined)
+      stashWorkspaceWriteCheckpoint(path, checkpoint, opts?.workspaceRoot ?? null);
     patches.push({ ...p, path });
   }
 
@@ -86,58 +85,30 @@ export async function autoAcceptPendingFromAssistantReply(
     };
   }
 
-  for (const edit of pending) {
-    const path = normPath(edit.path);
-    const resolved = await resolveWorkspaceEditContent({
-      path,
-      content: edit.writeContent || edit.diffBody || "",
-      source: edit.source,
-      diffBody: edit.diffBody,
-      readFile: api.readWorkspaceTextFile
-        ? (p) => api.readWorkspaceTextFile!(p)
-        : undefined,
-    });
-    if (!resolved.ok) {
-      // diff 基线不匹配：若磁盘已是目标态则视为已写入
-      if (edit.source === "fence" && edit.writeContent != null && api.readWorkspaceTextFile) {
-        try {
-          const cur = await api.readWorkspaceTextFile(path);
-          if (cur?.ok && cur.text === edit.writeContent) {
-            text = collapseAcceptedWorkspaceWriteForHistory(text, path);
-            written.push(path);
-            continue;
-          }
-        } catch {
-          /* ignore */
-        }
+  const workspaceRoot = opts?.workspaceRoot;
+  const editsToApply = pending.map((edit) => ({
+    path: normPath(edit.path),
+    content: edit.writeContent ?? edit.diffBody ?? "",
+    source: edit.source,
+    diffBody: edit.diffBody,
+  }));
+  const result = workspaceRoot
+    ? await applyWorkspaceEdits(api, workspaceRoot, editsToApply).catch(() => null)
+    : null;
+  if (result?.ok) {
+    for (const edit of editsToApply) {
+      clearRejectedWorkspaceWrite(edit.path, edit.diffBody || edit.content);
+      text = collapseAcceptedWorkspaceWriteForHistory(text, edit.path);
+      written.push(edit.path);
+    }
+    for (const patch of result.patches) {
+      if (patch.checkpointBefore !== undefined) {
+        stashWorkspaceWriteCheckpoint(patch.path, patch.checkpointBefore, workspaceRoot, patch);
       }
-      failed.push(path);
-      continue;
+      patches.push(patch);
     }
-    // 与磁盘相同则只折叠
-    if (resolved.text === resolved.previous) {
-      text = collapseAcceptedWorkspaceWriteForHistory(text, path);
-      written.push(path);
-      continue;
-    }
-    stashWorkspaceWriteCheckpoint(path, resolved.previous);
-    const r = await applyPendingWorkspaceWrite(api, {
-      path,
-      content: resolved.text,
-    });
-    if (!r.ok) {
-      failed.push(path);
-      continue;
-    }
-    clearRejectedWorkspaceWrite(path, edit.diffBody || edit.writeContent || "");
-    text = collapseAcceptedWorkspaceWriteForHistory(text, path);
-    written.push(path);
-    patches.push({
-      path,
-      before: resolved.previous,
-      after: resolved.text,
-      isNewFile: resolved.previous === "",
-    });
+  } else {
+    failed.push(...editsToApply.map((edit) => edit.path));
   }
   const uniq = [...new Set(written)];
   // Host 已写或刚 Accept：折叠整文件代码块，只留路径摘要

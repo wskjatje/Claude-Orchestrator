@@ -1,16 +1,80 @@
+/** 任务链运行输入字段（schema 由每条链自行声明，不在代码里写死业务字段） */
+export type ChainInputField = {
+  key: string;
+  label: string;
+  required: boolean;
+  default: string;
+};
+
+/** 自动分发配置：候选 Agent 与步数上限由链自己声明，代码不预设具体 Agent */
+export type ChainDispatchConfig = {
+  mode: "auto" | "fixed";
+  candidateAgents?: string[];
+  maxSteps?: number;
+};
+
+export type ChainStep = {
+  agentName?: string;
+  taskId?: string;
+  instruction?: string;
+  skills?: string[];
+  mcps?: string[];
+  depends_on?: string[];
+  execution?: {
+    status: "passed" | "failed";
+    evidence: string;
+    artifacts: string[];
+    phase?: "acceptance";
+    stopReason?: string;
+  };
+};
+
 export type OrchestrationState = {
-  steps?: {
-    agentName?: string;
-    taskId?: string;
-    instruction?: string;
-    skills?: string[];
-    mcps?: string[];
-    depends_on?: string[];
-    execution?: { status: "passed" | "failed"; evidence: string; artifacts: string[] };
-  }[];
+  steps?: ChainStep[];
   currentIndex?: number;
   runSessionId?: string;
+  runWorkspace?: string;
+  /** 步骤 instruction 中的 {key} 在执行时替换为本次输入值 */
+  inputSchema?: ChainInputField[];
+  /** 本次执行实际使用的输入（服务端持久化于活跃链，便于继续执行） */
+  runInputs?: Record<string, string>;
+  /** 自动分发模式；固定步骤链无此字段 */
+  dispatch?: ChainDispatchConfig;
+  /** 本次 run 的执行计划（仅自动分发链；不写回链定义） */
+  plan?: ChainStep[];
   status?: string;
+};
+
+/** 计划预览中的有效能力快照（服务端解析，存在性已校验） */
+export type ChainStepCapability = {
+  skills?: Array<{ stem: string; displayName?: string; path?: string; source?: string }>;
+  missingSkills?: string[];
+  mcps?: Array<{ id: string; enabled?: boolean }>;
+  missingMcps?: string[];
+};
+
+/** 生成/确认执行计划时的步骤形态（服务端会补齐 taskId/skills） */
+export type ChainRunPlanStep = {
+  agentName: string;
+  taskId?: string;
+  instruction: string;
+  skills?: string[];
+  mcps?: string[];
+  depends_on?: string[];
+  /** 规划/执行模型（planChainRun 预览时填充） */
+  model?: string | null;
+  /** 有效 Skill / MCP（服务端统一解析） */
+  capability?: ChainStepCapability;
+  /** 续跑/单步重跑时保留或清空检查点 */
+  execution?: {
+    status: "passed" | "failed";
+    evidence?: string;
+    artifacts?: string[];
+    phase?: string;
+    stopReason?: string;
+  };
+  runRequestId?: string;
+  acceptanceRequestId?: string;
 };
 
 /** 用户手动创建的任务链摘要（.claudecode/orchestration/chains/） */
@@ -23,9 +87,13 @@ export type SavedChainSummary = {
   templateId: string | null;
   /** 内置通用官方链（id 以 official- 开头） */
   official?: boolean;
-  /** 注册表步骤涉及的 Agent stem */
+  /** 固定链：步骤涉及的 Agent stem；自动分发链：候选 Agent stem */
   agentStems?: string[];
   stepCount: number;
+  /** 固定步骤 / 按输入自动分发 */
+  dispatchMode?: "fixed" | "auto";
+  /** 自动分发链的步数上限 */
+  maxSteps?: number;
   status: string;
   currentIndex: number;
   createdAt: string | null;
@@ -180,22 +248,44 @@ export type GraphifyNodeStatus = "completed" | "in-progress" | "pending" | "opti
 export type GraphifyNodeKind = "directory" | "file" | "class" | "callable" | "symbol" | "external";
 
 export type GraphifyPreviewRequest = {
-  variant: "graph" | "status"; status?: GraphifyNodeStatus; version?: string;
-  nodeId?: string; focusId?: string; scopeId?: string; query?: string;
+  variant: "graph" | "status";
+  status?: GraphifyNodeStatus;
+  version?: string;
+  nodeId?: string;
+  focusId?: string;
+  scopeId?: string;
+  query?: string;
 };
 
 export type GraphifyGraphNode = {
-  id: string; label: string; chineseLabel?: string; kind: GraphifyNodeKind; file?: string; path?: string; line?: number; description?: string;
-  status?: GraphifyNodeStatus; count?: number; linked?: boolean; statusCounts?: Partial<Record<GraphifyNodeStatus, number>>;
+  id: string;
+  label: string;
+  chineseLabel?: string;
+  kind: GraphifyNodeKind;
+  file?: string;
+  path?: string;
+  line?: number;
+  description?: string;
+  status?: GraphifyNodeStatus;
+  count?: number;
+  linked?: boolean;
+  statusCounts?: Partial<Record<GraphifyNodeStatus, number>>;
 };
 
-type GraphifyRelationCount = { direction: "outgoing" | "incoming" | "internal"; relation: string; count: number };
+type GraphifyRelationCount = {
+  direction: "outgoing" | "incoming" | "internal";
+  relation: string;
+  count: number;
+};
 
 export type GraphifyNodeDetail = {
   node: GraphifyGraphNode;
   kinds: Partial<Record<GraphifyNodeKind, number>>;
   counts: GraphifyRelationCount[];
-  relations: (GraphifyRelationCount & { target: GraphifyGraphNode; confidence?: "EXTRACTED" | "INFERRED" | "AMBIGUOUS" })[];
+  relations: (GraphifyRelationCount & {
+    target: GraphifyGraphNode;
+    confidence?: "EXTRACTED" | "INFERRED" | "AMBIGUOUS";
+  })[];
   relationTotal: number;
   internal: number;
   examples: GraphifyGraphNode[];
@@ -243,17 +333,24 @@ export type DesktopApi = {
     errors?: string[];
   }>;
   clearWorkspace: () => Promise<null>;
-  workspaceApplyWriteFence: (items: unknown) => Promise<{
+  workspaceApplyWriteFence: (
+    items: unknown,
+    expectedWorkspace?: string,
+  ) => Promise<{
     ok: boolean;
     error?: string;
     written?: string[];
     errors?: string[];
+    conflict?: boolean;
+    missing?: boolean;
     /** 写前/写后（Undo / Diff 卡） */
     patches?: {
       path: string;
       before?: string;
       after?: string;
       checkpointBefore?: string;
+      version?: string;
+      previousVersion?: string;
       beforeTruncated?: boolean;
       afterTruncated?: boolean;
       isNewFile?: boolean;
@@ -373,8 +470,13 @@ export type DesktopApi = {
   }>;
   workspaceGetExecutionSnapshot: () => Promise<{ ok: boolean; text?: string; error?: string }>;
   /** 从当前工作区根目录读取相对路径文件（UTF-8），供发消息前注入 PRD 等 */
-  readWorkspaceTextFile?: (relPath: string) => Promise<{
+  readWorkspaceTextFile?: (
+    relPath: string,
+    expectedWorkspace?: string,
+  ) => Promise<{
     ok: boolean;
+    version?: string;
+    missing?: boolean;
     text?: string | null;
     relPath?: string;
     truncated?: boolean;
@@ -384,6 +486,13 @@ export type DesktopApi = {
     size?: number;
     error?: string;
   }>;
+  mutateExplorerPath?: (body: {
+    workspaceRoot: string;
+    operation: "create-file" | "create-directory" | "rename" | "delete";
+    relPath: string;
+    expectedFingerprint?: string;
+    name?: string;
+  }) => Promise<{ ok: boolean; paths?: string[]; checkpointId?: string; error?: string }>;
   workspaceLintFiles?: (
     relPaths: string[],
     mode?: "open" | "full",
@@ -427,10 +536,7 @@ export type DesktopApi = {
     error?: string;
   }>;
   /** TS Language Service：当前文件导航树（大纲） */
-  workspaceTsNavigationTree?: (payload: {
-    relPath: string;
-    content?: string;
-  }) => Promise<{
+  workspaceTsNavigationTree?: (payload: { relPath: string; content?: string }) => Promise<{
     ok: boolean;
     symbols?: { name: string; kind: string; line: number }[];
     error?: string;
@@ -606,20 +712,14 @@ export type DesktopApi = {
     } | null;
     error?: string;
   }>;
-  workspaceTsOrganizeImports?: (payload: {
-    relPath: string;
-    content?: string;
-  }) => Promise<{
+  workspaceTsOrganizeImports?: (payload: { relPath: string; content?: string }) => Promise<{
     ok: boolean;
     content?: string | null;
     changed?: boolean;
     error?: string;
   }>;
   /** TS Language Service 格式化整份文档 */
-  workspaceTsFormatDocument?: (payload: {
-    relPath: string;
-    content?: string;
-  }) => Promise<{
+  workspaceTsFormatDocument?: (payload: { relPath: string; content?: string }) => Promise<{
     ok: boolean;
     content?: string | null;
     changed?: boolean;
@@ -639,10 +739,7 @@ export type DesktopApi = {
     hits?: { relPath: string; line: number; text: string }[];
     error?: string;
   }>;
-  workspaceGraphifyQuery?: (payload: {
-    query: string;
-    budget?: number;
-  }) => Promise<{
+  workspaceGraphifyQuery?: (payload: { query: string; budget?: number }) => Promise<{
     ok: boolean;
     markdown?: string;
     files?: string[];
@@ -680,15 +777,18 @@ export type DesktopApi = {
     matches?: GraphifyGraphNode[];
     detail?: GraphifyNodeDetail | null;
   }>;
-  onGraphifyChanged?: (fn: (detail: { workspace: string; updating: boolean; error: string | null }) => void) => () => void;
+  onGraphifyChanged?: (
+    fn: (detail: { workspace: string; updating: boolean; error: string | null }) => void,
+  ) => () => void;
   graphifyLabels?: (payload: { workspace?: string; ids: string[]; generate?: boolean }) => Promise<{
-    ok: boolean; names?: Record<string, string>; reviewed?: string[]; model?: string; error?: string;
+    ok: boolean;
+    names?: Record<string, string>;
+    reviewed?: string[];
+    model?: string;
+    error?: string;
   }>;
   /** 本地语义索引构建（BM25 + 可选 Ollama embeddings） */
-  workspaceCodeIndexBuild?: (payload?: {
-    embed?: boolean;
-    embedModel?: string;
-  }) => Promise<{
+  workspaceCodeIndexBuild?: (payload?: { embed?: boolean; embedModel?: string }) => Promise<{
     ok: boolean;
     chunkCount?: number;
     fileCount?: number;
@@ -834,7 +934,13 @@ export type DesktopApi = {
     hasPendingAgentWork: boolean;
     hasCompletedAgentWork?: boolean;
     proposals?: Pick<import("@/lib/agent-turn-meta").AgentProposal, "id" | "objective">[];
-    resumableRuns?: { id: string; objective: string; step?: string; model?: string; updatedAt?: string }[];
+    resumableRuns?: {
+      id: string;
+      objective: string;
+      step?: string;
+      model?: string;
+      updatedAt?: string;
+    }[];
   }) => Promise<{
     ok: boolean;
     intent?: "chat" | "readonly" | "write" | "run" | "continue" | "tool";
@@ -851,7 +957,10 @@ export type DesktopApi = {
     source: "user-stop";
   }) => Promise<{ ok: boolean; error?: string }>;
   hostAgentResolveContinuation?: (request: { sessionId: string }) => Promise<
-    | { state: "resumable"; run: import("@/lib/agent-turn-meta").AgentTurnMeta & { requestId: string } }
+    | {
+        state: "resumable";
+        run: import("@/lib/agent-turn-meta").AgentTurnMeta & { requestId: string };
+      }
     | { state: "missing" | "completed" | "active" | "mcp-outcome-unknown" | "other-session" }
     | { state: "other-workspace"; workspace: string }
     | { state: "other-workspaces"; workspaces: string[] }
@@ -867,13 +976,15 @@ export type DesktopApi = {
     updatedAt?: string | null;
     completedAt?: string | null;
     progress?: import("@/lib/agent-turn-meta").AgentExecutionProgress | null;
-    result?: ({ ok: boolean; content?: string; error?: string | null; aborted?: boolean } &
-      Record<string, unknown>) | null;
+    result?:
+      | ({ ok: boolean; content?: string; error?: string | null; aborted?: boolean } & Record<
+          string,
+          unknown
+        >)
+      | null;
   }>;
   /** 中止 Agent 工具环中的受控 run_command（可按 runId） */
-  workspaceAbortRunCommand?: (
-    runId?: string,
-  ) => Promise<{ ok: boolean; aborted?: number }>;
+  workspaceAbortRunCommand?: (runId?: string) => Promise<{ ok: boolean; aborted?: number }>;
   /** npm 全局安装并探测 Claude Code CLI */
   claudeCodeEnsureCli?: () => Promise<{
     ok: boolean;
@@ -1153,10 +1264,7 @@ export type DesktopApi = {
     path: string;
   }) => Promise<{ ok: boolean; path?: string; error?: string | null }>;
   /** 精确恢复一次 Agent 事务；仅在文件仍保持 Agent 最后写入状态时生效。 */
-  workspaceRestoreAgentCheckpoint?: (payload: {
-    id: string;
-    paths?: string[];
-  }) => Promise<{
+  workspaceRestoreAgentCheckpoint?: (payload: { id: string; paths?: string[] }) => Promise<{
     ok: boolean;
     restored: string[];
     failed?: { path: string; error: string }[];
@@ -1166,7 +1274,13 @@ export type DesktopApi = {
     action: "fetch" | "pull" | "push";
   }) => Promise<{ ok: boolean; output?: string | null; error?: string | null }>;
   /** 工作区目录变更（选择 / 清除）后由主进程广播 */
-  onWorkspaceChanged?: (fn: (detail: { workspace: string | null }) => void) => () => void;
+  onWorkspaceChanged?: (
+    fn: (detail: {
+      workspace: string | null;
+      paths?: string[];
+      rename?: { from: string; to: string };
+    }) => void,
+  ) => () => void;
   /** `.cursor/rules` / 根规则文件变更（热更新） */
   onWorkspaceRulesChanged?: (
     fn: (detail: {
@@ -1198,7 +1312,13 @@ export type DesktopApi = {
   /** 读取节点状态统计数据 */
   nodeStatus?: () => Promise<{
     ok: boolean;
-    counts?: { completed: number; inProgress: number; pending: number; optimizable: number; total: number };
+    counts?: {
+      completed: number;
+      inProgress: number;
+      pending: number;
+      optimizable: number;
+      total: number;
+    };
     error?: string;
   }>;
   /** 图谱驱动并行执行：自动分解社区 → 并行分配 Agent → 汇总 */
@@ -1245,9 +1365,7 @@ export type DesktopApi = {
     totalElapsed?: number;
   }>;
   /** ~/.claude/memory/ 下经验库与写盘索引尾部，供多 Agent 共享（见 memory-cross-agent.js；仅 Electron 预加载） */
-  getCrossAgentContext?: (opts?: {
-    workspacePath?: string | null;
-  }) => Promise<{
+  getCrossAgentContext?: (opts?: { workspacePath?: string | null }) => Promise<{
     ok: boolean;
     text: string;
     error?: string | null;
@@ -1573,7 +1691,10 @@ export type DesktopApi = {
     }>;
     names?: string[];
     error?: string;
-    overrides?: Record<string, { tools?: boolean; vision?: boolean; contextLength?: number | null }>;
+    overrides?: Record<
+      string,
+      { tools?: boolean; vision?: boolean; contextLength?: number | null }
+    >;
   }>;
   /** 单轮 headless：当前工作区下执行 `claude -p`，加载 ~/.claude MCP/Skills */
   claudeCodePrompt: (payload: {
@@ -1703,8 +1824,16 @@ export type DesktopApi = {
   }) => Promise<{ userLine: string; images?: string[]; visionModel?: string | null }>;
   openExternal: (url: string) => Promise<unknown>;
   /** 启动或聚焦 Electron 桌面窗口（内嵌浏览器必需） */
-  launchDesktopApp: (opts?: { browserUrl?: string; browserHostOnly?: boolean; mode?: string }) => Promise<{ ok?: boolean; error?: string }>;
-  consumePendingDesktopBrowser: () => Promise<{ ok?: boolean; url?: string | null; error?: string }>;
+  launchDesktopApp: (opts?: {
+    browserUrl?: string;
+    browserHostOnly?: boolean;
+    mode?: string;
+  }) => Promise<{ ok?: boolean; error?: string }>;
+  consumePendingDesktopBrowser: () => Promise<{
+    ok?: boolean;
+    url?: string | null;
+    error?: string;
+  }>;
   onDesktopOpenBrowser?: (fn: (detail: { url?: string }) => void) => () => void;
   restartClaudeCodeDesktop: () => Promise<{ ok?: boolean; error?: string }>;
   /** 检测本机 `claude` CLI 路径、版本、npm registry 最新版（仅 npm 分发说明） */
@@ -1920,7 +2049,12 @@ export type DesktopApi = {
   }) => Promise<{ ok: boolean; error?: string }>;
   claudeCodeRunChainStep?: (payload: {
     step: { agentName: string; taskId?: string; instruction: string; mcps?: string[] };
-  }) => Promise<{ ok: boolean; output?: string; error?: string | null; agentTurn?: import("@/lib/agent-turn-meta").AgentTurnMeta }>;
+  }) => Promise<{
+    ok: boolean;
+    output?: string;
+    error?: string | null;
+    agentTurn?: import("@/lib/agent-turn-meta").AgentTurnMeta;
+  }>;
   getLocalWallClock: () => Promise<{ ok?: boolean; full?: string }>;
   orchestrationLoadChain: () => Promise<{
     ok: boolean;
@@ -1989,11 +2123,44 @@ export type DesktopApi = {
     id: string;
     enabled: boolean;
   }) => Promise<{ ok: boolean; chain?: SavedChainDetail | null; error?: string | null }>;
-  /** 在 Bridge 服务端后台跑链（切换页签不中断） */
+  /** 在 Bridge 服务端后台跑链（切换页签不中断）；所有入口统一走这里 */
   orchestrationStartChainRun?: (payload?: {
     pinnedSessionId?: string;
     resumeOnly?: boolean;
-  }) => Promise<{ ok: boolean; started?: boolean; completed?: boolean; error?: string | null }>;
+    /** 运行输入：按链声明的 inputSchema 传值 */
+    inputs?: Record<string, string>;
+    /** 入口标识，用于服务端审计与状态广播 */
+    source?: string;
+    /** 自动分发：用户在预览里确认的计划（服务端会再次校验） */
+    plan?: ChainRunPlanStep[];
+    /** 自动分发：没有现成计划时由服务端现场生成（聊天等无预览入口使用） */
+    autoPlan?: boolean;
+    /** 自动分发：强制重新生成计划，不复用上一次 run 的计划 */
+    replan?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    started?: boolean;
+    completed?: boolean;
+    error?: string | null;
+    missingInputs?: string[];
+  }>;
+  /** 自动分发：生成计划供预览/编辑，确认后才写入本次 run 并执行 */
+  orchestrationPlanChainRun?: (payload?: {
+    pinnedSessionId?: string;
+    inputs?: Record<string, string>;
+    source?: string;
+    /** 固定链：按 taskId+Agent 复用已通过步骤的检查点 */
+    reuseCompleted?: boolean;
+  }) => Promise<{
+    ok: boolean;
+    steps?: ChainRunPlanStep[];
+    pinnedSessionId?: string;
+    inputs?: Record<string, string>;
+    model?: string | null;
+    warnings?: string[];
+    error?: string | null;
+    missingInputs?: string[];
+  }>;
   orchestrationStopChainRun?: () => Promise<{ ok: boolean }>;
   orchestrationGetChainRunStatus?: () => Promise<{
     ok: boolean;
@@ -2001,7 +2168,56 @@ export type DesktopApi = {
     stopRequested?: boolean;
     pinnedSessionId?: string | null;
     lastError?: string | null;
+    source?: string | null;
     activeChainId?: string | null;
+  }>;
+  /** 最近链运行归档摘要（服务端 .claudecode/orchestration/chain-runs/） */
+  orchestrationListChainRuns?: (payload: { chainId: string; limit?: number }) => Promise<{
+    ok: boolean;
+    items?: Array<{
+      runId: string;
+      chainId: string;
+      chainName: string;
+      startedAt: string | null;
+      endedAt: string | null;
+      status: string;
+      stepCount: number;
+      passedCount: number;
+      failedCount: number;
+    }>;
+    error?: string | null;
+  }>;
+  orchestrationGetChainRun?: (payload: { chainId: string; runId: string }) => Promise<{
+    ok: boolean;
+    run?: {
+      version?: number;
+      runId: string;
+      chainId: string;
+      chainName: string;
+      startedAt: string;
+      endedAt: string;
+      status: string;
+      inputs?: Record<string, string>;
+      steps?: Array<{
+        taskId: string;
+        agentName: string;
+        instruction: string;
+        skills?: string[];
+        mcps?: string[];
+        model?: string;
+        status: string;
+        evidence?: string;
+        artifacts?: string[];
+        durationMs?: number;
+        error?: string;
+        phase?: string;
+      }>;
+      source?: string;
+      lastError?: string;
+      runSessionId?: string;
+      runWorkspace?: string;
+    } | null;
+    error?: string | null;
   }>;
   onOrchestrationChainStatus?: (fn: (detail: Record<string, unknown>) => void) => () => void;
   /** delegation-v1：解析 JSON → 顺序执行子 Agent → 可选汇总（真实 Multi-Agent Runtime，非纯 prompt） */
@@ -2083,7 +2299,12 @@ export type DesktopApi = {
     maxLines?: number;
     maxBytes?: number;
     source?:
-      "app" | "agentTurns" | "claudeEvents" | "claudeDebugLatest" | "claudeHistoryJsonl" | "claudeLibraryLogs";
+      | "app"
+      | "agentTurns"
+      | "claudeEvents"
+      | "claudeDebugLatest"
+      | "claudeHistoryJsonl"
+      | "claudeLibraryLogs";
   }) => Promise<{ ok: boolean; content: string; lines?: number; error?: string }>;
   logsOverviewSnapshot: () => Promise<{
     ok: boolean;
@@ -2109,10 +2330,7 @@ export type DesktopApi = {
     agents?: AgentExecRegistryEntry[];
     error?: string;
   }>;
-  agentDailyReportsGet: (payload: {
-    date: string;
-    stem: string;
-  }) => Promise<{
+  agentDailyReportsGet: (payload: { date: string; stem: string }) => Promise<{
     ok: boolean;
     date?: string;
     stem?: string;
@@ -2211,6 +2429,12 @@ export type DesktopApi = {
       category?: "项目" | "通用" | "实验";
       /** frontmatter `skills:` 关联的 Skill 文件 stem */
       skills?: string[];
+      /** 服务端统一解析：frontmatter 优先，否则预设兜底 */
+      resolvedSkills?: string[];
+      tools?: string[];
+      skillSource?: "frontmatter" | "preset" | "stem" | string;
+      /** frontmatter `mcps:` 推荐 MCP 服务名 */
+      mcps?: string[];
       /** frontmatter：缺省 true；`disabled: true` / `enabled: false` → false */
       enabled?: boolean;
     }[];
@@ -2234,10 +2458,13 @@ export type DesktopApi = {
     createOnly?: boolean;
   }) => Promise<{ ok: boolean; basename?: string; path?: string; error?: string }>;
   /** 写入 Agent frontmatter `disabled`（启用则去掉字段） */
-  setClaudeAgentMarkdownEnabled?: (body: {
-    basename: string;
-    enabled: boolean;
-  }) => Promise<{ ok: boolean; basename?: string; path?: string; enabled?: boolean; error?: string }>;
+  setClaudeAgentMarkdownEnabled?: (body: { basename: string; enabled: boolean }) => Promise<{
+    ok: boolean;
+    basename?: string;
+    path?: string;
+    enabled?: boolean;
+    error?: string;
+  }>;
   /** 用系统默认应用打开 ~/.claude/agents 下的 .md */
   openClaudeAgentMarkdownFile: (basename: string) => Promise<{ ok: boolean; error?: string }>;
   /** 扫描 ~/.claude/skills 与工作区 .claude/skills 下平铺 .md */
@@ -2257,10 +2484,13 @@ export type DesktopApi = {
     }[];
     error?: string | null;
   }>;
-  setClaudeSkillMarkdownEnabled?: (body: {
-    basename: string;
-    enabled: boolean;
-  }) => Promise<{ ok: boolean; basename?: string; path?: string; enabled?: boolean; error?: string }>;
+  setClaudeSkillMarkdownEnabled?: (body: { basename: string; enabled: boolean }) => Promise<{
+    ok: boolean;
+    basename?: string;
+    path?: string;
+    enabled?: boolean;
+    error?: string;
+  }>;
   /** 读取 ~/.claude/mcp.json 或 settings.json（标准 JSON） */
   readClaudeConfigJson: (name: "mcp.json" | "settings.json") => Promise<{
     ok: boolean;
@@ -2291,10 +2521,7 @@ export type DesktopApi = {
   removeClaudeMcpServer: (
     name: string,
   ) => Promise<{ ok: boolean; path?: string; error?: string | null }>;
-  setClaudeMcpServerEnabled: (payload: {
-    name: string;
-    enabled: boolean;
-  }) => Promise<{
+  setClaudeMcpServerEnabled: (payload: { name: string; enabled: boolean }) => Promise<{
     ok: boolean;
     path?: string;
     name?: string;

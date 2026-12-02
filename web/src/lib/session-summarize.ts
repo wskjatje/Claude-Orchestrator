@@ -1,9 +1,6 @@
 /** 对齐 Cursor /summarize：界面保留全文；模型侧用摘要+近尾（modelHistory） */
 
-import {
-  compactDialogueBody,
-  isSummarizeSlashCommand,
-} from "../../../shared/compact-summary.mjs";
+import { compactDialogueBody, isSummarizeSlashCommand } from "../../../shared/compact-summary.mjs";
 import { COMPACT_FORCE_KEEP_RECENT } from "../../../shared/context-budget.mjs";
 import { hasMeasuredContextParts } from "@/lib/context-parts";
 
@@ -21,9 +18,7 @@ export type CompactableMsg = {
  * 压缩「发给模型」的基线；不改动展示用 history。
  * @returns null 若不足压缩（对话太短）
  */
-export function summarizeSessionHistory(
-  history: CompactableMsg[],
-): {
+export function summarizeSessionHistory(history: CompactableMsg[]): {
   modelHistory: CompactableMsg[];
   notice: string;
   beforeChars: number;
@@ -89,14 +84,15 @@ export function nextModelHistoryPatch<T extends CompactableMsg>(
     return { modelHistory: prevModel, modelHistoryCoreLen: coreLen };
   }
   const core = Math.min(
-    Math.max(0, typeof coreLen === "number" && Number.isFinite(coreLen) ? coreLen : prevModel.length),
+    Math.max(
+      0,
+      typeof coreLen === "number" && Number.isFinite(coreLen) ? coreLen : prevModel.length,
+    ),
     prevModel.length,
   );
   const mapAdded = (m: CompactableMsg): T => {
     const usage =
-      m.usage && typeof m.usage === "object"
-        ? (m.usage as CompactableMsg["usage"])
-        : undefined;
+      m.usage && typeof m.usage === "object" ? (m.usage as CompactableMsg["usage"]) : undefined;
     const contextParts =
       m.contextParts && typeof m.contextParts === "object"
         ? (m.contextParts as CompactableMsg["contextParts"])
@@ -110,18 +106,12 @@ export function nextModelHistoryPatch<T extends CompactableMsg>(
       ...(usage ? { usage } : {}),
       // 规则/MCP 分桶同理：否则明细读不到注入实测
       ...(contextParts ? { contextParts } : {}),
-      ...(typeof m.billingSource === "string"
-        ? { billingSource: m.billingSource }
-        : {}),
-      ...(typeof m.modelId === "string" && m.modelId
-        ? { modelId: m.modelId }
-        : {}),
+      ...(typeof m.billingSource === "string" ? { billingSource: m.billingSource } : {}),
+      ...(typeof m.modelId === "string" && m.modelId ? { modelId: m.modelId } : {}),
       ...(typeof m.latencyMs === "number" ? { latencyMs: m.latencyMs } : {}),
     } as T;
   };
-  const added = nextDisplayHistory
-    .slice(Math.max(0, displayBeforeLen))
-    .map(mapAdded);
+  const added = nextDisplayHistory.slice(Math.max(0, displayBeforeLen)).map(mapAdded);
   // 保留 core 之后已追加的轮次。发送分两阶段：先写 user，再写 user+assistant；
   // 若仍用「core + 本轮 added」会丢掉 summarize 后更早的对话。
   const post = prevModel.slice(core);
@@ -173,13 +163,16 @@ export function hydrateContextHistoryUsage<T extends CompactableMsg>(
   const index = base.map(({ role }) => role).lastIndexOf("assistant");
   const recent = base[index];
   if (!recent?.ts || base === full) return base;
-  const donor = [...full].reverse().find((m) =>
-    m.role === "assistant" && m.ts === recent.ts && m.content === recent.content,
-  );
+  const donor = [...full]
+    .reverse()
+    .find((m) => m.role === "assistant" && m.ts === recent.ts && m.content === recent.content);
   if (!donor) return base;
-  const donorUsage = !isRealApiUsage(recent.usage) && isRealApiUsage(donor.usage) ? donor.usage : undefined;
-  const donorParts = !hasMeasuredContextParts(recent.contextParts) && hasMeasuredContextParts(donor.contextParts)
-    ? donor.contextParts : undefined;
+  const donorUsage =
+    !isRealApiUsage(recent.usage) && isRealApiUsage(donor.usage) ? donor.usage : undefined;
+  const donorParts =
+    !hasMeasuredContextParts(recent.contextParts) && hasMeasuredContextParts(donor.contextParts)
+      ? donor.contextParts
+      : undefined;
   const out = base.slice();
   out[index] = {
     ...recent,
@@ -193,16 +186,12 @@ export function hydrateContextHistoryUsage<T extends CompactableMsg>(
 /** /summarize 成功写入的助手通知（用于确定性重建锚点，禁止模糊匹配） */
 export function isSummarizeNoticeContent(content: string): boolean {
   const t = String(content || "").trim();
-  return (
-    /^已压缩上下文（\d+→\d+ 字符）/.test(t) && t.includes("界面仍保留完整对话")
-  );
+  return /^已压缩上下文（\d+→\d+ 字符）/.test(t) && t.includes("界面仍保留完整对话");
 }
 
 function mapHistoryMsgForModel<T extends CompactableMsg>(m: CompactableMsg): T {
   const usage =
-    m.usage && typeof m.usage === "object"
-      ? (m.usage as CompactableMsg["usage"])
-      : undefined;
+    m.usage && typeof m.usage === "object" ? (m.usage as CompactableMsg["usage"]) : undefined;
   const contextParts =
     m.contextParts && typeof m.contextParts === "object"
       ? (m.contextParts as CompactableMsg["contextParts"])
@@ -230,10 +219,7 @@ export function rebuildModelHistoryFromDisplayHistory<T extends CompactableMsg>(
   const list = Array.isArray(history) ? history : [];
   let noticeIdx = -1;
   for (let i = list.length - 1; i >= 0; i--) {
-    if (
-      list[i]?.role === "assistant" &&
-      isSummarizeNoticeContent(String(list[i]?.content || ""))
-    ) {
+    if (list[i]?.role === "assistant" && isSummarizeNoticeContent(String(list[i]?.content || ""))) {
       noticeIdx = i;
       break;
     }
@@ -274,8 +260,7 @@ export function needsModelHistoryRebuild<T extends CompactableMsg>(sess: {
   const core = Math.min(
     Math.max(
       0,
-      typeof sess.modelHistoryCoreLen === "number" &&
-        Number.isFinite(sess.modelHistoryCoreLen)
+      typeof sess.modelHistoryCoreLen === "number" && Number.isFinite(sess.modelHistoryCoreLen)
         ? sess.modelHistoryCoreLen
         : mh.length,
     ),

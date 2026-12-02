@@ -89,8 +89,6 @@ export function CloudProviderDrawer({
   onSelectPreset,
 }: CloudDrawerProps) {
   const isOpen = drawer === "cloud-create" || drawer === "cloud-edit";
-  if (!isOpen) return null;
-
   const isEditing = Boolean(editingProviderId);
 
   const handlePresetSelect = useCallback(
@@ -105,6 +103,8 @@ export function CloudProviderDrawer({
     },
     [onFormChange, onSelectPreset, onToggleCustom],
   );
+
+  if (!isOpen) return null;
 
   return (
     <FormFrame
@@ -338,11 +338,7 @@ export function LocalModelDrawer({
       onClose={onClose}
       onSave={onFinish}
       saveLabel={
-        busy === "local"
-          ? "保存中…"
-          : localPick.size > 0
-            ? `加入编目 ${localPick.size}`
-            : "完成"
+        busy === "local" ? "保存中…" : localPick.size > 0 ? `加入编目 ${localPick.size}` : "完成"
       }
     >
       <FormField label="Ollama 服务地址">

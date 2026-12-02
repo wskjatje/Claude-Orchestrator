@@ -2,6 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { loadWorkspace } from './store.mjs'
+import editEngine from './edit-engine.cjs'
+import checkpointStore from './workspace-checkpoint.cjs'
+import { PROJECT_DATA_DIR } from './paths.mjs'
+
+const { contentFingerprint, resolveSafeWorkspacePath } = editEngine
 
 const DENY = new Set([
   'node_modules',
@@ -273,17 +278,15 @@ function binaryPreviewPayload(rel, buf, size) {
   }
 }
 
-export function readTextFile(relPathRaw) {
+export function readTextFile(relPathRaw, expectedWorkspace) {
   const workspaceDir = loadWorkspace()
   if (!workspaceDir) return { ok: false, error: '未选择工作区' }
-  const rel = String(relPathRaw || '').replace(/^[/\\]+/, '')
-  if (!rel || rel.includes('..')) return { ok: false, error: '无效路径' }
-  let root
-  try { root = path.resolve(fs.realpathSync(workspaceDir)) } catch { return { ok: false, error: '工作区路径无效' } }
-  const abs = path.resolve(root, rel)
-  if (!abs.startsWith(root + path.sep) && abs !== root) {
-    return { ok: false, error: '路径越界' }
+  if (expectedWorkspace != null && expectedWorkspace !== workspaceDir) {
+    return { ok: false, error: '工作区已切换，请重新打开文件' }
   }
+  const rel = String(relPathRaw || '').replace(/^[/\\]+/, '')
+  const abs = resolveSafeWorkspacePath(workspaceDir, rel, { normalizeModelPaths: false })
+  if (!abs) return { ok: false, error: '无效路径' }
   try {
     const stat = fs.statSync(abs)
     if (!stat.isFile()) return { ok: false, error: '不是文件' }
@@ -296,14 +299,88 @@ export function readTextFile(relPathRaw) {
     if (textLooksBinary(text)) {
       return binaryPreviewPayload(rel, buf, stat.size)
     }
+    const version = contentFingerprint(text)
     let truncated = false
     if (text.length > max) {
       text = text.slice(0, max)
       truncated = true
     }
-    return { ok: true, text, relPath: rel, truncated, size: stat.size, binary: false, error: undefined }
+    return { ok: true, text, relPath: rel, truncated, size: stat.size, binary: false, version, error: undefined }
   } catch (e) {
-    return { ok: false, error: e.message }
+    return { ok: false, missing: e.code === 'ENOENT', error: e.message }
+  }
+}
+
+export function mutateExplorerPath(body) {
+  const root = loadWorkspace()
+  if (!root || body?.workspaceRoot !== root) return { ok: false, error: '工作区已切换' }
+  const { operation, relPath, name } = body
+  const creating = operation === 'create-file' || operation === 'create-directory'
+  if (!creating && operation !== 'rename' && operation !== 'delete') {
+    return { ok: false, error: '未知文件操作' }
+  }
+  if (typeof relPath !== 'string' || relPath.includes('\\') || path.isAbsolute(relPath)) {
+    return { ok: false, error: '无效路径' }
+  }
+  const canonicalRoot = fs.realpathSync(root)
+  const source = resolveSafeWorkspacePath(root, relPath || '.', { normalizeModelPaths: false })
+  if (!source || source !== path.resolve(canonicalRoot, relPath) || (!creating && source === canonicalRoot)) {
+    return { ok: false, error: '无效路径或文件链接' }
+  }
+  const currentRel = path.relative(canonicalRoot, source).split(path.sep).join('/')
+  if (currentRel.split('/').some((segment) => DENY.has(segment))) {
+    return { ok: false, error: '此目录不支持资源管理器操作' }
+  }
+  try {
+    if (operation === 'delete') {
+      const stat = fs.lstatSync(source)
+      if (!stat.isFile()) return { ok: false, error: '请选择要删除的文件' }
+      if (stat.size > 8 * 1024 * 1024) return { ok: false, error: '文件超过可撤销删除的大小上限' }
+      const before = fs.readFileSync(source)
+      if (body.expectedFingerprint && contentFingerprint(before.toString('utf8')) !== body.expectedFingerprint) {
+        return { ok: false, error: '文件已经变更，未删除' }
+      }
+      const checkpoint = checkpointStore.finalizeTargetedWorkspaceCheckpoint({
+        workspaceRoot: canonicalRoot,
+        snapshots: new Map([[currentRel, { before, originalMode: stat.mode & 0o777 }]]),
+      })
+      const saved = checkpointStore.saveWorkspaceCheckpoint(PROJECT_DATA_DIR, checkpoint)
+      if (!saved.saved) return { ok: false, error: '无法建立恢复检查点' }
+      const latest = fs.lstatSync(source)
+      if (!latest.isFile() || latest.ino !== stat.ino || latest.mtimeMs !== stat.mtimeMs ||
+          latest.size !== stat.size || !fs.readFileSync(source).equals(before)) {
+        return { ok: false, error: '文件在确认删除时发生变化' }
+      }
+      fs.unlinkSync(source)
+      return { ok: true, paths: [currentRel], checkpointId: saved.id }
+    }
+    if (typeof name !== 'string' || !name.trim() || name !== name.trim() ||
+        name === '.' || name === '..' || /[/\\\0]/.test(name) || DENY.has(name)) {
+      return { ok: false, error: '请输入有效的文件或目录名' }
+    }
+    const target = path.join(creating ? source : path.dirname(source), name)
+    const targetRel = path.relative(canonicalRoot, target).split(path.sep).join('/')
+    if (operation === 'create-file') {
+      fs.closeSync(fs.openSync(target, 'wx'))
+    } else if (operation === 'create-directory') {
+      fs.mkdirSync(target)
+    } else if (fs.lstatSync(source).isDirectory()) {
+      fs.mkdirSync(target)
+      try { fs.renameSync(source, target) } catch (error) {
+        fs.rmdirSync(target)
+        throw error
+      }
+    } else {
+      if (!fs.lstatSync(source).isFile()) return { ok: false, error: '不支持此文件类型' }
+      fs.linkSync(source, target)
+      try { fs.unlinkSync(source) } catch (error) {
+        fs.unlinkSync(target)
+        throw error
+      }
+    }
+    return { ok: true, paths: operation === 'rename' ? [currentRel, targetRel] : [targetRel] }
+  } catch (error) {
+    return { ok: false, error: error.code === 'EEXIST' ? '目标名称已存在' : error.message }
   }
 }
 

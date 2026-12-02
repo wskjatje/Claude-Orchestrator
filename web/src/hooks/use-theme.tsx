@@ -1,17 +1,18 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { loadUiPrefsFromProjectDb, saveUiPrefsToProjectDb } from "@/lib/ui-prefs";
 
+import { ThemeContext } from "@/hooks/theme";
+
 export type ThemeMode = "light" | "dark" | "system";
+
 type Resolved = "light" | "dark";
 
-type Ctx = {
+export type Ctx = {
   mode: ThemeMode;
   resolved: Resolved;
   setMode: (m: ThemeMode) => void;
   prefsLoaded: boolean;
 };
-
-const ThemeContext = createContext<Ctx | null>(null);
 
 function getSystem(): Resolved {
   if (typeof window === "undefined") return "light";
@@ -74,10 +75,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       {children}
     </ThemeContext.Provider>
   );
-}
-
-export function useTheme() {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error("useTheme must be used within ThemeProvider");
-  return ctx;
 }

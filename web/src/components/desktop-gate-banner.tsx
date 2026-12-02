@@ -1,5 +1,5 @@
 import { DESKTOP_HYDRATING } from "@/lib/ui-copy";
-import { useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopGate } from "@/hooks/desktop-ready";
 import { cn } from "@/lib/utils";
 
 /**

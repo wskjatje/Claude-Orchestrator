@@ -1,4 +1,8 @@
-import { type Completion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
+import {
+  type Completion,
+  type CompletionContext,
+  type CompletionResult,
+} from "@codemirror/autocomplete";
 import { fetchTsCompletions } from "@/lib/workspace-tsservice-client";
 import { offsetToLineCol } from "@/lib/workspace-tsservice-client";
 

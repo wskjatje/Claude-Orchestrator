@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useWorkbenchComposerBridge } from "@/contexts/workbench-composer-bridge-context";
+import { useWorkbenchComposerBridge } from "@/contexts/use-workbench-composer-bridge";
 import type { DomElementPayload } from "@/lib/dom-element-meta";
 import type { TerminalSelectionPayload } from "@/lib/terminal-selection-meta";
 

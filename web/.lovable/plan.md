@@ -1,4 +1,5 @@
 ## 🎯 目标
+
 将当前通用本地 LLM 客户端,精准定位为 **「本地 Claude Code 工作台 (Claude Workbench)」**——围绕代码仓库、Agent 编排、MCP 工具、Hooks 钩子、会话审计构建。
 
 ---
@@ -21,17 +22,18 @@
 
 **保留** 7 个主技能芯片(快速/写作/编程/图像/PPT/视频/更多),仅替换语义与图标:
 
-| 原技能 | 新语义 | 新图标 |
-|---|---|---|
-| 快速 | 快速问答 (Sonnet) | `Zap` |
-| 帮我写作 | 文档撰写 (README/Docstring) | `FileText` |
-| 编程 | 代码编辑 (Plan/Build) | `Code2` |
-| 图像生成 | 架构图 (Mermaid) | `Workflow` |
-| PPT 生成 | 技术方案 | `FileCode` |
-| 视频生成 | 终端录制 (asciinema) | `Terminal` |
-| 更多 | 更多 Skill | `MoreHorizontal` |
+| 原技能   | 新语义                      | 新图标           |
+| -------- | --------------------------- | ---------------- |
+| 快速     | 快速问答 (Sonnet)           | `Zap`            |
+| 帮我写作 | 文档撰写 (README/Docstring) | `FileText`       |
+| 编程     | 代码编辑 (Plan/Build)       | `Code2`          |
+| 图像生成 | 架构图 (Mermaid)            | `Workflow`       |
+| PPT 生成 | 技术方案                    | `FileCode`       |
+| 视频生成 | 终端录制 (asciinema)        | `Terminal`       |
+| 更多     | 更多 Skill                  | `MoreHorizontal` |
 
 **新增元素:**
+
 - 顶部 CWD 选择器:`📁 ~/projects/foo ▾`
 - 模型芯片:`claude-sonnet-4 / opus-4 / haiku-4`
 - 模式切换:`Plan ↔ Build ↔ Auto-accept`
@@ -39,6 +41,7 @@
 - 助手消息渲染增强:Diff 卡片 + 工具调用气泡(`🔧 Read(file.ts)` `⚙️ Bash(...)` 紧凑卡片)
 
 **移除:**
+
 - 云端模型选择(Seedream / Seedance / FLUX / Kling / DALL·E)
 - "引入开源仓库" GitHub 弹窗(简化为本地仓库选择,复用 FinderDialog)
 - 比例/篇幅/风格/模板等创作参数(图像/视频技能内的子菜单替换为 Mermaid 主题、终端宽高等)
@@ -56,16 +59,16 @@
 
 ## 📐 阶段 4 — 各功能页对齐
 
-| 文件 | 改动 |
-|---|---|
-| `routes/agents.tsx` | 列出 `~/.claude/agents/` 下 Subagent,显示 description/tools/model;支持启停 |
-| `routes/skills.tsx` | 列出 `~/.claude/skills/`,显示 allowed-tools / 调用次数 |
-| `routes/chains.tsx` | 「工作流 + Hooks」:展示 PreToolUse/PostToolUse/Stop/SubagentStop 钩子 |
-| `routes/comms.tsx` → **重命名内容为 MCP 服务器** | 上半屏:已配置 MCP servers 列表(filesystem/github/postgres,可启停);下半屏:推荐 MCP 一键配置 |
-| `routes/scheduled.tsx` | cron/launchd 触发 `claude -p "..."` 非交互模式 |
-| `routes/logs.tsx` | 按会话分组,展示 transcript jsonl 摘要 + 系统日志 |
-| `routes/reports.tsx` → **「会话总结」** | 基于真实 transcript 生成 |
-| `routes/settings.tsx` | `~/.claude/settings.json` 编辑器:模型、allowedTools、mcpServers、hooks、API Base URL、Bridge 配置 |
+| 文件                                             | 改动                                                                                              |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| `routes/agents.tsx`                              | 列出 `~/.claude/agents/` 下 Subagent,显示 description/tools/model;支持启停                        |
+| `routes/skills.tsx`                              | 列出 `~/.claude/skills/`,显示 allowed-tools / 调用次数                                            |
+| `routes/chains.tsx`                              | 「工作流 + Hooks」:展示 PreToolUse/PostToolUse/Stop/SubagentStop 钩子                             |
+| `routes/comms.tsx` → **重命名内容为 MCP 服务器** | 上半屏:已配置 MCP servers 列表(filesystem/github/postgres,可启停);下半屏:推荐 MCP 一键配置        |
+| `routes/scheduled.tsx`                           | cron/launchd 触发 `claude -p "..."` 非交互模式                                                    |
+| `routes/logs.tsx`                                | 按会话分组,展示 transcript jsonl 摘要 + 系统日志                                                  |
+| `routes/reports.tsx` → **「会话总结」**          | 基于真实 transcript 生成                                                                          |
+| `routes/settings.tsx`                            | `~/.claude/settings.json` 编辑器:模型、allowedTools、mcpServers、hooks、API Base URL、Bridge 配置 |
 
 ## 📐 阶段 5 — 设计 Token (`src/styles.css`)
 
@@ -77,6 +80,7 @@
 ## 📐 阶段 6 — 真实 Claude CLI 对接架构(本轮全部交付)
 
 **架构图:**
+
 ```
 浏览器(本应用)
    │
@@ -92,6 +96,7 @@
 ```
 
 **Lovable Cloud 后端工作:**
+
 - 启用 Lovable Cloud(自动开通 Supabase + AI Gateway)
 - 创建表:
   - `bridge_sessions` (id, user_id, bridge_token, last_seen_at, claude_version, account_label)
@@ -110,6 +115,7 @@
 - Server route:`/api/public/bridge/ws` 反向 WebSocket 入口(签名验证)
 
 **前端工作:**
+
 - `src/lib/bridge-client.ts`:封装 WS 客户端、自动重连、心跳、事件订阅
 - `useBridge()` Hook:暴露在线状态、调用方法
 - 全局右上角:Bridge 状态指示灯(在线/离线)
@@ -127,6 +133,7 @@
 ## 🛠 涉及文件清单
 
 **新建:**
+
 - `src/lib/bridge-client.ts`(WS 客户端)
 - `src/hooks/use-bridge.tsx`(Bridge 状态 hook)
 - `src/components/cwd-picker.tsx`(工作目录选择器)
@@ -139,6 +146,7 @@
 - `BRIDGE.md`(本机 Bridge 启动指引文档)
 
 **修改:**
+
 - `src/components/app-shell.tsx`(品牌、导航、修复 hydration)
 - `src/routes/__root.tsx`(注入 Bridge Provider)
 - `src/routes/index.tsx`(聊天页大改)

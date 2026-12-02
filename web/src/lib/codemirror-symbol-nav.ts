@@ -80,7 +80,7 @@ function inferKind(line: string, word: string): SymbolKind {
   if (/\btype\s+$/.test(slice)) return "type";
   if (/\benum\s+$/.test(slice)) return "enum";
   if (/\bimport\b/.test(slice)) return "import";
-  if (/[\(,]\s*$/.test(slice)) return "parameter";
+  if (/[(,]\s*$/.test(slice)) return "parameter";
   if (/\b(?:const|let|var)\s+$/.test(slice)) return "variable";
   return "unknown";
 }

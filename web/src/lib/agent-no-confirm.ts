@@ -22,18 +22,13 @@ export function looksLikeAgentAskingConfirmation(text: string): boolean {
 }
 
 /** 是否已有 Edit/Write 工具证据或直写路径 */
-export function hasAgentWriteEvidence(
-  text: string,
-  writtenPaths?: string[],
-): boolean {
+export function hasAgentWriteEvidence(text: string, writtenPaths?: string[]): boolean {
   if (writtenPaths?.length) return true;
   const t = String(text || "");
   if (/【工作区已写入】/.test(t)) return true;
   const events = parseStreamEventsBlock(t);
   return events.some(
-    (e) =>
-      e.type === "tool" &&
-      /^(Edit|Write|MultiEdit)$/i.test(String(e.name || "")),
+    (e) => e.type === "tool" && /^(Edit|Write|MultiEdit)$/i.test(String(e.name || "")),
   );
 }
 

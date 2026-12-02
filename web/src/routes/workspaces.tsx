@@ -1,10 +1,11 @@
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { InfoHint } from "@/components/info-hint";
 import { PageContent, PageRoot, PageSection, SinglePaneLayout } from "@/components/page-layout";
 import { Clock, FolderTree, FolderOpen, Trash2, X } from "lucide-react";
-import { useDesktopReady, useHasDesktop } from "@/hooks/use-desktop-ready";
+import { useDesktopReady, useHasDesktop } from "@/hooks/desktop-ready";
 import { getDesktop, isWebBridge } from "@/lib/desktop-api";
 import { chooseWorkspaceWithFeedback, openWorkspacePathWithFeedback } from "@/lib/choose-workspace";
 import {
@@ -77,9 +78,11 @@ function WorkspacesPage() {
     };
   }, [refresh]);
 
+  const { prepareWorkspaceChange } = useWorkbenchWorkspace();
+
   const choose = async () => {
     const api = getDesktop();
-    if (!api) return;
+    if (!api || !(await prepareWorkspaceChange())) return;
     setHint("");
     const p = await chooseWorkspaceWithFeedback(api);
     if (p) {
@@ -90,7 +93,7 @@ function WorkspacesPage() {
 
   const openFromHistory = async (path: string) => {
     const api = getDesktop();
-    if (!api) return;
+    if (!api || !(await prepareWorkspaceChange())) return;
     setHint("");
     const p = await openWorkspacePathWithFeedback(api, path);
     if (p) {
@@ -117,7 +120,7 @@ function WorkspacesPage() {
 
   const clear = async () => {
     const api = getDesktop();
-    if (!api) return;
+    if (!api || !(await prepareWorkspaceChange())) return;
     await api.clearWorkspace();
     setCwd(null);
     setHint("已清除工作区，聊天写入将受限。");
@@ -126,10 +129,7 @@ function WorkspacesPage() {
   return (
     <AppShell>
       <PageRoot>
-        <PageHeader
-          title="工作目录"
-          description={PAGE_DESC.workspaces}
-        />
+        <PageHeader title="工作目录" description={PAGE_DESC.workspaces} />
         <SinglePaneLayout>
           <PageContent className="space-y-4">
             {desktopReady && !desktop && (
@@ -143,7 +143,9 @@ function WorkspacesPage() {
               </div>
             )}
             {hint ? (
-              <div className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-[12px] text-muted-foreground">{hint}</div>
+              <div className="rounded-xl border border-border bg-secondary/50 px-4 py-3 text-[12px] text-muted-foreground">
+                {hint}
+              </div>
             ) : null}
 
             <PageSection title="当前工作区" hint={<InfoHint>唯一修改入口</InfoHint>}>

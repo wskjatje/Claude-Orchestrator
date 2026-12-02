@@ -52,7 +52,10 @@ export function AppLogo({ className, variant = "full" }: AppLogoProps) {
   return (
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
       <LogoMark className="h-8 w-8 shrink-0" />
-      <span className="truncate text-[13px] font-semibold tracking-tight text-foreground" translate="no">
+      <span
+        className="truncate text-[13px] font-semibold tracking-tight text-foreground"
+        translate="no"
+      >
         {APP_NAME}
       </span>
     </div>

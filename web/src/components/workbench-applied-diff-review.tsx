@@ -21,12 +21,12 @@ import { cn } from "@/lib/utils";
 
 /** 按文件切开 unified diff（粗分） */
 function splitDiffByFile(diff: string): { path: string; body: string }[] {
-  const chunks = String(diff || "").split(/(?=^diff --git )/m).filter((c) => c.trim());
+  const chunks = String(diff || "")
+    .split(/(?=^diff --git )/m)
+    .filter((c) => c.trim());
   const out: { path: string; body: string }[] = [];
   for (const body of chunks) {
-    const m =
-      body.match(/^diff --git a\/(.+?) b\/(.+)$/m) ||
-      body.match(/^\+\+\+ b\/(.+)$/m);
+    const m = body.match(/^diff --git a\/(.+?) b\/(.+)$/m) || body.match(/^\+\+\+ b\/(.+)$/m);
     const path = (m?.[2] || m?.[1] || "（未知）").replace(/\\/g, "/");
     out.push({ path, body });
   }
@@ -49,9 +49,9 @@ export function WorkbenchAppliedDiffReview({ onClose }: { onClose?: () => void }
     getAgentWrittenReviewState,
   );
   const [diff, setDiff] = useState("");
-  const [checkpointPreviews, setCheckpointPreviews] = useState<
-    Map<string, ChatFileEditLine[]>
-  >(() => new Map());
+  const [checkpointPreviews, setCheckpointPreviews] = useState<Map<string, ChatFileEditLine[]>>(
+    () => new Map(),
+  );
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [idx, setIdx] = useState(0);
@@ -130,7 +130,7 @@ export function WorkbenchAppliedDiffReview({ onClose }: { onClose?: () => void }
     return () => {
       cancelled = true;
     };
-  }, [review.open, review.paths.join("\0")]);
+  }, [review.open, review.paths]);
 
   const files = useMemo(() => {
     const split = splitDiffByFile(diff);
@@ -225,7 +225,9 @@ export function WorkbenchAppliedDiffReview({ onClose }: { onClose?: () => void }
                 type="button"
                 className={cn(
                   "mb-0.5 flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left font-mono text-[11px]",
-                  active ? "bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-secondary/60",
+                  active
+                    ? "bg-primary/10 text-foreground"
+                    : "text-muted-foreground hover:bg-secondary/60",
                 )}
                 title={p}
                 onClick={() => {

@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  enabledMcpNamesRequiringCliChannel,
-  mcpCliGateFailureMessage,
-} from "./mcp-cli-gate.ts";
+import { enabledMcpNamesRequiringCliChannel, mcpCliGateFailureMessage } from "./mcp-cli-gate.ts";
 
 assert.deepEqual(
   enabledMcpNamesRequiringCliChannel({

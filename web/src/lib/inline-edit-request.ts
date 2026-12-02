@@ -16,9 +16,7 @@ export type InlineEditInput = {
   signal?: AbortSignal;
 };
 
-export type InlineEditResult =
-  | { ok: true; nextFullText: string }
-  | { ok: false; error: string };
+export type InlineEditResult = { ok: true; nextFullText: string } | { ok: false; error: string };
 
 /**
  * 选区 Inline Edit：调用本机 claudeCodePrompt，解析 workspace-write / 代码块 / diff 得到全文。
@@ -105,9 +103,7 @@ export function applyInlineEditResponse(
   response: string,
 ): InlineEditResult {
   const items = parseWorkspaceWriteItemsFromBubble(response);
-  const hit = items.find(
-    (it) => it.path.replace(/\\/g, "/") === input.relPath.replace(/\\/g, "/"),
-  );
+  const hit = items.find((it) => it.path.replace(/\\/g, "/") === input.relPath.replace(/\\/g, "/"));
   if (hit?.content != null) {
     return { ok: true, nextFullText: hit.content };
   }

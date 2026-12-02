@@ -19,7 +19,13 @@ function globMatch(path: string, pattern: string): boolean {
 function tokenMatches(problem: WorkbenchProblem, token: string): boolean {
   const t = token.trim();
   if (!t) return true;
-  const hay = [problem.relPath, problem.message, problem.rule ?? "", String(problem.line), String(problem.column)]
+  const hay = [
+    problem.relPath,
+    problem.message,
+    problem.rule ?? "",
+    String(problem.line),
+    String(problem.column),
+  ]
     .join(" ")
     .toLowerCase();
 

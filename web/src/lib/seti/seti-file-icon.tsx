@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { useTheme } from "@/hooks/use-theme";
+import { useTheme } from "@/hooks/theme";
 import {
   resolveSetiFolderIcon,
   resolveSetiIcon,
@@ -77,7 +77,13 @@ export function SetiFolderIcon({
 }
 
 /** 终端面板 / 会话用的 Seti shell 图标 */
-export function SetiShellIcon({ className, theme }: { className?: string; theme?: "light" | "dark" }) {
+export function SetiShellIcon({
+  className,
+  theme,
+}: {
+  className?: string;
+  theme?: "light" | "dark";
+}) {
   const { resolved } = useTheme();
   const mode = theme ?? resolved;
   const icon = resolveSetiShellIcon(mode);

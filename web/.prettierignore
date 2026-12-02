@@ -1,5 +1,8 @@
 node_modules
 dist
+dist-electron
+.wrangler
+.claudecode
 .output
 .vinxi
 pnpm-lock.yaml

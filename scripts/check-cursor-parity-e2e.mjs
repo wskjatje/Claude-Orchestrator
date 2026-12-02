@@ -222,7 +222,7 @@ ok(
 const bridge = fs.readFileSync(path.join(root, 'server/cad-bridge.cjs'), 'utf8')
 ok(/已禁止 stub 占位成功/.test(bridge), 'workflow stub 禁假成功')
 
-const toolUi = fs.readFileSync(path.join(root, 'web/src/components/chat-tool-activity.tsx'), 'utf8')
+const toolUi = fs.readFileSync(path.join(root, 'web/src/lib/chat-tool-activity.ts'), 'utf8')
 ok(/label: "Edited"/.test(toolUi) && /label: "Ran"/.test(toolUi), '时间线 Edited/Ran 标签')
 ok(
   /agentTraceToolLabel/.test(toolUi) && /read_file\|list_dir\|code_search/.test(toolUi),
@@ -540,7 +540,13 @@ ok(
 )
 
 const undoSnap = fs.readFileSync(path.join(root, 'web/src/components/chat-assistant-content.tsx'), 'utf8')
-ok(/无法精确撤销：缺少写前快照/.test(undoSnap), 'Undo 无快照硬提示')
+const undoEngine = fs.readFileSync(path.join(root, 'web/src/lib/workspace-write-checkpoint.ts'), 'utf8')
+ok(
+  /restoreWorkspaceWriteCheckpoint/.test(undoSnap) &&
+    /缺少可核对的写盘快照/.test(undoEngine) &&
+    /expectedFingerprint: disk.version/.test(undoEngine),
+  'Undo 拒绝未验证快照与已变化文件',
+)
 ok(/editFromFilePatch/.test(undoSnap), 'Agent 气泡优先 filePatches Diff 卡')
 ok(
   !/toastWorkspaceWriteSuccess\(`已接受/.test(undoSnap),
@@ -654,12 +660,8 @@ ok(/matchFileExtension/.test(resolveSeti), 'Seti 最长后缀匹配')
 ok(!/\\uE023/.test(resolveSeti) && !/#bfc2c1/.test(resolveSeti), 'Seti 无硬编码默认灰块兜底')
 ok(/throw new Error\(`Seti iconDefinitions/.test(resolveSeti), '缺 Seti 定义抛错')
 
-const workspacePanel = fs.readFileSync(
-  path.join(root, 'web/src/components/workspace-panel.tsx'),
-  'utf8',
-)
-ok(/ExplorerTreeIcon/.test(workspacePanel), 'workspace-panel 树用 ExplorerTreeIcon')
-ok(!/function iconFor\(/.test(workspacePanel), 'workspace-panel 无 Lucide iconFor 双轨')
+ok(!fs.existsSync(path.join(root, 'web/src/components/workspace-panel.tsx')), '旧工作区树已收口到资源管理器')
+ok(!fs.existsSync(path.join(root, 'web/src/components/file-browser.tsx')), '旧文件浏览器已移除')
 
 const terminalTheme = fs.readFileSync(path.join(root, 'web/src/lib/terminal-theme.ts'), 'utf8')
 ok(!/#f8f6f3/.test(terminalTheme) && !/#3f3f46/.test(terminalTheme), 'terminal-theme 无 zinc 静默色')

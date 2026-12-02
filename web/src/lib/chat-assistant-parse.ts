@@ -52,19 +52,24 @@ function tryToolLine(line: string): AssistantBlock | null {
   const m = t.match(TOOL_LINE) || t.match(TOOL_LINE_BARE);
   if (!m) return null;
   const name = normalizeToolName(m[1]!);
-  let arg = m[2]?.trim().replace(/^[`'"]|[`'"]$/g, "").replace(/[…]+$/, "") || "";
+  let arg =
+    m[2]
+      ?.trim()
+      .replace(/^[`'"]|[`'"]$/g, "")
+      .replace(/[…]+$/, "") || "";
   if (/^[✓✗✔✖]+$/.test(arg)) arg = "";
   const status = /[✗✖]/.test(t) ? "fail" : /(?:\.{3}|…)\s*$/.test(t) ? "running" : "ok";
-  return arg
-    ? { kind: "tool", name, arg, status }
-    : { kind: "tool", name, status };
+  return arg ? { kind: "tool", name, arg, status } : { kind: "tool", name, status };
 }
 
 function isToolLine(line: string): boolean {
   return tryToolLine(line) != null;
 }
 
-function tryTerminalBlock(lines: string[], start: number): { block: AssistantBlock; next: number } | null {
+function tryTerminalBlock(
+  lines: string[],
+  start: number,
+): { block: AssistantBlock; next: number } | null {
   const head = lines[start]?.trim() ?? "";
   if (!/^【终端/.test(head) && !/^```(?:bash|sh|shell|zsh|terminal)/i.test(head)) return null;
 
@@ -131,12 +136,20 @@ export function parseAssistantContent(content: string): AssistantBlock[] {
     if (THOUGHT_HEAD.test(trimmed) || THOUGHT_INLINE.test(trimmed)) {
       flushMarkdown();
       const title =
-        trimmed.replace(/^#{1,3}\s*/, "").replace(/^>\s*/, "").replace(/\*\*/g, "") || "Thought";
+        trimmed
+          .replace(/^#{1,3}\s*/, "")
+          .replace(/^>\s*/, "")
+          .replace(/\*\*/g, "") || "Thought";
       const thoughtLines: string[] = [];
       i++;
       while (i < lines.length) {
         const tl = lines[i]?.trim() ?? "";
-        if (isToolLine(tl) || THOUGHT_HEAD.test(tl) || THOUGHT_INLINE.test(tl) || /^【终端/.test(tl))
+        if (
+          isToolLine(tl) ||
+          THOUGHT_HEAD.test(tl) ||
+          THOUGHT_INLINE.test(tl) ||
+          /^【终端/.test(tl)
+        )
           break;
         if (tl === "---" || tl === "***") {
           i++;

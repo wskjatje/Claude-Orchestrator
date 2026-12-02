@@ -64,7 +64,9 @@ export function McpNameMultiSelect({
       addName(exact.name);
       return;
     }
-    const partial = mcps.find((m) => m.name.toLowerCase().includes(q) || m.label.toLowerCase().includes(q));
+    const partial = mcps.find(
+      (m) => m.name.toLowerCase().includes(q) || m.label.toLowerCase().includes(q),
+    );
     if (partial) addName(partial.name);
   };
 
@@ -160,11 +162,16 @@ export function McpNameMultiSelect({
                 onClick={() => toggleMcp(row)}
               >
                 <Check
-                  className={cn("h-3.5 w-3.5 shrink-0", selectedSet.has(row.name) ? "opacity-100" : "opacity-0")}
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0",
+                    selectedSet.has(row.name) ? "opacity-100" : "opacity-0",
+                  )}
                 />
                 <span className="min-w-0 flex-1 truncate">
                   <span className="font-medium">{row.label}</span>
-                  <span className="ml-1 font-mono text-[10px] text-muted-foreground">{row.name}</span>
+                  <span className="ml-1 font-mono text-[10px] text-muted-foreground">
+                    {row.name}
+                  </span>
                 </span>
                 {!row.enabled && <span className="text-[10px] text-muted-foreground">已禁用</span>}
               </button>

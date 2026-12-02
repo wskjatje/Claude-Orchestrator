@@ -90,7 +90,11 @@ export function ComposerSkillChip({ value, onChange, disabled }: Props) {
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64 p-0" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuContent
+        align="start"
+        className="w-64 p-0"
+        onCloseAutoFocus={(e) => e.preventDefault()}
+      >
         <div className="border-b border-border/60 p-1.5">
           <input
             value={query}
@@ -127,7 +131,10 @@ export function ComposerSkillChip({ value, onChange, disabled }: Props) {
                     )}
                   </div>
                   {active ? (
-                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={2.25} />
+                    <Check
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary"
+                      strokeWidth={2.25}
+                    />
                   ) : null}
                 </button>
               );

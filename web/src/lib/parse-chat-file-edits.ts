@@ -254,8 +254,12 @@ export function buildLineDiffPreview(
   maxLines = 64,
   opts?: { allowFullAdd?: boolean },
 ): { previewLines: ChatFileEditLine[]; added: number; removed: number; isNewFile?: boolean } {
-  const oldL = String(before ?? "").replace(/\r\n/g, "\n").split("\n");
-  const newL = String(after ?? "").replace(/\r\n/g, "\n").split("\n");
+  const oldL = String(before ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
+  const newL = String(after ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
   const beforeEmpty = !String(before ?? "").length;
   if (beforeEmpty) {
     if (opts?.allowFullAdd === false) {
@@ -519,7 +523,10 @@ function parseOpenDiffHint(text: string, seq: { n: number }): ChatFileEdit | nul
 }
 
 /** 从助手正文提取文件改动卡片，并返回去掉围栏后的 Markdown。 */
-export function parseChatFileEdits(text: string, { structured = false } = {}): { edits: ChatFileEdit[]; stripped: string } {
+export function parseChatFileEdits(
+  text: string,
+  { structured = false } = {},
+): { edits: ChatFileEdit[]; stripped: string } {
   if (!text?.trim()) return { edits: [], stripped: text };
 
   const seq = { n: 0 };
@@ -653,12 +660,9 @@ export function editFromFilePatch(
   if (!hasBodies) {
     return summaryEditForPath(path, seq, { applied: true });
   }
-  const { previewLines, added, removed, isNewFile } = buildLineDiffPreview(
-    before,
-    after,
-    64,
-    { allowFullAdd: Boolean(patch.isNewFile) || !before },
-  );
+  const { previewLines, added, removed, isNewFile } = buildLineDiffPreview(before, after, 64, {
+    allowFullAdd: Boolean(patch.isNewFile) || !before,
+  });
   return makeEdit(seq, {
     path,
     language: languageFromPath(path),
@@ -703,17 +707,13 @@ export function splitWorkspaceEditPaths(raw: string): string[] {
 }
 
 /** 从 unified diff 按文件切开，生成 previewLines / +/-（含行号与 hunk fold） */
-export function editsPreviewFromUnifiedDiff(
-  diffText: string,
-  seq: { n: number },
-): ChatFileEdit[] {
+export function editsPreviewFromUnifiedDiff(diffText: string, seq: { n: number }): ChatFileEdit[] {
   const raw = String(diffText || "");
   if (!raw.trim() || raw.includes("无差异")) return [];
   const chunks = raw.split(/(?=^diff --git )/m).filter((c) => c.trim());
   const out: ChatFileEdit[] = [];
   for (const body of chunks) {
-    const m =
-      body.match(/^diff --git a\/(.+?) b\/(.+)$/m) || body.match(/^\+\+\+ b\/(.+)$/m);
+    const m = body.match(/^diff --git a\/(.+?) b\/(.+)$/m) || body.match(/^\+\+\+ b\/(.+)$/m);
     const pathFromHeader = String(m?.[2] || m?.[1] || "")
       .replace(/\\/g, "/")
       .trim();
@@ -767,10 +767,7 @@ function dedupePreviewLines(lines: ChatFileEditLine[]): ChatFileEditLine[] {
 }
 
 /** 展开 fold 行（供 UI 点击）；无 hiddenLines 时仅移除折叠标记 */
-export function expandFoldLine(
-  lines: ChatFileEditLine[],
-  foldIndex: number,
-): ChatFileEditLine[] {
+export function expandFoldLine(lines: ChatFileEditLine[], foldIndex: number): ChatFileEditLine[] {
   const fold = lines[foldIndex];
   if (!fold || fold.kind !== "fold") return lines;
   const hidden = fold.hiddenLines?.length ? fold.hiddenLines : [];

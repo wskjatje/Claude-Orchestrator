@@ -1,5 +1,12 @@
 import { useEffect } from "react";
-import { Outlet, Link, createRootRoute, HeadContent, Scripts, useRouterState } from "@tanstack/react-router";
+import {
+  Outlet,
+  Link,
+  createRootRoute,
+  HeadContent,
+  Scripts,
+  useRouterState,
+} from "@tanstack/react-router";
 import { EMPTY_CHAT_SEARCH } from "@/lib/chat-route-search";
 import { isBrowserProxyShellPath } from "@/lib/workbench-app-shell-guard";
 
@@ -10,6 +17,7 @@ import { OrchestrationExecutionProvider } from "@/hooks/use-orchestration-execut
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { SchedulerNotifications } from "@/components/scheduler-notifications";
+import { WorkbenchWorkspaceProvider } from "@/contexts/workbench-workspace-context";
 import { ChatStateProvider } from "@/contexts/chat-state-context";
 import { GlobalChatPanel } from "@/components/global-chat-panel";
 
@@ -34,9 +42,7 @@ function NotFoundComponent() {
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
         <h2 className="mt-4 text-xl font-semibold text-foreground">页面不存在</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          你访问的页面不存在，或已被移动。
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">你访问的页面不存在，或已被移动。</p>
         <div className="mt-6">
           <Link
             to="/"
@@ -95,7 +101,9 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootComponent() {
-  const graphPage = useRouterState({ select: state => state.location.pathname === "/workspace-graph" });
+  const graphPage = useRouterState({
+    select: (state) => state.location.pathname === "/workspace-graph",
+  });
   useEffect(() => {
     if (isBrowserProxyShellPath(window.location.pathname)) {
       window.location.replace("/");
@@ -105,16 +113,31 @@ function RootComponent() {
   return (
     <ThemeProvider>
       <DesktopHydrationProvider>
-        {graphPage ? <><Outlet /><Toaster position="bottom-center" /></> : <OrchestrationExecutionProvider>
-          <ChatStateProvider>
-          <TooltipProvider delayDuration={150}>
+        <WorkbenchWorkspaceProvider>
+          {graphPage ? (
+            <>
               <Outlet />
-              <GlobalChatPanel />
-              <SchedulerNotifications />
-              <Toaster position="bottom-center" duration={2200} richColors={false} closeButton visibleToasts={1} />
-          </TooltipProvider>
-          </ChatStateProvider>
-        </OrchestrationExecutionProvider>}
+              <Toaster position="bottom-center" />
+            </>
+          ) : (
+            <OrchestrationExecutionProvider>
+              <ChatStateProvider>
+                <TooltipProvider delayDuration={150}>
+                  <Outlet />
+                  <GlobalChatPanel />
+                  <SchedulerNotifications />
+                  <Toaster
+                    position="bottom-center"
+                    duration={2200}
+                    richColors={false}
+                    closeButton
+                    visibleToasts={1}
+                  />
+                </TooltipProvider>
+              </ChatStateProvider>
+            </OrchestrationExecutionProvider>
+          )}
+        </WorkbenchWorkspaceProvider>
       </DesktopHydrationProvider>
     </ThemeProvider>
   );

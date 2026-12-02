@@ -43,7 +43,10 @@ export function findImportModuleForSymbol(text: string, word: string): string | 
   let m: RegExpExecArray | null;
   while ((m = defaultRe.exec(text))) last = m[1];
 
-  const nsRe = new RegExp(`import\\s+\\*\\s+as\\s+${escape(word)}\\s+from\\s+['"]([^'"]+)['"]`, "g");
+  const nsRe = new RegExp(
+    `import\\s+\\*\\s+as\\s+${escape(word)}\\s+from\\s+['"]([^'"]+)['"]`,
+    "g",
+  );
   while ((m = nsRe.exec(text))) last = m[1];
 
   const namedBlockRe = /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"]([^'"]+)['"]/g;

@@ -466,8 +466,16 @@
   .main-canvas {
     background-color: var(--color-background);
     background-image:
-      radial-gradient(130% 80% at 100% 0%, color-mix(in oklab, var(--primary) 6%, transparent), transparent 60%),
-      radial-gradient(100% 60% at 0% 100%, color-mix(in oklab, var(--info) 4%, transparent), transparent 55%);
+      radial-gradient(
+        130% 80% at 100% 0%,
+        color-mix(in oklab, var(--primary) 6%, transparent),
+        transparent 60%
+      ),
+      radial-gradient(
+        100% 60% at 0% 100%,
+        color-mix(in oklab, var(--info) 4%, transparent),
+        transparent 55%
+      );
   }
 
   .dark .main-canvas {
@@ -1855,12 +1863,32 @@
   .workbench-media-checker {
     background-color: color-mix(in oklab, var(--code-bg) 88%, var(--muted));
     background-image:
-      linear-gradient(45deg, color-mix(in oklab, var(--muted) 55%, transparent) 25%, transparent 25%),
-      linear-gradient(-45deg, color-mix(in oklab, var(--muted) 55%, transparent) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, color-mix(in oklab, var(--muted) 55%, transparent) 75%),
-      linear-gradient(-45deg, transparent 75%, color-mix(in oklab, var(--muted) 55%, transparent) 75%);
+      linear-gradient(
+        45deg,
+        color-mix(in oklab, var(--muted) 55%, transparent) 25%,
+        transparent 25%
+      ),
+      linear-gradient(
+        -45deg,
+        color-mix(in oklab, var(--muted) 55%, transparent) 25%,
+        transparent 25%
+      ),
+      linear-gradient(
+        45deg,
+        transparent 75%,
+        color-mix(in oklab, var(--muted) 55%, transparent) 75%
+      ),
+      linear-gradient(
+        -45deg,
+        transparent 75%,
+        color-mix(in oklab, var(--muted) 55%, transparent) 75%
+      );
     background-size: 16px 16px;
-    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
   }
 
   .workbench-media-plate {
@@ -2464,14 +2492,24 @@
     height: 12px;
     flex: 0 0 12px;
     border-radius: 999px;
-    background: repeating-conic-gradient(from 0deg, var(--primary) 0 10deg, transparent 10deg 45deg);
-    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+    background: repeating-conic-gradient(
+      from 0deg,
+      var(--primary) 0 10deg,
+      transparent 10deg 45deg
+    );
+    -webkit-mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - 3px),
+      #000 calc(100% - 2px)
+    );
     mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
     animation: chat-agent-run-spin 1.4s steps(8) infinite;
   }
 
   @keyframes chat-agent-run-spin {
-    to { transform: rotate(360deg); }
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .chat-agent-run-pulse,
@@ -2486,8 +2524,13 @@
   }
 
   @keyframes chat-agent-pulse {
-    0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 32%, transparent); }
-    70%, 100% { box-shadow: 0 0 0 6px transparent; }
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 32%, transparent);
+    }
+    70%,
+    100% {
+      box-shadow: 0 0 0 6px transparent;
+    }
   }
 
   .chat-agent-run-current {
@@ -2839,7 +2882,9 @@
       color 0.15s ease;
   }
 
-  .chat-assistant-blocks--compact .chat-file-edit-card-head--clickable:hover .chat-file-edit-card-head-chevron {
+  .chat-assistant-blocks--compact
+    .chat-file-edit-card-head--clickable:hover
+    .chat-file-edit-card-head-chevron {
     color: var(--muted-foreground);
   }
 
@@ -3012,7 +3057,7 @@
     transform: rotate(180deg);
   }
 
-    .chat-file-edit-card--collapsed
+  .chat-file-edit-card--collapsed
     .chat-cursor-collapsible--collapsed
     .chat-cursor-collapsible-toggle {
     background: linear-gradient(
@@ -3275,7 +3320,6 @@
   .dark .chat-bubble-assistant {
     background: transparent;
   }
-
 
   /** 思考块（浅色 + 夜间共用基础） */
   .chat-thought-block {
@@ -3804,7 +3848,9 @@
     border-radius: 5px;
     padding: 2px 5px;
     height: 22px;
-    transition: color 0.12s ease, background-color 0.12s ease;
+    transition:
+      color 0.12s ease,
+      background-color 0.12s ease;
   }
 
   .composer-chrome-chip:hover:not(:disabled) {
@@ -3839,7 +3885,9 @@
 
   .composer-context-ring__fg {
     stroke: currentColor;
-    transition: stroke-dashoffset 0.28s ease, stroke 0.18s ease;
+    transition:
+      stroke-dashoffset 0.28s ease,
+      stroke 0.18s ease;
   }
 
   .composer-context-ring--warn {
@@ -4259,8 +4307,7 @@
     height: 100%;
     font-size: var(--explorer-icon-size);
     line-height: 1;
-    filter: saturate(var(--explorer-icon-saturate))
-      contrast(var(--explorer-icon-contrast))
+    filter: saturate(var(--explorer-icon-saturate)) contrast(var(--explorer-icon-contrast))
       brightness(var(--explorer-icon-brightness));
   }
 

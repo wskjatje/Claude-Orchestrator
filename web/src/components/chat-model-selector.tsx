@@ -1,9 +1,11 @@
 import { useMemo } from "react";
+import { ChatEnabledModelPicker } from "@/components/chat-enabled-model-picker";
+import { buildAutoLeadingOption } from "@/lib/model-picker-leading-option";
 import {
-  buildAutoLeadingOption,
-  ChatEnabledModelPicker,
-} from "@/components/chat-enabled-model-picker";
-import { AUTO_MODEL_ID, inferOrchModeForChatModel, isAutoModelSelection } from "@/lib/model-catalog";
+  AUTO_MODEL_ID,
+  inferOrchModeForChatModel,
+  isAutoModelSelection,
+} from "@/lib/model-catalog";
 
 type OrchMode = "claude-code" | "local-mcp";
 
@@ -43,9 +45,7 @@ export function ChatModelSelector({
 
   const leadingOptions = useMemo(
     () =>
-      autoAvailable
-        ? [buildAutoLeadingOption(listCloud, listLocal, isAutoModelSelection)]
-        : [],
+      autoAvailable ? [buildAutoLeadingOption(listCloud, listLocal, isAutoModelSelection)] : [],
     [autoAvailable, listCloud, listLocal],
   );
 

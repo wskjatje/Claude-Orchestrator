@@ -5,7 +5,8 @@ import { relatedArtifactPathsForAgent } from "@/lib/agent-artifact-paths";
 const EXPLICIT_PATH_RE =
   /\b((?:docs|app|data|scripts|frontend|src|test|tests)(?:\/[a-zA-Z0-9_.-]+)+\.(?:md|txt|json|yaml|yml))\b/g;
 /** 方案 E：@ 前缀引用，支持任意常见扩展名 */
-const AT_REFERENCE_RE = /@([a-zA-Z0-9_.\-/]+\.(?:md|txt|json|yaml|yml|ts|tsx|js|jsx|css|html|py|go|rs|cpp|c|cxx|h|hpp|java|kt|swift|rb|php|vue|svelte))\b/g;
+const AT_REFERENCE_RE =
+  /@([a-zA-Z0-9_.\-/]+\.(?:md|txt|json|yaml|yml|ts|tsx|js|jsx|css|html|py|go|rs|cpp|c|cxx|h|hpp|java|kt|swift|rb|php|vue|svelte))\b/g;
 
 function uniq(paths: string[]): string[] {
   return [...new Set(paths.map((p) => p.replace(/\\/g, "/")))];
@@ -33,10 +34,7 @@ function extractExplicitRelativePaths(line: string): string[] {
 }
 
 function defaultImplicitCandidates(settings: { defaultConfirmWritePath?: string }): string[] {
-  return uniq([
-    settings.defaultConfirmWritePath?.trim() || "",
-    "README.md",
-  ].filter(Boolean));
+  return uniq([settings.defaultConfirmWritePath?.trim() || "", "README.md"].filter(Boolean));
 }
 
 /**
@@ -56,13 +54,13 @@ export function shouldTryImplicitPrdFiles(
     return /(?:需求|PRD|prd|产品经理|项目|实现|检查|优化|落地|范围|验收|现状)/i.test(bodyOrLine);
   }
   if (!cmd.matched) {
-    return /(?:需求文档|产品经理需求|根据.*PRD|任务拆解|WBS|WEB|web\s*应用)/i.test(
-      displayLine,
-    );
+    return /(?:需求文档|产品经理需求|根据.*PRD|任务拆解|WBS|WEB|web\s*应用)/i.test(displayLine);
   }
   /** 其他已匹配的 Agent 且用户要求做具体任务时，注入工作区现状避免模型凭空猜测 */
   if (cmd.matched) {
-    return /(?:做|写|创建|开发|设计|实现|添加|增加|新增|修改|调整|删除|重构|迁移|构建|部署|搭建)/i.test(bodyOrLine);
+    return /(?:做|写|创建|开发|设计|实现|添加|增加|新增|修改|调整|删除|重构|迁移|构建|部署|搭建)/i.test(
+      bodyOrLine,
+    );
   }
   return false;
 }
@@ -72,7 +70,9 @@ export function shouldInjectFollowUpWorkspaceContext(displayLine: string): boole
   const s = displayLine.trim();
   if (!s) return false;
   return (
-    /(?:按照|根据|依).*?(?:以上|上文|前面|刚才).*(?:优化|执行|实现|修改|调整|生成|整理|写入|落盘|完善)/i.test(s) ||
+    /(?:按照|根据|依).*?(?:以上|上文|前面|刚才).*(?:优化|执行|实现|修改|调整|生成|整理|写入|落盘|完善)/i.test(
+      s,
+    ) ||
     /继续.*?(?:执行|优化|写|做|完善|实现|修改|落地)/i.test(s) ||
     /(?:上面|前文)(?:的|说|提到)?(?:.*)(?:优化|执行|修改|方案|实现)/i.test(s) ||
     /^执行(?:优化|改进|方案)?$/i.test(s) ||
@@ -125,7 +125,9 @@ function shouldSkipWorkspaceContext(displayLine: string): boolean {
     return true;
   // 纯确认/感谢（短句）
   if (
-    /^(?:好的|知道了|收到|可以|嗯|行|谢谢|感谢|明白了|没问题|ok|OK|好\s*的|好\s*吧|好嘞|可以\s*了|完成)$/.test(s)
+    /^(?:好的|知道了|收到|可以|嗯|行|谢谢|感谢|明白了|没问题|ok|OK|好\s*的|好\s*吧|好嘞|可以\s*了|完成)$/.test(
+      s,
+    )
   )
     return true;
   return false;
@@ -206,7 +208,11 @@ function scoreProductDocPath(relPath: string): number {
   if (!p.endsWith(".md")) return -1;
   if (/(^|\/)(chain-steps|agents)\//.test(p)) return -100;
   if (/(^|\/)wbs\.md$/.test(p)) return -40;
-  if (/(project-status|product-overview|overview|readme|prd|frontend-summary|architecture-note)/.test(p)) {
+  if (
+    /(project-status|product-overview|overview|readme|prd|frontend-summary|architecture-note)/.test(
+      p,
+    )
+  ) {
     return 80;
   }
   // docs 根下一层 md：概要潜力高于深层任务产物
@@ -282,9 +288,7 @@ export async function buildSlimProjectBrief(desktop: DesktopApi): Promise<string
       if (tree?.ok && Array.isArray(tree.tree)) {
         const lines = flattenProductTreeNames(tree.tree as PanelTreeNode[]);
         if (lines.length) {
-          parts.push(
-            `【工作区目录（节选）】\n${lines.slice(0, 12).join("\n")}`,
-          );
+          parts.push(`【工作区目录（节选）】\n${lines.slice(0, 12).join("\n")}`);
         }
       }
     } catch {
@@ -325,7 +329,7 @@ export async function buildDocsFileListHint(desktop: DesktopApi): Promise<string
     if (!ls?.ok || !Array.isArray(ls.files)) return "";
     const docsFiles = ls.files
       .filter((f) => f.relPath.startsWith("docs/") && f.relPath.endsWith(".md"))
-      .slice(0, 60)
+      .slice(0, 60);
     if (!docsFiles.length) return "";
     return (
       "\n\n【docs/ 实际文件清单】（仅列出真实存在的文件，不在列表中的文档不存在）\n" +
@@ -347,10 +351,7 @@ async function buildWorkspaceContextAppendix(desktop: DesktopApi): Promise<{
     try {
       const snap = await desktop.workspaceGetExecutionSnapshot();
       if (snap?.ok && typeof snap.text === "string" && snap.text.trim()) {
-        parts.push(
-          "【工作区快照】\n" +
-            snap.text.trim(),
-        );
+        parts.push("【工作区快照】\n" + snap.text.trim());
         injectedPaths.push("（工作区快照）");
       }
     } catch {
@@ -406,9 +407,7 @@ async function buildWorkspaceContextAppendix(desktop: DesktopApi): Promise<{
   }
   parts.push(antiTemplate);
   if (docsFileList) parts.push(docsFileList.trim());
-  const joined =
-    "\n\n---\n【工作区注入】\n\n" +
-    parts.join("\n\n");
+  const joined = "\n\n---\n【工作区注入】\n\n" + parts.join("\n\n");
   return {
     appendix:
       joined.length > MAX_APPENDIX_CHARS
@@ -555,11 +554,7 @@ export async function expandUserLineWithWorkspaceFiles(
     : "";
 
   const workspaceAppendix = injected.length
-    ? injected
-          .map(({ path, text }) =>
-            `\n\n---\n【工作区：${path}】\n\n${text}`,
-          )
-          .join("")
+    ? injected.map(({ path, text }) => `\n\n---\n【工作区：${path}】\n\n${text}`).join("")
     : "";
 
   let agentsAppendix = "";
@@ -578,8 +573,7 @@ export async function expandUserLineWithWorkspaceFiles(
     !shouldSkipWorkspaceContext(displayLine) &&
     (shouldInjectFollowUpWorkspaceContext(displayLine) ||
       shouldInjectProjectBootstrap(displayLine) ||
-      (injected.length === 0 &&
-        shouldTryImplicitPrdFiles(cmd, displayLine, baseUserLine)));
+      (injected.length === 0 && shouldTryImplicitPrdFiles(cmd, displayLine, baseUserLine)));
   if (needBootstrap && typeof desktop.workspaceGetExecutionSnapshot === "function") {
     const ctx = await buildWorkspaceContextAppendix(desktop);
     contextAppendix = ctx.appendix;

@@ -18,7 +18,10 @@ function extractFrontmatterField(fm: string, field: string): string {
   const re = new RegExp(`^${field}:\\s*(.+)$`, "m");
   const m = fm.match(re);
   if (!m) return "";
-  return m[1].trim().replace(/^["']|["']$/g, "").slice(0, 500);
+  return m[1]
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .slice(0, 500);
 }
 
 /** 解析 frontmatter 中的列表字段：逗号分隔或 JSON 数组 */

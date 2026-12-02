@@ -4,9 +4,9 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
 import { hasEmbeddedBrowserNative } from "@/lib/embedded-browser-native";
-import { useDesktopReady } from "@/hooks/use-desktop-ready";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
-import { useWorkbenchProblems } from "@/contexts/workbench-problems-context";
+import { useDesktopReady } from "@/hooks/desktop-ready";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
+import { useWorkbenchProblems } from "@/contexts/use-workbench-problems";
 import { gitBranchFromStatusLine } from "@/lib/explorer-git-decor";
 import { focusProblemsPanel } from "@/lib/workbench-panel-init";
 
@@ -28,11 +28,7 @@ type LspLangStatus = {
 };
 
 /** 工作台底部状态栏：分支、工作区名、LSP 就绪、问题计数 */
-export function WorkbenchStatusBar({
-  onOpenProblems,
-}: {
-  onOpenProblems?: () => void;
-}) {
+export function WorkbenchStatusBar({ onOpenProblems }: { onOpenProblems?: () => void }) {
   const ws = useWorkbenchWorkspace();
   const desktopReady = useDesktopReady();
   const { errorCount, warningCount } = useWorkbenchProblems();
@@ -86,8 +82,7 @@ export function WorkbenchStatusBar({
         const first = missing[0]!;
         setLspHint(`缺 ${first.serverHint || first.id}`);
         setLspInstallHint(
-          first.installHint ||
-            (first.serverHint ? `请安装并加入 PATH：${first.serverHint}` : null),
+          first.installHint || (first.serverHint ? `请安装并加入 PATH：${first.serverHint}` : null),
         );
         setLspMissing(true);
         return;
@@ -141,10 +136,12 @@ export function WorkbenchStatusBar({
 
   const openProblems = (ev?: MouseEvent) => {
     if (ev?.shiftKey) {
-      void import("@/lib/workbench-side-tab").then(({ requestPrefillComposer, requestWorkbenchLayoutToggle }) => {
-        requestWorkbenchLayoutToggle("chat", { ensure: true });
-        requestPrefillComposer("@problems ");
-      });
+      void import("@/lib/workbench-side-tab").then(
+        ({ requestPrefillComposer, requestWorkbenchLayoutToggle }) => {
+          requestWorkbenchLayoutToggle("chat", { ensure: true });
+          requestPrefillComposer("@problems ");
+        },
+      );
       return;
     }
     onOpenProblems?.();
@@ -159,7 +156,10 @@ export function WorkbenchStatusBar({
           <span className="font-mono">{branchLabel}</span>
         </span>
         <span className="workbench-status-bar__sep" aria-hidden />
-        <span className="workbench-status-bar__item workbench-status-bar__item--muted" title={ws.rootLabel}>
+        <span
+          className="workbench-status-bar__item workbench-status-bar__item--muted"
+          title={ws.rootLabel}
+        >
           {folder}
         </span>
         {runtimeLabel ? (

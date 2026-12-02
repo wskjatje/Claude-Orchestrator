@@ -1,3 +1,4 @@
+import { useDesktopReady } from "@/hooks/desktop-ready";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell, PageHeader } from "@/components/app-shell";
@@ -17,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { HELP_SECTION_DESC, PAGE_DESC } from "@/lib/ui-copy";
-import { getDesktop, hasDesktopRuntime } from "@/lib/desktop-api";
+import { getDesktop } from "@/lib/desktop-api";
 import { openExternalUrl } from "@/lib/open-external";
 import type { UpdateStatus } from "@/types/desktop";
 
@@ -95,7 +96,11 @@ const externalLinkGroups: CardGroup[] = [
     title: "社区",
     icon: MessageSquare,
     items: [
-      { label: "Claude Code 社区", href: "https://github.com/anthropics/claude-code", desc: "官方仓库与讨论" },
+      {
+        label: "Claude Code 社区",
+        href: "https://github.com/anthropics/claude-code",
+        desc: "官方仓库与讨论",
+      },
       {
         label: "awesome-claude-code",
         href: "https://github.com/hesreallyhim/awesome-claude-code",
@@ -125,12 +130,28 @@ const shortcutGroups: CardGroup[] = [
       { label: "切换左侧栏", keys: "⌘B / Ctrl+B", desc: "显示或隐藏资源管理器" },
       { label: "切换终端", keys: "⌘` / Ctrl+`", desc: "显示或隐藏底部终端面板" },
       { label: "保存当前文件", keys: "⌘S / Ctrl+S", desc: "保存编辑器中的活动文件" },
-      { label: "Inline Edit", keys: "⌘K / Ctrl+K", desc: "选区改代码（Ask 只读 / Agent 写盘 / Plan 改缓冲后保存）" },
-      { label: "格式化文档", keys: "⇧⌥F / Shift+Alt+F", desc: "TS/JS Language Service 格式化；其它语言不显示入口" },
+      {
+        label: "Inline Edit",
+        keys: "⌘K / Ctrl+K",
+        desc: "选区改代码（Ask 只读 / Agent 写盘 / Plan 改缓冲后保存）",
+      },
+      {
+        label: "格式化文档",
+        keys: "⇧⌥F / Shift+Alt+F",
+        desc: "TS/JS Language Service 格式化；其它语言不显示入口",
+      },
       { label: "转到实现", keys: "⌘F12 / Ctrl+F12", desc: "TS/JS Language Service；无结果硬提示" },
-      { label: "调用层次结构", keys: "⇧⌥H / Shift+Alt+H", desc: "TS/JS 或已配置 LSP 的 Python/Go/Rust；命令面板亦可；无假树" },
+      {
+        label: "调用层次结构",
+        keys: "⇧⌥H / Shift+Alt+H",
+        desc: "TS/JS 或已配置 LSP 的 Python/Go/Rust；命令面板亦可；无假树",
+      },
       { label: "跳转到定义", keys: "F12", desc: "Language Service 优先，失败再静态解析" },
-      { label: "问题 → 对话", keys: "Shift+点状态栏", desc: "预填 @problems；问题面板亦有添加按钮" },
+      {
+        label: "问题 → 对话",
+        keys: "Shift+点状态栏",
+        desc: "预填 @problems；问题面板亦有添加按钮",
+      },
       {
         label: "检查点",
         desc: "点气泡进编辑；点 Icon / 重发时确认；取消编辑可恢复；命令面板「恢复会话检查点」",
@@ -139,18 +160,25 @@ const shortcutGroups: CardGroup[] = [
         label: "气泡右键",
         desc: "用户：复制/编辑/重发；助手：复制、有围栏才写入、可解析才生成链；无灰项",
       },
-      { label: "Agent / Ask / Plan", desc: "Agent 直接改盘；Ask 只读；Plan 先方案 Accept 后落盘；Shift+Tab 切换" },
-      { label: "Plan · Build", desc: "Plan 方案落盘后 Composer 底栏 Build 执行；Open 打开方案文件" },
-      { label: "终端模式徽章", desc: "底栏 PTY / PTY·py / PIPE；PIPE 时可点徽章或菜单复制 node-pty 安装命令" },
+      {
+        label: "Agent / Ask / Plan",
+        desc: "Agent 直接改盘；Ask 只读；Plan 先方案 Accept 后落盘；Shift+Tab 切换",
+      },
+      {
+        label: "Plan · Build",
+        desc: "Plan 方案落盘后 Composer 底栏 Build 执行；Open 打开方案文件",
+      },
+      {
+        label: "终端模式徽章",
+        desc: "底栏 PTY / PTY·py / PIPE；PIPE 时可点徽章或菜单复制 node-pty 安装命令",
+      },
       { label: "Diff Review", desc: "Plan 待审或写后对照；对话卡 Keep/Undo" },
     ],
   },
   {
     title: "平台提示",
     icon: Sparkles,
-    items: [
-      { label: "Windows / Linux", desc: "无特殊说明时，将 ⌘ 换为 Ctrl" },
-    ],
+    items: [{ label: "Windows / Linux", desc: "无特殊说明时，将 ⌘ 换为 Ctrl" }],
   },
 ];
 
@@ -271,7 +299,7 @@ const guideGroups: CardGroup[] = [
 ];
 
 function HelpPage() {
-  const desktopReady = hasDesktopRuntime();
+  const desktopReady = useDesktopReady() && typeof getDesktop()?.checkForUpdates === "function";
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
 
   useEffect(() => {
@@ -313,7 +341,7 @@ function HelpPage() {
         ...group,
         items: [
           { label: "应用版本", value: currentVersion, desc: "当前桌面包版本" },
-          { label: "检查更新", desc: updateDesc, onClick: updateAction },
+          ...(desktopReady ? [{ label: "检查更新", desc: updateDesc, onClick: updateAction }] : []),
           ...rest,
         ],
       };
@@ -391,7 +419,9 @@ function CardGroupRow({ label, desc, href, keys, value, onClick }: CardItem) {
   const content = (
     <>
       <div className="min-w-0">
-        <div className="text-[13px] font-medium text-foreground group-hover:text-primary">{label}</div>
+        <div className="text-[13px] font-medium text-foreground group-hover:text-primary">
+          {label}
+        </div>
         <div className="truncate text-[11px] text-muted-foreground">{desc}</div>
       </div>
       {trailing}
@@ -413,7 +443,5 @@ function CardGroupRow({ label, desc, href, keys, value, onClick }: CardItem) {
     );
   }
 
-  return (
-    <div className="flex items-center justify-between gap-3 px-4 py-2.5">{content}</div>
-  );
+  return <div className="flex items-center justify-between gap-3 px-4 py-2.5">{content}</div>;
 }

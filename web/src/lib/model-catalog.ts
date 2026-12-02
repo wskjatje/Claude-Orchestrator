@@ -23,10 +23,7 @@ function chatCapableIds(ids: string[]): string[] {
  * 与 server/cloud-providers.cjs resolveInstalledOllamaTag 对齐：
  * 仅精确标签或 bare↔`:latest`；禁止把未 pull 的 `:latest` 当成任意同名基座。
  */
-export function resolveInstalledOllamaTag(
-  modelId: string,
-  ollamaTags: string[],
-): string | null {
+export function resolveInstalledOllamaTag(modelId: string, ollamaTags: string[]): string | null {
   const m = String(modelId || "").trim();
   if (!m) return null;
   const tags = (ollamaTags || []).map((t) => String(t || "").trim()).filter(Boolean);
@@ -46,10 +43,7 @@ export function resolveInstalledOllamaTag(
 }
 
 /** 设置/RPC 本地池 ∩ 本机 tags；输出规范名 */
-export function filterLocalModelsToInstalled(
-  models: string[],
-  ollamaTags: string[],
-): string[] {
+export function filterLocalModelsToInstalled(models: string[], ollamaTags: string[]): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const raw of models || []) {
@@ -133,13 +127,17 @@ export function parseAgentModelFromFrontmatter(content: string): string | undefi
 }
 
 export function isAutoModelSelection(model: string | undefined): boolean {
-  const id = String(model || "").trim().toLowerCase();
+  const id = String(model || "")
+    .trim()
+    .toLowerCase();
   return !id || id === AUTO_MODEL_ID;
 }
 
 /** Claude Code Agent frontmatter：未设置 / `inherit` / `auto` 表示跟随聊天所选模型 */
 export function isInheritedAgentModel(model: string | undefined): boolean {
-  const id = String(model || "").trim().toLowerCase();
+  const id = String(model || "")
+    .trim()
+    .toLowerCase();
   return !id || id === "inherit" || id === AUTO_MODEL_ID;
 }
 
@@ -225,10 +223,17 @@ export function resolveModelForExecution(input: {
 
   // 3) Auto
   const hint = input.routeHint || "prefer-mode";
-  const auto = resolveAutoModelFromPools(cloud, local, input.preferredMode, hint, {
-    preferredCloudModel: input.preferredCloudModel,
-    preferredLocalModel: input.preferredLocalModel,
-  }, input.allowAutoCrossPool !== false);
+  const auto = resolveAutoModelFromPools(
+    cloud,
+    local,
+    input.preferredMode,
+    hint,
+    {
+      preferredCloudModel: input.preferredCloudModel,
+      preferredLocalModel: input.preferredLocalModel,
+    },
+    input.allowAutoCrossPool !== false,
+  );
   return auto ? { ...auto, userPinned: false, routeHint: hint } : null;
 }
 
@@ -286,10 +291,7 @@ export function chatModelPoolCombined(pools: ModelCatalogPools): string[] {
 }
 
 /** @deprecated 会话 modelId 校验请用 chatModelPoolCombined */
-export function chatModelPoolForMode(
-  pools: ModelCatalogPools,
-  mode: OrchMode,
-): string[] {
+export function chatModelPoolForMode(pools: ModelCatalogPools, mode: OrchMode): string[] {
   return mode === "local-mcp" ? pools.localModels : pools.cloudModels;
 }
 
@@ -411,7 +413,9 @@ export async function loadConfiguredModelPools(
   return intersectLocalWithLiveOllama(api, pools);
 }
 
-type ModelPoolsResponse = Awaited<ReturnType<NonNullable<DesktopApi["cloudProvidersGetModelPools"]>>>;
+type ModelPoolsResponse = Awaited<
+  ReturnType<NonNullable<DesktopApi["cloudProvidersGetModelPools"]>>
+>;
 const modelPoolRequests = new WeakMap<DesktopApi, Promise<ModelPoolsResponse>>();
 
 function readModelPools(api: DesktopApi) {

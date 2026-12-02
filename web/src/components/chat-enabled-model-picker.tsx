@@ -7,7 +7,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   buildChatEnabledModelEntries,
-  chatEnabledPoolHint,
   displayModelName,
   filterModelPickerEntries,
   shortModelPickerLabel,
@@ -16,13 +15,10 @@ import {
 } from "@/lib/model-picker-entries";
 import { cn } from "@/lib/utils";
 
-export type ModelPickerLeadingOption = {
-  value: string;
-  label: string;
-  hint?: string;
-  isSelected: (value: string) => boolean;
-  matchesQuery?: (query: string) => boolean;
-};
+import {
+  type ModelPickerLeadingOption,
+  buildInheritLeadingOption,
+} from "@/lib/model-picker-leading-option";
 
 type Props = {
   cloudModels: string[];
@@ -96,14 +92,18 @@ function ModelPickerRows({
             >
               <span className="flex min-w-0 flex-1 items-baseline gap-2">
                 <span className="truncate font-medium">{displayModelName(entry.model)}</span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">{tierLabel(entry.tier)}</span>
+                <span className="shrink-0 text-[11px] text-muted-foreground">
+                  {tierLabel(entry.tier)}
+                </span>
                 {entry.capHints?.length ? (
                   <span className="shrink-0 text-[10px] text-muted-foreground">
                     {entry.capHints.join("·")}
                   </span>
                 ) : null}
               </span>
-              {active ? <Check className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.25} /> : null}
+              {active ? (
+                <Check className="h-4 w-4 shrink-0 text-primary" strokeWidth={2.25} />
+              ) : null}
             </button>
           );
         })
@@ -182,7 +182,13 @@ export function ChatEnabledModelPicker({
       }}
     >
       <DropdownMenuTrigger asChild>
-        <button type="button" disabled={disabled} title={title} aria-label={ariaLabel} className={triggerClass}>
+        <button
+          type="button"
+          disabled={disabled}
+          title={title}
+          aria-label={ariaLabel}
+          className={triggerClass}
+        >
           <span className={cn("min-w-0 truncate text-left", variant === "form" && "font-mono")}>
             {displayLabel}
           </span>
@@ -216,7 +222,9 @@ export function ChatEnabledModelPicker({
         </div>
 
         {localModelError ? (
-          <p role="status" className="px-3 pt-2 text-[12px] text-muted-foreground">{localModelError}</p>
+          <p role="status" className="px-3 pt-2 text-[12px] text-muted-foreground">
+            {localModelError}
+          </p>
         ) : null}
         <div className="model-picker-list max-h-[min(50vh,18rem)] overflow-y-auto py-1 scrollbar-thin">
           <ModelPickerRows
@@ -230,39 +238,6 @@ export function ChatEnabledModelPicker({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
-
-export function buildAutoLeadingOption(
-  cloudModels: string[],
-  localModels: string[],
-  isAuto: (value: string) => boolean,
-): ModelPickerLeadingOption {
-  const pool = chatEnabledPoolHint(cloudModels, localModels);
-  const hint =
-    pool === "云+本地"
-      ? "改码偏云 · 问答偏本地（可选手选覆盖）"
-      : pool === "本地"
-        ? "仅本地"
-        : pool === "云端"
-          ? "仅云端"
-          : pool;
-  return {
-    value: "auto",
-    label: "Auto",
-    hint,
-    isSelected: isAuto,
-    matchesQuery: (q) => "auto".includes(q),
-  };
-}
-
-export function buildInheritLeadingOption(isInherit: (value: string) => boolean): ModelPickerLeadingOption {
-  return {
-    value: "inherit",
-    label: "inherit",
-    hint: "跟随聊天",
-    isSelected: isInherit,
-    matchesQuery: (q) => "inherit".includes(q) || "跟随".includes(q) || "聊天".includes(q),
-  };
 }
 
 export function AgentModelPicker({

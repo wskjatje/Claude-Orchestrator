@@ -73,7 +73,12 @@ export function parseRuleFrontmatter(raw: string): { meta: RuleMeta; body: strin
     if (block) {
       meta.globs = block[1]!
         .split("\n")
-        .map((line) => line.replace(/^\s*-\s*/, "").trim().replace(/^['"]|['"]$/g, ""))
+        .map((line) =>
+          line
+            .replace(/^\s*-\s*/, "")
+            .trim()
+            .replace(/^['"]|['"]$/g, ""),
+        )
         .filter(Boolean);
     } else {
       const single = yaml.match(/^\s*globs:\s*(.+)\s*$/im);
@@ -99,10 +104,7 @@ export function shouldAutoInjectRule(
   hasFrontmatter: boolean,
   includeCanonicalRules = false,
 ): boolean {
-  if (
-    !includeCanonicalRules &&
-    EXCLUDE_FROM_PROMPT.has(relPath.replace(/\\/g, "/"))
-  ) {
+  if (!includeCanonicalRules && EXCLUDE_FROM_PROMPT.has(relPath.replace(/\\/g, "/"))) {
     return false;
   }
   if (meta.alwaysApply === true) return true;

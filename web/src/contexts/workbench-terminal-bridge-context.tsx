@@ -1,4 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, type ReactNode } from "react";
+
+import { WorkbenchTerminalBridgeContext } from "@/contexts/use-workbench-terminal-bridge";
 
 type TerminalHandlers = {
   /** 向当前活动终端发送一行命令（需 Shell 已 ready） */
@@ -11,15 +13,13 @@ type TerminalHandlers = {
   focusTerminalTab?: () => void;
 };
 
-type WorkbenchTerminalBridgeValue = {
+export type WorkbenchTerminalBridgeValue = {
   registerTerminalHandlers: (handlers: TerminalHandlers) => () => void;
   runInActiveTerminal: (command: string) => boolean;
   ensureTerminalSession: () => void;
   isTerminalReady: () => boolean;
   focusTerminalTab: () => void;
 };
-
-const WorkbenchTerminalBridgeContext = createContext<WorkbenchTerminalBridgeValue | null>(null);
 
 export function WorkbenchTerminalBridgeProvider({ children }: { children: ReactNode }) {
   const handlersRef = useRef<TerminalHandlers | null>(null);
@@ -55,7 +55,13 @@ export function WorkbenchTerminalBridgeProvider({ children }: { children: ReactN
       isTerminalReady,
       focusTerminalTab,
     }),
-    [registerTerminalHandlers, runInActiveTerminal, ensureTerminalSession, isTerminalReady, focusTerminalTab],
+    [
+      registerTerminalHandlers,
+      runInActiveTerminal,
+      ensureTerminalSession,
+      isTerminalReady,
+      focusTerminalTab,
+    ],
   );
 
   return (
@@ -63,38 +69,4 @@ export function WorkbenchTerminalBridgeProvider({ children }: { children: ReactN
       {children}
     </WorkbenchTerminalBridgeContext.Provider>
   );
-}
-
-export function useWorkbenchTerminalBridge() {
-  const ctx = useContext(WorkbenchTerminalBridgeContext);
-  if (!ctx) {
-    throw new Error("useWorkbenchTerminalBridge must be used within WorkbenchTerminalBridgeProvider");
-  }
-  return ctx;
-}
-
-export function useWorkbenchTerminalBridgeOptional() {
-  return useContext(WorkbenchTerminalBridgeContext);
-}
-
-/** 等待终端就绪后发送命令（聊天触发 → 底部终端执行） */
-export async function runCommandInWorkbenchTerminal(
-  bridge: Pick<
-    WorkbenchTerminalBridgeValue,
-    "runInActiveTerminal" | "ensureTerminalSession" | "isTerminalReady"
-  >,
-  command: string,
-  opts?: { maxWaitMs?: number; pollMs?: number },
-): Promise<boolean> {
-  const cmd = command.trim();
-  if (!cmd) return false;
-  bridge.ensureTerminalSession();
-  const maxWait = opts?.maxWaitMs ?? 10_000;
-  const poll = opts?.pollMs ?? 180;
-  const deadline = Date.now() + maxWait;
-  while (Date.now() < deadline) {
-    if (bridge.runInActiveTerminal(cmd)) return true;
-    await new Promise((r) => window.setTimeout(r, poll));
-  }
-  return false;
 }

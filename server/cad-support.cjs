@@ -181,7 +181,7 @@ function extractFrontmatterField(fm, field) {
 function parseFrontmatterListField(fm, field) {
   const rawLine = extractFrontmatterField(fm, field)
   if (!rawLine) return []
-  const raw = rawLine.trim()
+  let raw = rawLine.trim()
   if (raw.startsWith('[')) {
     try {
       const parsed = JSON.parse(raw.replace(/'/g, '"'))
@@ -189,11 +189,12 @@ function parseFrontmatterListField(fm, field) {
         return parsed.map((x) => String(x || '').trim()).filter(Boolean)
       }
     } catch {
-      /* fall through */
+      // YAML 简写 [a, b]：去掉方括号后按逗号拆
+      raw = raw.replace(/^\[/, '').replace(/\]$/, '').trim()
     }
   }
   return raw
-    .split(/[,，\s]+/)
+    .split(/[,，]+/)
     .map((t) => t.trim().replace(/^["']|["']$/g, ''))
     .filter(Boolean)
 }
@@ -238,6 +239,7 @@ function parseAgentMarkdownMeta(content) {
   }
   const description = extractMarkdownDescription(s)
   const skills = fm ? parseFrontmatterListField(fm, 'skills') : []
+  const mcps = fm ? parseFrontmatterListField(fm, 'mcps') : []
   return {
     name: extractFrontmatterField(fm, 'name'),
     nameZh:
@@ -250,6 +252,7 @@ function parseAgentMarkdownMeta(content) {
     description,
     heading,
     skills,
+    mcps,
   }
 }
 
@@ -410,6 +413,7 @@ function collectAgentMarkdownEntries() {
     let nameZh = ''
     let heading = ''
     let skills = []
+    let mcps = []
     let enabled = true
     try {
       const raw = fs.readFileSync(full, 'utf8').slice(0, 32000)
@@ -419,6 +423,7 @@ function collectAgentMarkdownEntries() {
       nameZh = meta.nameZh
       heading = meta.heading
       skills = meta.skills || []
+      mcps = meta.mcps || []
       category = extractAgentCategoryFromMarkdown(raw)
       displayName = resolveAgentDisplayName(meta, d.name.slice(0, -3))
       enabled = parseMarkdownEnabled(raw)
@@ -438,6 +443,7 @@ function collectAgentMarkdownEntries() {
       ...(heading ? { heading } : {}),
       ...(category ? { category } : {}),
       ...(skills.length ? { skills } : {}),
+      ...(mcps.length ? { mcps } : {}),
     })
   }
 
@@ -453,6 +459,7 @@ function collectAgentMarkdownEntries() {
       let nameZh = ''
       let heading = ''
       let skills = []
+      let mcps = []
       let enabled = true
       try {
         const raw = fs.readFileSync(full, 'utf8').slice(0, 32000)
@@ -462,6 +469,7 @@ function collectAgentMarkdownEntries() {
         nameZh = meta.nameZh
         heading = meta.heading
         skills = meta.skills || []
+        mcps = meta.mcps || []
         category = extractAgentCategoryFromMarkdown(raw)
         displayName = resolveAgentDisplayName(meta, d.name.slice(0, -3))
         enabled = parseMarkdownEnabled(raw)
@@ -480,6 +488,7 @@ function collectAgentMarkdownEntries() {
         ...(heading ? { heading } : {}),
         ...(category ? { category } : {}),
         ...(skills.length ? { skills } : {}),
+        ...(mcps.length ? { mcps } : {}),
       })
     }
   }
@@ -756,6 +765,8 @@ function sanitizeScheduledTask(raw) {
 module.exports = {
   stripLargeAssistantArtifactsMain,
   readClaudeAgentMarkdownContent,
+  readClaudeSkillMarkdownContent,
+  parseAgentMarkdownMeta,
   writeClaudeAgentMarkdownContent,
   writeClaudeSkillMarkdownContent,
   resolveAgentMarkdownWritePath,

@@ -49,8 +49,7 @@ describe("parseOpenWorkspaceWriteHint", () => {
 
 describe("stripDiffForPath", () => {
   it("removes matching diff fence", () => {
-    const text =
-      "说明\n```diff\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-a\n+b\n```\n尾";
+    const text = "说明\n```diff\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-a\n+b\n```\n尾";
     const next = stripDiffForPath(text, "docs/a.md");
     assert.equal(next.includes("```diff"), false);
     assert.equal(next.includes("说明"), true);

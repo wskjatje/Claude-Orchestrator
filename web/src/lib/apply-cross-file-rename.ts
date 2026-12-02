@@ -32,10 +32,12 @@ export async function applyCrossFileRename(
     byFile.get(p)!.push(loc);
   }
 
-  const items: { path: string; content: string }[] = [];
+  const workspaceRoot = await api.getWorkspace();
+  if (!workspaceRoot) return { ok: false, written: [], error: "未选择工作区" };
+  const items: { path: string; content: string; expectedFingerprint: string }[] = [];
   for (const [relPath, locs] of byFile) {
-    const r = await api.readWorkspaceTextFile(relPath);
-    if (!r?.ok || typeof r.text !== "string") {
+    const r = await api.readWorkspaceTextFile(relPath, workspaceRoot);
+    if (!r?.ok || typeof r.text !== "string" || r.truncated || !r.version) {
       return { ok: false, written: [], error: `无法读取 ${relPath}` };
     }
     let text = r.text;
@@ -50,18 +52,16 @@ export async function applyCrossFileRename(
       const endCol = loc.endColumn ?? loc.column + oldName.length;
       const to = lineColToOffset(text, loc.endLine ?? loc.line, endCol);
       const slice = text.slice(from, Math.max(to, from));
-      // 仅替换期望旧名，避免错位
-      const insert =
-        slice === oldName || slice.startsWith(oldName)
-          ? newName + slice.slice(oldName.length)
-          : newName;
-      text = text.slice(0, from) + insert + text.slice(Math.max(to, from + oldName.length));
+      if (!slice.startsWith(oldName)) {
+        return { ok: false, written: [], error: `${relPath} 的重命名位置已变化，请重新获取引用` };
+      }
+      text = text.slice(0, from) + newName + text.slice(from + oldName.length);
     }
-    items.push({ path: relPath, content: text });
+    items.push({ path: relPath, content: text, expectedFingerprint: r.version });
   }
 
   try {
-    const res = await api.workspaceApplyWriteFence(items);
+    const res = await api.workspaceApplyWriteFence(items, workspaceRoot);
     const written = res?.written ?? [];
     if (!res?.ok || !written.length) {
       return { ok: false, written: [], error: res?.error || "写入失败" };

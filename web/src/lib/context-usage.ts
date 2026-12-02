@@ -15,10 +15,7 @@ import {
 } from "../../../shared/context-budget.mjs";
 import { estimateMessagesChars } from "../../../shared/compact-summary.mjs";
 import { estimateTurnUsage } from "@/lib/turn-usage";
-import {
-  latestContextPartsFromHistory,
-  type ContextParts,
-} from "@/lib/context-parts";
+import { latestContextPartsFromHistory, type ContextParts } from "@/lib/context-parts";
 
 export type ContextUsageMsg = {
   content?: string;
@@ -60,7 +57,13 @@ export type ContextUsageSnapshot = {
 export function latestUsageFromHistory(
   history: ContextUsageMsg[] | null | undefined,
   modelId?: string,
-): { prompt: number | null; completion: number | null; estimated: boolean; window?: number; isLocal?: boolean } {
+): {
+  prompt: number | null;
+  completion: number | null;
+  estimated: boolean;
+  window?: number;
+  isLocal?: boolean;
+} {
   const list = (history || []).slice(-PRIOR_KEEP_RECENT);
   for (let i = list.length - 1; i >= 0; i--) {
     const message = list[i];
@@ -68,10 +71,20 @@ export function latestUsageFromHistory(
     if (modelId && modelId !== "auto" && message.modelId && message.modelId !== modelId) break;
     const u = message.usage;
     if (!u) break;
-    const isLocal = message.billingSource === "local" ? true : message.billingSource === "cloud" ? false : undefined;
+    const isLocal =
+      message.billingSource === "local"
+        ? true
+        : message.billingSource === "cloud"
+          ? false
+          : undefined;
     if (u.context) {
-      return { prompt: u.context.promptTokens, completion: u.context.completionTokens,
-        window: u.context.windowTokens, isLocal, estimated: u.estimated === true };
+      return {
+        prompt: u.context.promptTokens,
+        completion: u.context.completionTokens,
+        window: u.context.windowTokens,
+        isLocal,
+        estimated: u.estimated === true,
+      };
     }
     // 旧 Host 回合只保存跨调用累计值，按当前模型实际可见的近尾估算。
     if (u.scope === "turn" || message.agentTurn?.backend === "host") break;

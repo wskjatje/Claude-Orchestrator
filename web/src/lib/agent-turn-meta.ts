@@ -22,7 +22,15 @@ export type AgentVerification = {
 };
 
 export type AgentExecutionProgress = {
-  phase: "assessing" | "planning" | "applying" | "verifying" | "reporting" | "running-tool" | "completed" | "paused";
+  phase:
+    | "assessing"
+    | "planning"
+    | "applying"
+    | "verifying"
+    | "reporting"
+    | "running-tool"
+    | "completed"
+    | "paused";
   verification?: AgentVerification;
   previousVerification?: AgentVerification;
   stopReason?: { code: string; message: string } | null;
@@ -94,8 +102,13 @@ export function agentProposals(history: HistMsg[]) {
   for (const message of [...history].reverse()) {
     const meta = message.agentTurn;
     const proposal = meta?.proposal;
-    if (message.role === "assistant" && !message.requestError &&
-        meta?.status === "succeeded" && proposal && !proposals.has(proposal.id)) {
+    if (
+      message.role === "assistant" &&
+      !message.requestError &&
+      meta?.status === "succeeded" &&
+      proposal &&
+      !proposals.has(proposal.id)
+    ) {
       proposals.set(proposal.id, proposal);
     }
   }
@@ -103,28 +116,40 @@ export function agentProposals(history: HistMsg[]) {
 }
 
 export function findPlanExecution(history: HistMsg[], planId: string) {
-  return [...history].reverse().find((message) =>
-    message.role === "assistant" && message.agentTurn?.planId === planId &&
-    message.agentTurn.requestId,
-  )?.agentTurn;
+  return [...history]
+    .reverse()
+    .find(
+      (message) =>
+        message.role === "assistant" &&
+        message.agentTurn?.planId === planId &&
+        message.agentTurn.requestId,
+    )?.agentTurn;
 }
 
 export function pendingHostRuns(history: HistMsg[]) {
   const seen = new Set<string>();
-  return history.flatMap((message, index) => {
-    const request = history[index - 1];
-    const meta = message.agentTurn;
-    const id = meta?.requestId;
-    if (message.role !== "assistant" || meta?.backend !== "host" || !id) return [];
-    return [{
-      id, meta, model: message.modelId, timestamp: message.ts,
-      userPrompt: request?.role === "user" ? request.content : undefined,
-    }];
-  }).reverse().filter(({ id, meta }) => {
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return meta.originalIntent !== "chat" && hasPendingAgentWork(meta);
-  });
+  return history
+    .flatMap((message, index) => {
+      const request = history[index - 1];
+      const meta = message.agentTurn;
+      const id = meta?.requestId;
+      if (message.role !== "assistant" || meta?.backend !== "host" || !id) return [];
+      return [
+        {
+          id,
+          meta,
+          model: message.modelId,
+          timestamp: message.ts,
+          userPrompt: request?.role === "user" ? request.content : undefined,
+        },
+      ];
+    })
+    .reverse()
+    .filter(({ id, meta }) => {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return meta.originalIntent !== "chat" && hasPendingAgentWork(meta);
+    });
 }
 
 /** 最近一条非错误助手消息上的 agentTurn */
@@ -146,10 +171,12 @@ export function lastAgentTurnMeta(history: HistMsg[]): AgentTurnMeta | null {
     // 兼容：路径行 / Edit 轨迹 / 静音脚注
     const content = String(m.content || "");
     const pathLine = content.match(/^路径[：:]\s*(.+)$/m)?.[1]?.trim();
-    const editPaths = [
-      ...content.matchAll(/^⋯\s+(?:Edit|Write)\s*[·•]\s*(.+)$/gim),
-    ]
-      .map((x) => String(x[1] || "").trim().replace(/[…]+$/, ""))
+    const editPaths = [...content.matchAll(/^⋯\s+(?:Edit|Write)\s*[·•]\s*(.+)$/gim)]
+      .map((x) =>
+        String(x[1] || "")
+          .trim()
+          .replace(/[…]+$/, ""),
+      )
       .filter(Boolean);
     const verified = /测试[：:].*已跑|· verified|\d+\s+passed/i.test(content);
     const backend = /Claude CLI/i.test(content)
@@ -169,7 +196,8 @@ export function lastAgentTurnMeta(history: HistMsg[]): AgentTurnMeta | null {
             .filter((p) => p && p !== "—")
         : [];
     const writtenPaths = [...new Set([...fromPathLine, ...editPaths])].slice(0, 40);
-    if (writtenPaths.length) return { writtenPaths, verified, backend, ...(mcpUsed ? { mcpUsed } : {}) };
+    if (writtenPaths.length)
+      return { writtenPaths, verified, backend, ...(mcpUsed ? { mcpUsed } : {}) };
   }
   return null;
 }
@@ -186,16 +214,21 @@ export function latestAgentWork(history: HistMsg[]) {
     const requestId = meta.requestId || request.agentRequestId;
     if (!requestId && !meta.todos?.length && !meta.writtenPaths?.length) continue;
     if (meta.originalIntent === "chat" || meta.proposal) continue;
-    if (meta.originalIntent === "readonly" && meta.status === "succeeded" && !meta.todos?.length) continue;
+    if (meta.originalIntent === "readonly" && meta.status === "succeeded" && !meta.todos?.length)
+      continue;
     return {
       index,
       meta,
       userPrompt: request.content,
       requestId,
-      completed: meta.status === "succeeded" ||
-        (!assistant.requestError && meta.status == null &&
-          (meta.verified === true || Boolean(meta.todos?.length &&
-            meta.todos.every((item) => item.status === "completed")))),
+      completed:
+        meta.status === "succeeded" ||
+        (!assistant.requestError &&
+          meta.status == null &&
+          (meta.verified === true ||
+            Boolean(
+              meta.todos?.length && meta.todos.every((item) => item.status === "completed"),
+            ))),
     };
   }
   return null;
@@ -221,7 +254,8 @@ export function formatAgentTurnMetaAppendix(meta: AgentTurnMeta | null): string 
     !meta?.alreadyAppliedPaths?.length &&
     !meta?.verified &&
     !meta?.todos?.length
-  ) return "";
+  )
+    return "";
   const paths = (meta.writtenPaths || []).slice(0, 12).join(", ");
   const alreadyApplied = (meta.alreadyAppliedPaths || []).slice(0, 12).join(", ");
   const lines = ["【上轮 Agent】"];

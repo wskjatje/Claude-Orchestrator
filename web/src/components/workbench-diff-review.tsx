@@ -6,7 +6,7 @@ import {
   subscribePendingWrites,
   type PendingWriteItem,
 } from "@/lib/workbench-pending-writes";
-import { useWorkbenchWorkspaceOptional } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspaceOptional } from "@/contexts/use-workbench-workspace";
 import { getDesktop } from "@/lib/desktop-api";
 import {
   applyUnifiedDiff,
@@ -68,11 +68,7 @@ async function buildPreview(item: PendingWriteItem): Promise<PreviewState> {
 }
 
 /** 中栏多文件 Diff Review：与侧栏待审同源，Accept/Reject 真实写盘 */
-export function WorkbenchDiffReview({
-  onClose,
-}: {
-  onClose?: () => void;
-}) {
+export function WorkbenchDiffReview({ onClose }: { onClose?: () => void }) {
   const pending = useSyncExternalStore(
     subscribePendingWrites,
     getPendingWritesState,
@@ -106,16 +102,13 @@ export function WorkbenchDiffReview({
     return () => {
       cancelled = true;
     };
-  }, [current?.path, current?.content, current?.diffBody, current?.source, current?.historyIndex]);
+  }, [current]);
 
   useEffect(() => {
     if (idx >= items.length) setIdx(Math.max(0, items.length - 1));
   }, [items.length, idx]);
 
-  const lang = useMemo(
-    () => (current ? languageFromPath(current.path) : "text"),
-    [current?.path],
-  );
+  const lang = current ? languageFromPath(current.path) : "text";
 
   if (!items.length) {
     return (
@@ -207,7 +200,12 @@ export function WorkbenchDiffReview({
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
           {onClose ? (
-            <button type="button" className="workbench-icon-btn workbench-icon-btn--sm" onClick={onClose} aria-label="关闭">
+            <button
+              type="button"
+              className="workbench-icon-btn workbench-icon-btn--sm"
+              onClick={onClose}
+              aria-label="关闭"
+            >
               <X className="h-3.5 w-3.5" />
             </button>
           ) : null}
@@ -286,9 +284,7 @@ export function WorkbenchDiffReview({
             }}
           />
         ) : null}
-        {!preview ? (
-          <p className="p-3 text-[12px] text-muted-foreground">加载预览…</p>
-        ) : null}
+        {!preview ? <p className="p-3 text-[12px] text-muted-foreground">加载预览…</p> : null}
       </div>
 
       <ul className="flex shrink-0 gap-1 overflow-x-auto border-t border-border px-2 py-1.5">
@@ -298,7 +294,9 @@ export function WorkbenchDiffReview({
               type="button"
               className={cn(
                 "rounded px-2 py-0.5 font-mono text-[10.5px]",
-                i === safeIdx ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-secondary",
+                i === safeIdx
+                  ? "bg-primary/15 text-foreground"
+                  : "text-muted-foreground hover:bg-secondary",
               )}
               onClick={() => setIdx(i)}
             >

@@ -18,7 +18,11 @@ export function formatDomChipLabel(payload: Pick<DomElementPayload, "tag">): str
 
 /** 发送给模型时的上下文块 */
 export function formatDomElementContext(payload: DomElementPayload): string {
-  const lines = [`[DOM 元素 ${payload.label}]`, `页面: ${payload.pageUrl}`, `选择器: ${payload.selector}`];
+  const lines = [
+    `[DOM 元素 ${payload.label}]`,
+    `页面: ${payload.pageUrl}`,
+    `选择器: ${payload.selector}`,
+  ];
   if (payload.textPreview) lines.push(`文本: ${payload.textPreview}`);
   if (payload.outerHtmlSnippet) lines.push(`HTML:\n${payload.outerHtmlSnippet}`);
   return lines.join("\n");

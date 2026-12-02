@@ -1,9 +1,4 @@
-export type OutputChannelId =
-  | "workbench"
-  | "bridge"
-  | "tasks"
-  | "terminal"
-  | "typescript";
+export type OutputChannelId = "workbench" | "bridge" | "tasks" | "terminal" | "typescript";
 
 export type OutputChannelDef = {
   id: OutputChannelId;

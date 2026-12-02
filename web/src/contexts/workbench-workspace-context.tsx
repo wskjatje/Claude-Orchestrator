@@ -1,16 +1,21 @@
+import { toastWorkspaceWriteSuccess } from "@/lib/toast-workspace-write";
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+  setWorkspaceWriteCheckpointScope,
+  stashWorkspaceWriteCheckpoint,
+} from "@/lib/workspace-write-checkpoint";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { getDesktop } from "@/lib/desktop-api";
-import { useDesktopReady } from "@/hooks/use-desktop-ready";
+import { useDesktopReady } from "@/hooks/desktop-ready";
 import type { WorkspacePanelTreeNode } from "@/types/desktop";
 import { WORKSPACE_TREE_OFFLINE } from "@/lib/ui-copy";
 import {
@@ -34,11 +39,13 @@ import { registerWorkbenchOpenFileHandler } from "@/lib/workbench-open-file";
 import { setPendingLineGoto } from "@/lib/codemirror-pending-goto";
 import { setOpenEditorRelPaths } from "@/lib/active-editor-path";
 
+import { WorkbenchWorkspaceContext } from "@/contexts/use-workbench-workspace";
+
 function shortenHomeInPath(abs: string): string {
   const m = abs.match(/^(\/Users\/[^/]+)(\/.*)?$/);
-  if (m) return `~${m[2] ?? ""}` || "~";
+  if (m) return `~${m[2] ?? ""}`;
   const w = abs.match(/^(\/home\/[^/]+)(\/.*)?$/);
-  if (w) return `~${w[2] ?? ""}` || "~";
+  if (w) return `~${w[2] ?? ""}`;
   return abs;
 }
 
@@ -56,8 +63,9 @@ function revokeBlobUrl(tab: WorkbenchEditorTab) {
   }
 }
 
-type WorkbenchWorkspaceContextValue = {
+export type WorkbenchWorkspaceContextValue = {
   rootLabel: string;
+  workspaceRoot: string | null;
   tree: WorkspacePanelTreeNode[];
   /** 文件树是否因预算/层级截断（截断时 UI 必须提示，不能让用户误以为已展示完全） */
   treeTruncated: boolean;
@@ -94,18 +102,40 @@ type WorkbenchWorkspaceContextValue = {
   closeOtherEditorTabs: (keepTabId: string) => void;
   closePreview: () => void;
   updateFileTabContent: (tabId: string, content: string) => void;
-  saveFileTab: (tabId: string) => Promise<void>;
+  saveFileTab: (
+    tabId: string,
+    proposal?: { content: string; expectedDraft: string },
+  ) => Promise<boolean>;
+  reloadFileTab: (tabId: string) => Promise<void>;
+  prepareWorkspaceChange: () => Promise<boolean>;
   refreshFiles: () => Promise<void>;
   refreshShell: () => Promise<void>;
   refreshDiff: () => Promise<void>;
   refreshGitLog: () => Promise<void>;
 };
 
-const WorkbenchWorkspaceContext = createContext<WorkbenchWorkspaceContextValue | null>(null);
-
 export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }) {
   const desktopReady = useDesktopReady();
   const [rootLabel, setRootLabel] = useState("（未选择工作区）");
+  const [workspaceRoot, setWorkspaceRoot] = useState<string | null>(null);
+  useEffect(() => {
+    setWorkspaceWriteCheckpointScope(workspaceRoot);
+    return () => setWorkspaceWriteCheckpointScope(null);
+  }, [workspaceRoot]);
+  const filesRequest = useRef(0);
+  const savingTabs = useRef(new Set<string>());
+  const draftPrompt = useRef<((choice: "save" | "discard" | "cancel") => void) | null>(null);
+  const [draftConfirmation, setDraftConfirmation] = useState<{
+    names: string[];
+    kind: "workspace" | "close" | "reload";
+  } | null>(null);
+  const askDraftChoice = useCallback((names: string[], kind: "workspace" | "close" | "reload") => {
+    if (draftPrompt.current) return Promise.resolve("cancel" as const);
+    return new Promise<"save" | "discard" | "cancel">((resolve) => {
+      draftPrompt.current = resolve;
+      setDraftConfirmation({ names, kind });
+    });
+  }, []);
   const [tree, setTree] = useState<WorkspacePanelTreeNode[]>([]);
   const [treeTruncated, setTreeTruncated] = useState(false);
   const [gitStatusByPath, setGitStatusByPath] = useState<Map<string, string>>(() => new Map());
@@ -127,9 +157,13 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
   const [gitLogErr, setGitLogErr] = useState<string | null>(null);
   const [loadingGitLog, setLoadingGitLog] = useState(false);
 
+  const visibleTabs = useMemo(
+    () => editorTabs.filter((tab) => !isFileTab(tab) || tab.workspaceRoot === workspaceRoot),
+    [editorTabs, workspaceRoot],
+  );
   const activeEditorTab = useMemo(
-    () => editorTabs.find((t) => t.id === activeEditorTabId) ?? null,
-    [editorTabs, activeEditorTabId],
+    () => visibleTabs.find((t) => t.id === activeEditorTabId) ?? null,
+    [visibleTabs, activeEditorTabId],
   );
 
   const selectedRelPath = useMemo(
@@ -138,10 +172,8 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
   );
 
   useEffect(() => {
-    setOpenEditorRelPaths(
-      editorTabs.filter(isFileTab).map((t) => t.relPath),
-    );
-  }, [editorTabs]);
+    setOpenEditorRelPaths(visibleTabs.filter(isFileTab).map((t) => t.relPath));
+  }, [visibleTabs]);
 
   const refreshFiles = useCallback(async () => {
     const api = getDesktop();
@@ -151,10 +183,13 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       setTreeTruncated(false);
       return;
     }
+    const request = ++filesRequest.current;
     setLoadingFiles(true);
     setFilesErr(null);
     try {
       const r = await api.listWorkspacePanelTree();
+      if (request !== filesRequest.current) return;
+      setWorkspaceRoot(r.root?.trim() || null);
       if (!r.ok) {
         setRootLabel(r.root ? shortenHomeInPath(r.root) : "（未选择工作区）");
         setTree([]);
@@ -168,6 +203,35 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       setRootLabel(root ? shortenHomeInPath(root) : "（未选择工作区）");
       setTree(Array.isArray(r.tree) ? r.tree : []);
       setTreeTruncated(r.truncated === true);
+      for (const tab of editorTabsRef.current) {
+        if (!isFileTab(tab) || tab.workspaceRoot !== root || tab.saving) continue;
+        void api
+          .readWorkspaceTextFile?.(tab.relPath, root)
+          .then((result) => {
+            if (
+              request !== filesRequest.current ||
+              (!result.missing && (!result.ok || !tab.missing))
+            )
+              return;
+            setEditorTabs((prev) =>
+              prev.map((item) =>
+                isFileTab(item) &&
+                item.id === tab.id &&
+                item.relPath === tab.relPath &&
+                !item.saving
+                  ? {
+                      ...item,
+                      missing: result.missing === true,
+                      saveError: result.missing
+                        ? "文件已删除或移动，标签中的内容仍保留。"
+                        : undefined,
+                    }
+                  : item,
+              ),
+            );
+          })
+          .catch(() => {});
+      }
 
       let gitEntries = Array.isArray(r.gitStatus)
         ? r.gitStatus
@@ -186,18 +250,20 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
         }
       }
 
+      if (request !== filesRequest.current) return;
       const decor = buildExplorerGitDecor(gitEntries);
       setGitStatusByPath(decor.statusByPath);
       setGitHasDecoration(decor.hasDecoration);
       if (!root) setFilesErr("请先在「工作目录」中选择工作区。");
     } catch (e) {
+      if (request !== filesRequest.current) return;
       setFilesErr(e instanceof Error ? e.message : String(e));
       setTree([]);
       setTreeTruncated(false);
       setGitStatusByPath(new Map());
       setGitHasDecoration(new Set());
     } finally {
-      setLoadingFiles(false);
+      if (request === filesRequest.current) setLoadingFiles(false);
     }
   }, []);
 
@@ -278,71 +344,82 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
     }
   }, []);
 
-  const loadFileTabContent = useCallback(async (tabId: string, relPath: string) => {
-    const api = getDesktop();
-    if (!api?.readWorkspaceTextFile) return;
-    try {
-      const r = await api.readWorkspaceTextFile(relPath);
-      setEditorTabs((prev) =>
-        prev.map((t) => {
-          if (t.id !== tabId || !isFileTab(t)) return t;
-          if (!r.ok) {
-            return { ...t, loading: false, error: r.error || "读取失败", content: "" };
-          }
-          const binary = isBinaryFileResult(relPath, r.text, r.binary);
-          if (binary) {
+  const loadFileTabContent = useCallback(
+    async (tabId: string, relPath: string, root: string, discardDraft = false) => {
+      const api = getDesktop();
+      if (!api?.readWorkspaceTextFile) return;
+      try {
+        const r = await api.readWorkspaceTextFile(relPath, root);
+        setEditorTabs((prev) =>
+          prev.map((t) => {
+            if (t.id !== tabId || !isFileTab(t) || (t.dirty && !discardDraft) || t.saving) return t;
+            if (!r.ok && discardDraft) return t;
+            if (!r.ok) {
+              return { ...t, loading: false, error: r.error || "读取失败", content: "" };
+            }
+            const binary = isBinaryFileResult(relPath, r.text, r.binary);
+            if (binary) {
+              return {
+                ...t,
+                loading: false,
+                error: null,
+                content: "",
+                savedContent: "",
+                dirty: false,
+                saving: false,
+                truncated: Boolean(r.truncated),
+                binary: true,
+                size: r.size,
+                binaryBase64: r.base64 ?? null,
+                previewBytes: r.previewBytes,
+              };
+            }
+            const text = normalizeFileContentForEditor(relPath, r.text ?? "");
             return {
               ...t,
               loading: false,
               error: null,
-              content: "",
-              savedContent: "",
+              content: text,
+              savedContent: text,
+              version: r.version,
+              missing: false,
+              saveError: undefined,
               dirty: false,
               saving: false,
               truncated: Boolean(r.truncated),
-              binary: true,
+              binary: false,
               size: r.size,
-              binaryBase64: r.base64 ?? null,
-              previewBytes: r.previewBytes,
+              binaryBase64: null,
+              previewBytes: undefined,
             };
-          }
-          const text = normalizeFileContentForEditor(relPath, r.text ?? "");
-          return {
-            ...t,
-            loading: false,
-            error: null,
-            content: text,
-            savedContent: text,
-            dirty: false,
-            saving: false,
-            truncated: Boolean(r.truncated),
-            binary: false,
-            size: r.size,
-            binaryBase64: null,
-            previewBytes: undefined,
-          };
-        }),
-      );
-      if (!r.ok || isBinaryFileResult(relPath, r.text, r.binary)) return;
-      try {
-        requestWorkbenchLint([relPath], "open");
-      } catch {
-        /* lint 不应阻断文件打开 */
+          }),
+        );
+        if (!r.ok) {
+          if (discardDraft) toast.error(r.error || "无法重新加载文件");
+          return;
+        }
+        if (isBinaryFileResult(relPath, r.text, r.binary)) return;
+        try {
+          requestWorkbenchLint([relPath], "open");
+        } catch {
+          /* lint 不应阻断文件打开 */
+        }
+      } catch (e) {
+        setEditorTabs((prev) =>
+          prev.map((t) => {
+            if (t.id !== tabId || !isFileTab(t)) return t;
+            return {
+              ...t,
+              loading: false,
+              error: e instanceof Error ? e.message : String(e),
+              content: "",
+            };
+          }),
+        );
       }
-    } catch (e) {
-      setEditorTabs((prev) =>
-        prev.map((t) => {
-          if (t.id !== tabId || !isFileTab(t)) return t;
-          return {
-            ...t,
-            loading: false,
-            error: e instanceof Error ? e.message : String(e),
-            content: "",
-          };
-        }),
-      );
-    }
-  }, []);
+    },
+    [],
+  );
 
   const openFile = useCallback(
     async (
@@ -354,25 +431,24 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       }
 
       const api = getDesktop();
-      if (!api?.readWorkspaceTextFile) return;
+      if (!api?.readWorkspaceTextFile || !workspaceRoot) return;
 
       // 对话定位 / 显式 pin → 固定标签；资源管理器单击 → 预览标签
       const asPreview = opts?.pin === true || opts?.line != null ? false : opts?.preview === true;
 
       const existing = editorTabs.find(
-        (t): t is WorkbenchFileTab => isFileTab(t) && t.relPath === relPath,
+        (t): t is WorkbenchFileTab =>
+          isFileTab(t) && t.workspaceRoot === workspaceRoot && t.relPath === relPath,
       );
       if (existing) {
         setActiveEditorTabId(existing.id);
         if (existing.preview && (opts?.pin || opts?.line != null || opts?.preview === false)) {
           setEditorTabs((prev) =>
-            prev.map((t) =>
-              t.id === existing.id && isFileTab(t) ? { ...t, preview: false } : t,
-            ),
+            prev.map((t) => (t.id === existing.id && isFileTab(t) ? { ...t, preview: false } : t)),
           );
         }
         if (!existing.dirty) {
-          void loadFileTabContent(existing.id, relPath);
+          void loadFileTabContent(existing.id, relPath, workspaceRoot);
         }
         return;
       }
@@ -382,6 +458,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       const newTab: WorkbenchFileTab = {
         id: tabId,
         kind: "file",
+        workspaceRoot,
         relPath,
         label,
         content: "",
@@ -403,9 +480,9 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
         return [...next, newTab];
       });
       setActiveEditorTabId(tabId);
-      await loadFileTabContent(tabId, relPath);
+      await loadFileTabContent(tabId, relPath, workspaceRoot);
     },
-    [editorTabs, loadFileTabContent],
+    [editorTabs, loadFileTabContent, workspaceRoot],
   );
 
   useEffect(() => {
@@ -495,33 +572,50 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
   }, []);
 
   const closeEditorTab = useCallback(
-    (tabId: string) => {
+    async (tabId: string) => {
       const closing = editorTabs.find((t) => t.id === tabId);
+      if (closing && isFileTab(closing)) {
+        if (savingTabs.current.has(closing.id)) return;
+        if (closing.dirty && (await askDraftChoice([closing.label], "close")) !== "discard") return;
+      }
       if (closing) revokeBlobUrl(closing);
 
       setEditorTabs((prev) => {
         const next = prev.filter((t) => t.id !== tabId);
         if (activeEditorTabId === tabId) {
           const idx = prev.findIndex((t) => t.id === tabId);
-          const fallback = next[idx] ?? next[idx - 1] ?? null;
+          const visible = next.filter(
+            (tab) => !isFileTab(tab) || tab.workspaceRoot === workspaceRoot,
+          );
+          const fallback = visible[idx] ?? visible.at(-1) ?? null;
           setActiveEditorTabId(fallback?.id ?? null);
         }
         return next;
       });
     },
-    [editorTabs, activeEditorTabId],
+    [editorTabs, activeEditorTabId, workspaceRoot, askDraftChoice],
   );
 
-  const closeOtherEditorTabs = useCallback((keepTabId: string) => {
-    setEditorTabs((prev) => {
-      for (const t of prev) {
-        if (t.id !== keepTabId) revokeBlobUrl(t);
-      }
-      const next = prev.filter((t) => t.id === keepTabId);
-      setActiveEditorTabId(next[0]?.id ?? null);
-      return next;
-    });
-  }, []);
+  const closeOtherEditorTabs = useCallback(
+    async (keepTabId: string) => {
+      const closing = visibleTabs.filter((tab) => tab.id !== keepTabId);
+      if (closing.some((tab) => savingTabs.current.has(tab.id))) return;
+      const dirty = closing.filter((tab) => isFileTab(tab) && tab.dirty);
+      if (
+        dirty.length &&
+        (await askDraftChoice(
+          dirty.map((tab) => tab.label),
+          "close",
+        )) !== "discard"
+      )
+        return;
+      for (const tab of closing) revokeBlobUrl(tab);
+      const ids = new Set(closing.map((tab) => tab.id));
+      setEditorTabs((prev) => prev.filter((tab) => !ids.has(tab.id)));
+      setActiveEditorTabId(keepTabId);
+    },
+    [visibleTabs, askDraftChoice],
+  );
 
   const closePreview = useCallback(() => {
     if (activeEditorTabId) closeEditorTab(activeEditorTabId);
@@ -544,50 +638,153 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
   }, []);
 
   const saveFileTab = useCallback(
-    async (tabId: string) => {
-      const tab = editorTabs.find((t) => t.id === tabId && isFileTab(t));
-      if (!tab || !isFileTab(tab)) return;
+    async (tabId: string, proposal?: { content: string; expectedDraft: string }) => {
+      const tab = editorTabsRef.current.find((t) => t.id === tabId && isFileTab(t));
+      if (
+        !tab ||
+        !isFileTab(tab) ||
+        tab.binary ||
+        tab.truncated ||
+        tab.workspaceRoot !== workspaceRoot ||
+        !tab.version ||
+        savingTabs.current.has(tabId)
+      )
+        return false;
+      if (proposal && proposal.expectedDraft !== tab.content) {
+        toast.error("编辑器内容已变化，请重新生成修改");
+        return false;
+      }
+      const content = proposal?.content ?? tab.content;
+      if (content === tab.savedContent) return true;
       const api = getDesktop();
       if (!api?.workspaceApplyWriteFence) {
         toast.error("无法保存文件");
-        return;
+        return false;
       }
+      savingTabs.current.add(tabId);
       setEditorTabs((prev) =>
         prev.map((t) => (t.id === tabId && isFileTab(t) ? { ...t, saving: true } : t)),
       );
       try {
-        const result = await api.workspaceApplyWriteFence([
-          { path: tab.relPath, content: tab.content },
-        ]);
-        if (result.ok && result.written?.length) {
+        const result = await api.workspaceApplyWriteFence(
+          [{ path: tab.relPath, content, expectedFingerprint: tab.version }],
+          tab.workspaceRoot,
+        );
+        const patch = result.patches?.[0];
+        const version = patch?.version;
+        if (!result.ok || !version) {
+          const message = result.missing
+            ? "文件已删除，草稿仍保留在标签页。"
+            : result.error || "保存失败";
           setEditorTabs((prev) =>
-            prev.map((t) => {
-              if (t.id !== tabId || !isFileTab(t)) return t;
-              return { ...t, savedContent: t.content, dirty: false, saving: false };
-            }),
+            prev.map((t) =>
+              t.id === tabId && isFileTab(t)
+                ? { ...t, saveError: message, missing: result.missing }
+                : t,
+            ),
           );
-          toast.success("文件已保存");
-          try {
-            requestWorkbenchLint([tab.relPath]);
-          } catch {
-            /* lint 不应阻断保存 */
-          }
-          void refreshFiles();
-        } else {
-          toast.error(result.error || "保存失败");
-          setEditorTabs((prev) =>
-            prev.map((t) => (t.id === tabId && isFileTab(t) ? { ...t, saving: false } : t)),
-          );
+          toast.error(message);
+          return false;
         }
+        setEditorTabs((prev) =>
+          prev.map((t) =>
+            t.id === tabId && isFileTab(t)
+              ? {
+                  ...t,
+                  version,
+                  content: t.content === tab.content ? content : t.content,
+                  savedContent: content,
+                  dirty: t.content !== tab.content && t.content !== content,
+                  saveError: undefined,
+                }
+              : t,
+          ),
+        );
+        if (proposal && patch?.checkpointBefore !== undefined) {
+          stashWorkspaceWriteCheckpoint(
+            tab.relPath,
+            patch.checkpointBefore,
+            tab.workspaceRoot,
+            patch,
+          );
+          toastWorkspaceWriteSuccess("", { writtenPaths: [tab.relPath] });
+        } else {
+          toast.success("文件已保存");
+        }
+        try {
+          requestWorkbenchLint([tab.relPath]);
+        } catch {
+          /* lint is independent of saving */
+        }
+        void refreshFiles();
+        return true;
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "保存失败");
+        return false;
+      } finally {
+        savingTabs.current.delete(tabId);
         setEditorTabs((prev) =>
           prev.map((t) => (t.id === tabId && isFileTab(t) ? { ...t, saving: false } : t)),
         );
       }
     },
-    [editorTabs, refreshFiles],
+    [refreshFiles, workspaceRoot],
   );
+
+  const reloadFileTab = useCallback(
+    async (tabId: string) => {
+      const tab = editorTabsRef.current.find((item) => item.id === tabId);
+      if (
+        !tab ||
+        !isFileTab(tab) ||
+        tab.workspaceRoot !== workspaceRoot ||
+        savingTabs.current.has(tabId)
+      )
+        return;
+      if (tab.dirty && (await askDraftChoice([tab.label], "reload")) !== "discard") return;
+      await loadFileTabContent(tabId, tab.relPath, tab.workspaceRoot, true);
+    },
+    [loadFileTabContent, workspaceRoot, askDraftChoice],
+  );
+
+  const finishDraftPrompt = useCallback((choice: "save" | "discard" | "cancel") => {
+    const resolve = draftPrompt.current;
+    draftPrompt.current = null;
+    setDraftConfirmation(null);
+    resolve?.(choice);
+  }, []);
+
+  const prepareWorkspaceChange = useCallback(async () => {
+    if (savingTabs.current.size || draftPrompt.current) {
+      toast.error("请等待当前文件操作完成");
+      return false;
+    }
+    const dirty = visibleTabs.filter((tab) => isFileTab(tab) && tab.dirty);
+    if (!dirty.length) return true;
+    const choice = await askDraftChoice(
+      dirty.map((tab) => tab.label),
+      "workspace",
+    );
+    if (choice === "cancel") return false;
+    if (choice === "save") {
+      for (const tab of dirty) if (!(await saveFileTab(tab.id))) return false;
+    } else {
+      const ids = new Set(dirty.map((tab) => tab.id));
+      setEditorTabs((prev) => prev.filter((tab) => !ids.has(tab.id)));
+    }
+    return true;
+  }, [visibleTabs, saveFileTab, askDraftChoice]);
+
+  const hasDrafts = editorTabs.some((tab) => isFileTab(tab) && tab.dirty);
+  useEffect(() => {
+    if (!hasDrafts) return;
+    const protectDrafts = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", protectDrafts);
+    return () => window.removeEventListener("beforeunload", protectDrafts);
+  }, [hasDrafts]);
 
   useEffect(() => {
     if (!desktopReady) return;
@@ -651,7 +848,23 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
   useEffect(() => {
     const api = getDesktop();
     if (!api?.onWorkspaceChanged) return;
-    const off = api.onWorkspaceChanged(() => {
+    const off = api.onWorkspaceChanged((detail) => {
+      setWorkspaceRoot(detail.workspace ?? null);
+      const rename = detail.rename;
+      if (rename) {
+        setEditorTabs((prev) =>
+          prev.map((tab) => {
+            if (
+              !isFileTab(tab) ||
+              tab.workspaceRoot !== detail.workspace ||
+              (tab.relPath !== rename.from && !tab.relPath.startsWith(rename.from + "/"))
+            )
+              return tab;
+            const relPath = rename.to + tab.relPath.slice(rename.from.length);
+            return { ...tab, relPath, label: fileNameFromRel(relPath) };
+          }),
+        );
+      }
       void refreshFiles();
     });
     return () => {
@@ -666,6 +879,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
   const value = useMemo(
     () => ({
       rootLabel,
+      workspaceRoot,
       tree,
       treeTruncated,
       gitStatusByPath,
@@ -673,8 +887,8 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       filesErr,
       loadingFiles,
       selectedRelPath,
-      editorTabs,
-      activeEditorTabId,
+      editorTabs: visibleTabs,
+      activeEditorTabId: activeEditorTab?.id ?? null,
       activeEditorTab,
       shellText,
       shellErr,
@@ -695,6 +909,8 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       closePreview,
       updateFileTabContent,
       saveFileTab,
+      reloadFileTab,
+      prepareWorkspaceChange,
       refreshFiles,
       refreshShell,
       refreshDiff,
@@ -702,6 +918,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
     }),
     [
       rootLabel,
+      workspaceRoot,
       tree,
       treeTruncated,
       gitStatusByPath,
@@ -709,8 +926,7 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       filesErr,
       loadingFiles,
       selectedRelPath,
-      editorTabs,
-      activeEditorTabId,
+      visibleTabs,
       activeEditorTab,
       shellText,
       shellErr,
@@ -731,6 +947,8 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
       closePreview,
       updateFileTabContent,
       saveFileTab,
+      reloadFileTab,
+      prepareWorkspaceChange,
       refreshFiles,
       refreshShell,
       refreshDiff,
@@ -741,16 +959,32 @@ export function WorkbenchWorkspaceProvider({ children }: { children: ReactNode }
   return (
     <WorkbenchWorkspaceContext.Provider value={value}>
       {children}
+      <Dialog
+        open={Boolean(draftConfirmation)}
+        onOpenChange={(open) => {
+          if (!open) finishDraftPrompt("cancel");
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>处理未保存的文件</DialogTitle>
+            <DialogDescription className="break-all">
+              {draftConfirmation?.names.join("、")}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => finishDraftPrompt("cancel")}>
+              {draftConfirmation?.kind === "workspace" ? "取消切换" : "保留草稿"}
+            </Button>
+            <Button variant="destructive" onClick={() => finishDraftPrompt("discard")}>
+              {draftConfirmation?.kind === "reload" ? "放弃草稿并重新读取" : "放弃修改"}
+            </Button>
+            {draftConfirmation?.kind === "workspace" ? (
+              <Button onClick={() => finishDraftPrompt("save")}>保存后继续</Button>
+            ) : null}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </WorkbenchWorkspaceContext.Provider>
   );
-}
-
-export function useWorkbenchWorkspace() {
-  const ctx = useContext(WorkbenchWorkspaceContext);
-  if (!ctx) throw new Error("useWorkbenchWorkspace must be used within WorkbenchWorkspaceProvider");
-  return ctx;
-}
-
-export function useWorkbenchWorkspaceOptional() {
-  return useContext(WorkbenchWorkspaceContext);
 }

@@ -17,15 +17,7 @@ function pctLabel(percent: number): string {
     : String(percent);
 }
 
-function Row({
-  label,
-  value,
-  share,
-}: {
-  label: string;
-  value: string;
-  share?: number;
-}) {
+function Row({ label, value, share }: { label: string; value: string; share?: number }) {
   const w = typeof share === "number" ? Math.min(100, Math.max(0, share)) : null;
   return (
     <div className="space-y-0.5">
@@ -48,8 +40,7 @@ export function ComposerContextUsageBreakdown({
   onStepLocalWindow,
 }: ComposerContextUsageBreakdownProps) {
   const fill = Math.min(100, Math.max(0, usage.percent));
-  const approx =
-    usage.source === "estimate" || usage.windowSource === "fallback";
+  const approx = usage.source === "estimate" || usage.windowSource === "fallback";
   const kind = usage.windowKind === "local" ? "本窗" : "云窗";
   const remain = Math.max(0, usage.windowTokens - usage.tokens);
   const denom = Math.max(1, usage.windowTokens);
@@ -61,21 +52,14 @@ export function ComposerContextUsageBreakdown({
     usage.lastCompletionTokens != null
       ? Math.min(100, Math.round((usage.lastCompletionTokens / denom) * 100))
       : null;
-  const estimateShare = Math.min(
-    100,
-    Math.round((usage.estimatedTokens / denom) * 100),
-  );
+  const estimateShare = Math.min(100, Math.round((usage.estimatedTokens / denom) * 100));
   const rulesTok = usage.parts?.rulesEstTokens;
   const mcpTok = usage.parts?.mcpEstTokens;
   const mcpCalls = usage.parts?.mcpCallCount;
   const rulesShare =
-    typeof rulesTok === "number"
-      ? Math.min(100, Math.round((rulesTok / denom) * 100))
-      : null;
+    typeof rulesTok === "number" ? Math.min(100, Math.round((rulesTok / denom) * 100)) : null;
   const mcpShare =
-    typeof mcpTok === "number"
-      ? Math.min(100, Math.round((mcpTok / denom) * 100))
-      : null;
+    typeof mcpTok === "number" ? Math.min(100, Math.round((mcpTok / denom) * 100)) : null;
 
   return (
     <div
@@ -130,11 +114,7 @@ export function ComposerContextUsageBreakdown({
           <Row label="MCP·调用" value={String(mcpCalls)} />
         ) : null}
         {typeof mcpTok === "number" && mcpTok > 0 ? (
-          <Row
-            label="MCP·工具输出"
-            value={mcpTok.toLocaleString()}
-            share={mcpShare ?? undefined}
-          />
+          <Row label="MCP·工具输出" value={mcpTok.toLocaleString()} share={mcpShare ?? undefined} />
         ) : null}
         {usage.lastPromptTokens != null ? (
           <Row
@@ -161,10 +141,7 @@ export function ComposerContextUsageBreakdown({
         />
         {/* 接口计量时仅作对照，无占比条，避免与计入占用打架 */}
         {usage.source === "usage" && usage.estimatedTokens > 0 ? (
-          <Row
-            label="正文粗估·对照"
-            value={usage.estimatedTokens.toLocaleString()}
-          />
+          <Row label="正文粗估·对照" value={usage.estimatedTokens.toLocaleString()} />
         ) : null}
         <Row label="建议压缩" value={`≥${usage.compactAtPercent}%`} />
       </div>

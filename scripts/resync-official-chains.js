@@ -85,11 +85,9 @@ function buildChainStepWriteBlock(stem) {
   return lines.join("\n");
 }
 
-const MUST_DO = [
-  "【1】基于已注入工作区状态作答；禁止伪造不存在文件。",
-  "【2】变更须经 ```workspace-write``` JSON 显式 path+content|contents；无围栏不落盘。",
-  "【3】收尾 1～3 句；禁止下一步推销。",
-].join("\n");
+/** 与 chain-templates 一致：短指针；全文通则由 Bridge 执行时追加 */
+const MUST_DO_POINTER =
+  "【规范】遵循链步通则（禁伪造文件；workspace-write 才落盘；收尾 1～3 句）。";
 
 // ===== 与 chain-templates.ts 一致 =====
 const SANSHENGLIUBU_GOVERNANCE =
@@ -101,7 +99,7 @@ const GENERIC_DELIVERY =
 
 function step(stem, taskId, body, skillsOverride) {
   const instruction =
-    `【Agent】global://${stem}（~/.claude/agents/${stem}.md）\n${body}\n\n${buildChainStepReadBlock(stem)}\n\n${buildChainStepWriteBlock(stem)}\n\n${MUST_DO}`;
+    `【Agent】global://${stem}（~/.claude/agents/${stem}.md）\n${body}\n\n${buildChainStepReadBlock(stem)}\n\n${buildChainStepWriteBlock(stem)}\n\n${MUST_DO_POINTER}`;
   return {
     agentName: stem,
     taskId,

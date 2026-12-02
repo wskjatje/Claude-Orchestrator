@@ -4,12 +4,22 @@ import { AppShell, PageHeader } from "@/components/app-shell";
 import { ChatAssistantContent } from "@/components/chat-assistant-content";
 import type { AgentTurnMeta } from "@/lib/agent-turn-meta";
 import {
-  Bot, Search, Plus, FolderOpen, Hash,
-  Brain, Wrench, Sparkles as SparkIcon, Play, X, RefreshCw, Save,
+  Bot,
+  Search,
+  Plus,
+  FolderOpen,
+  Hash,
+  Brain,
+  Wrench,
+  Sparkles as SparkIcon,
+  Play,
+  X,
+  RefreshCw,
+  Save,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InfoHint } from "@/components/info-hint";
-import { useDesktopActionGate, useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { getDesktop, hasDesktop } from "@/lib/desktop-api";
 import {
   AGENTS_DISK_SYNC_HINT,
@@ -113,8 +123,7 @@ function diskEntryToAgent(row: {
     diskSource: row.source,
     name: displayName,
     description:
-      row.description.trim() ||
-      "（可在 frontmatter 中加 description，或直接在正文中写好首段说明）",
+      row.description.trim() || "（可在 frontmatter 中加 description，或直接在正文中写好首段说明）",
     model: "—",
     enabled: row.enabled !== false,
     tools: [],
@@ -146,10 +155,23 @@ function AgentsPage() {
     error: string | null;
     hint: string | null;
   } | null>(null);
-  const [tryRun, setTryRun] = useState<{ open: boolean; prompt: string; output: string; running: boolean; agentTurn?: AgentTurnMeta; error?: string }>({
-    open: false, prompt: "", output: "", running: false,
+  const [tryRun, setTryRun] = useState<{
+    open: boolean;
+    prompt: string;
+    output: string;
+    running: boolean;
+    agentTurn?: AgentTurnMeta;
+    error?: string;
+  }>({
+    open: false,
+    prompt: "",
+    output: "",
+    running: false,
   });
-  const [modelPools, setModelPools] = useState<ModelCatalogPools>({ cloudModels: [], localModels: [] });
+  const [modelPools, setModelPools] = useState<ModelCatalogPools>({
+    cloudModels: [],
+    localModels: [],
+  });
   const [editorLoading, setEditorLoading] = useState(false);
   const [skillsSyncing, setSkillsSyncing] = useState(false);
   const autoSyncRanRef = useRef(false);
@@ -157,12 +179,10 @@ function AgentsPage() {
 
   const filtered = useMemo(() => {
     const qq = q.trim().toLowerCase();
-    return items.filter(a => {
+    return items.filter((a) => {
       const byCat = cat === "全部" || a.category === cat;
       const byQ =
-        qq === "" ||
-        a.name.toLowerCase().includes(qq) ||
-        a.description.toLowerCase().includes(qq);
+        qq === "" || a.name.toLowerCase().includes(qq) || a.description.toLowerCase().includes(qq);
       return byCat && byQ;
     });
   }, [items, cat, q]);
@@ -197,8 +217,8 @@ function AgentsPage() {
     setListFromDisk(true);
     const next = r.items.map(diskEntryToAgent);
     setItems(next);
-    setActiveId(prev => {
-      const ids = new Set(next.map(x => x.id));
+    setActiveId((prev) => {
+      const ids = new Set(next.map((x) => x.id));
       if (prev && ids.has(prev)) return prev;
       return next[0]?.id ?? "";
     });
@@ -236,7 +256,8 @@ function AgentsPage() {
     try {
       const bn = agentMarkdownBasename(agent);
       const r = await api.readClaudeAgentMarkdown(bn);
-      const content = r.ok && r.content ? r.content : buildDefaultAgentMarkdown(routingStemForInvoke(agent));
+      const content =
+        r.ok && r.content ? r.content : buildDefaultAgentMarkdown(routingStemForInvoke(agent));
       const parsed = parseAgentMarkdown(content);
       setEditor({
         mode: "edit",
@@ -246,7 +267,7 @@ function AgentsPage() {
         dirty: false,
         saving: false,
         optimizing: false,
-        error: r.ok ? null : r.error ?? "无法读取，已加载空白模板",
+        error: r.ok ? null : (r.error ?? "无法读取，已加载空白模板"),
         hint: null,
       });
     } finally {
@@ -318,8 +339,7 @@ function AgentsPage() {
     const api = getDesktop();
     if (!api || !editor) return;
     const stem = stemFromBasenameInput(editor.stem);
-    const basename =
-      editor.basename || (stem ? `${stem}.md` : "");
+    const basename = editor.basename || (stem ? `${stem}.md` : "");
     if (!basename) {
       setEditor((e) => (e ? { ...e, error: "请先填写文件名" } : e));
       return;
@@ -334,9 +354,7 @@ function AgentsPage() {
       sessionModelId: settings.model,
     });
     if (!r.ok || !r.markdown) {
-      setEditor((e) =>
-        e ? { ...e, optimizing: false, error: r.error ?? "工作流优化失败" } : e,
-      );
+      setEditor((e) => (e ? { ...e, optimizing: false, error: r.error ?? "工作流优化失败" } : e));
       return;
     }
     const parsed = parseAgentMarkdown(r.markdown);
@@ -380,7 +398,9 @@ function AgentsPage() {
             dirty: false,
             error: null,
             hint: `已同步 ${r.skillStems.length} 个 Skill、tool ${formatAgentToolsForDisplay(r.tools)}${
-              r.createdSkills.length ? `（新建 ${r.createdSkills.length} 个 Skill 于 ~/.claude/skills/）` : ""
+              r.createdSkills.length
+                ? `（新建 ${r.createdSkills.length} 个 Skill 于 ~/.claude/skills/）`
+                : ""
             }`,
           }
         : e,
@@ -419,7 +439,9 @@ function AgentsPage() {
     const created = results.reduce((n, r) => n + r.createdSkills.length, 0);
     const failed = results.filter((r) => !r.ok).length;
     if (failed) {
-      toast.warning(`完成 ${results.length - failed}/${results.length}；GitHub/模板 Skill ${created} 个`);
+      toast.warning(
+        `完成 ${results.length - failed}/${results.length}；GitHub/模板 Skill ${created} 个`,
+      );
     } else {
       const downloaded = results.reduce((n, r) => n + (r.downloadedSkills?.length ?? 0), 0);
       toast.success(
@@ -497,36 +519,31 @@ function AgentsPage() {
   }, [active, editor?.mode, closeEditorDrawer]);
 
   const patchEditorMeta = (patch: Partial<ParsedAgentMarkdown>) => {
-    setEditor((e) =>
-      e ? { ...e, meta: { ...e.meta, ...patch }, dirty: true, error: null } : e,
-    );
+    setEditor((e) => (e ? { ...e, meta: { ...e.meta, ...patch }, dirty: true, error: null } : e));
   };
 
   const editorDrawerOpen = gate.hasDesktop && (editor !== null || editorLoading);
 
   const [togglingId, setTogglingId] = useState<string | null>(null);
-  const toggleAgentEnabled = useCallback(
-    async (agent: Agent, next: boolean) => {
-      const api = getDesktop();
-      const basename = agentMarkdownBasename(agent);
-      if (!api?.setClaudeAgentMarkdownEnabled || !basename) {
-        window.alert(MSG_API_NOT_READY);
+  const toggleAgentEnabled = useCallback(async (agent: Agent, next: boolean) => {
+    const api = getDesktop();
+    const basename = agentMarkdownBasename(agent);
+    if (!api?.setClaudeAgentMarkdownEnabled || !basename) {
+      window.alert(MSG_API_NOT_READY);
+      return;
+    }
+    setTogglingId(agent.id);
+    try {
+      const r = await api.setClaudeAgentMarkdownEnabled({ basename, enabled: next });
+      if (!r.ok) {
+        window.alert(r.error ?? "无法保存启用状态");
         return;
       }
-      setTogglingId(agent.id);
-      try {
-        const r = await api.setClaudeAgentMarkdownEnabled({ basename, enabled: next });
-        if (!r.ok) {
-          window.alert(r.error ?? "无法保存启用状态");
-          return;
-        }
-        setItems((prev) => prev.map((a) => (a.id === agent.id ? { ...a, enabled: next } : a)));
-      } finally {
-        setTogglingId(null);
-      }
-    },
-    [],
-  );
+      setItems((prev) => prev.map((a) => (a.id === agent.id ? { ...a, enabled: next } : a)));
+    } finally {
+      setTogglingId(null);
+    }
+  }, []);
 
   const counts = {
     总计: items.length,
@@ -549,7 +566,8 @@ function AgentsPage() {
               title={!listGate.canAct ? listGate.blockHint : "按 Agent 列表全量同步 Skill 与 tools"}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium text-foreground transition hover:bg-secondary disabled:opacity-50"
             >
-              <SparkIcon className={cn("h-3.5 w-3.5", skillsSyncing && "animate-pulse")} /> 同步 Skill 与工具
+              <SparkIcon className={cn("h-3.5 w-3.5", skillsSyncing && "animate-pulse")} /> 同步
+              Skill 与工具
             </button>
             <button
               type="button"
@@ -603,35 +621,45 @@ function AgentsPage() {
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
               <input
                 value={q}
-                onChange={e => setQ(e.target.value)}
+                onChange={(e) => setQ(e.target.value)}
                 placeholder="搜索 Agent 名称或描述…"
                 className="h-8 w-full rounded-lg border border-border bg-surface pl-9 pr-3 text-[12.5px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
             <div className="inline-flex flex-wrap rounded-lg bg-secondary p-0.5">
-              {(["全部", "项目", "通用", "实验"] as const).map(c => (
+              {(["全部", "项目", "通用", "实验"] as const).map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setCat(c)}
                   className={cn(
                     "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition",
-                    cat === c ? "bg-surface text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                    cat === c
+                      ? "bg-surface text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
                   )}
-                >{c}</button>
+                >
+                  {c}
+                </button>
               ))}
             </div>
             <div className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
-              <span>列表 <b className="text-foreground">{counts.列表显示}</b> / {counts.总计}</span>
-              <span>启用 <b className="text-success">{counts.启用}</b></span>
-              <span>项目 <b className="text-foreground">{counts.项目}</b></span>
+              <span>
+                列表 <b className="text-foreground">{counts.列表显示}</b> / {counts.总计}
+              </span>
+              <span>
+                启用 <b className="text-success">{counts.启用}</b>
+              </span>
+              <span>
+                项目 <b className="text-foreground">{counts.项目}</b>
+              </span>
             </div>
           </div>
 
           {/* 列表 */}
           <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin px-4 py-4 sm:px-6 lg:px-7">
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-              {filtered.map(a => {
+              {filtered.map((a) => {
                 const isActive = active !== null && a.id === active.id;
                 return (
                   <button
@@ -642,34 +670,48 @@ function AgentsPage() {
                     }}
                     className={cn(
                       "group flex items-start gap-3 rounded-xl border bg-surface-elevated p-3.5 text-left shadow-xs transition",
-                      isActive ? "border-primary/50 ring-2 ring-primary/15" : "border-border hover:border-primary/30",
+                      isActive
+                        ? "border-primary/50 ring-2 ring-primary/15"
+                        : "border-border hover:border-primary/30",
                       !a.enabled && "opacity-70",
                     )}
                   >
                     <div
                       className={cn(
                         "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                        a.enabled ? "bg-primary-soft text-primary" : "bg-secondary text-muted-foreground",
+                        a.enabled
+                          ? "bg-primary-soft text-primary"
+                          : "bg-secondary text-muted-foreground",
                       )}
                     >
                       <Bot className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-[13.5px] font-semibold text-foreground">{a.name}</span>
+                        <span className="truncate text-[13.5px] font-semibold text-foreground">
+                          {a.name}
+                        </span>
                         {listFromDisk && a.markdownFile ? (
                           <span className="shrink-0 truncate font-mono text-[10px] text-muted-foreground/80 max-w-[7rem]">
                             {routingStemForInvoke(a)}
                           </span>
                         ) : null}
-                        <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">{a.category}</span>
+                        <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                          {a.category}
+                        </span>
                       </div>
-                      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">{a.description}</p>
+                      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
+                        {a.description}
+                      </p>
                       {(a.tools?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          {a.tools.map(t => (
-                            <span key={t} className="inline-flex items-center gap-1 rounded bg-code-bg px-1.5 py-0.5 font-mono text-[10px] text-foreground/70">
-                              <Hash className="h-2.5 w-2.5" />{getAgentToolLabel(t)}
+                          {a.tools.map((t) => (
+                            <span
+                              key={t}
+                              className="inline-flex items-center gap-1 rounded bg-code-bg px-1.5 py-0.5 font-mono text-[10px] text-foreground/70"
+                            >
+                              <Hash className="h-2.5 w-2.5" />
+                              {getAgentToolLabel(t)}
                             </span>
                           ))}
                         </div>
@@ -687,7 +729,9 @@ function AgentsPage() {
                       }}
                       className={cn(
                         "mt-1 inline-flex h-4 w-7 shrink-0 items-center rounded-full transition",
-                        listGate.canAct && !togglingId ? "cursor-pointer" : "cursor-not-allowed opacity-50",
+                        listGate.canAct && !togglingId
+                          ? "cursor-pointer"
+                          : "cursor-not-allowed opacity-50",
                         a.enabled ? "bg-success" : "bg-muted",
                       )}
                     >
@@ -740,14 +784,24 @@ function AgentsPage() {
       {/* 单次调用（Claude Code global:// 或本地 MCP 注入） */}
       {tryRun.open && active && (
         <div className="fixed inset-0 z-50 flex">
-          <div className="flex-1 bg-foreground/25 backdrop-blur-sm" onClick={() => setTryRun(t => ({ ...t, open: false }))} />
+          <div
+            className="flex-1 bg-foreground/25 backdrop-blur-sm"
+            onClick={() => setTryRun((t) => ({ ...t, open: false }))}
+          />
           <div className="flex w-full max-w-xl flex-col border-l border-border bg-surface-elevated shadow-2xl">
             <div className="flex items-center justify-between border-b border-border px-5 py-3">
               <div>
-                <div className="text-[14px] font-semibold text-foreground">单次调用 · {active.name}</div>
-                <div className="font-mono text-[11px] text-muted-foreground">global://{routingStemForInvoke(active)}</div>
+                <div className="text-[14px] font-semibold text-foreground">
+                  单次调用 · {active.name}
+                </div>
+                <div className="font-mono text-[11px] text-muted-foreground">
+                  global://{routingStemForInvoke(active)}
+                </div>
               </div>
-              <button onClick={() => setTryRun(t => ({ ...t, open: false }))} className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
+              <button
+                onClick={() => setTryRun((t) => ({ ...t, open: false }))}
+                className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+              >
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -755,15 +809,19 @@ function AgentsPage() {
               {!active.markdownFile ? (
                 <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-foreground">
                   当前为内置示例列表，请先从本机刷新加载{" "}
-                  <code className="rounded bg-code-bg px-1 font-mono text-[11px]">~/.claude/agents</code>{" "}
+                  <code className="rounded bg-code-bg px-1 font-mono text-[11px]">
+                    ~/.claude/agents
+                  </code>{" "}
                   后再单次调用。
                 </p>
               ) : null}
               <div>
-                <label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">交给该角色的指令</label>
+                <label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
+                  交给该角色的指令
+                </label>
                 <textarea
                   value={tryRun.prompt}
-                  onChange={e => setTryRun(t => ({ ...t, prompt: e.target.value }))}
+                  onChange={(e) => setTryRun((t) => ({ ...t, prompt: e.target.value }))}
                   rows={4}
                   placeholder="例如：为当前项目写登录页 PRD 草案"
                   className="w-full resize-none rounded-lg border border-border bg-surface p-3 text-[12.5px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
@@ -771,17 +829,33 @@ function AgentsPage() {
               </div>
               {(tryRun.output || tryRun.error || tryRun.agentTurn) && (
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">输出</label>
-                  {tryRun.error ? <p role="alert" className="mb-2 text-sm text-destructive">{tryRun.error}</p> : null}
+                  <label className="mb-1 block text-[11.5px] font-medium text-muted-foreground">
+                    输出
+                  </label>
+                  {tryRun.error ? (
+                    <p role="alert" className="mb-2 text-sm text-destructive">
+                      {tryRun.error}
+                    </p>
+                  ) : null}
                   <ChatAssistantContent content={tryRun.output} agentTurn={tryRun.agentTurn} />
                 </div>
               )}
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
               <button
-                onClick={() => setTryRun(t => ({ ...t, output: "", prompt: "", agentTurn: undefined, error: undefined }))}
+                onClick={() =>
+                  setTryRun((t) => ({
+                    ...t,
+                    output: "",
+                    prompt: "",
+                    agentTurn: undefined,
+                    error: undefined,
+                  }))
+                }
                 className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[12.5px] text-foreground hover:bg-secondary"
-              >清空</button>
+              >
+                清空
+              </button>
               <button
                 type="button"
                 disabled={
@@ -796,7 +870,13 @@ function AgentsPage() {
                     if (!api || !active?.markdownFile) return;
                     const prompt = tryRun.prompt.trim();
                     const stem = routingStemForInvoke(active);
-                    setTryRun((t) => ({ ...t, running: true, output: "", agentTurn: undefined, error: undefined }));
+                    setTryRun((t) => ({
+                      ...t,
+                      running: true,
+                      output: "",
+                      agentTurn: undefined,
+                      error: undefined,
+                    }));
                     try {
                       if (!api.claudeCodeRunChainStep) throw new Error("工作区执行接口不可用");
                       const result = await api.claudeCodeRunChainStep({
@@ -904,14 +984,18 @@ function AgentEditorDrawer({
             </div>
             <div className="min-w-0">
               <div className="truncate text-[14px] font-semibold text-foreground">
-                {isCreate ? "新建智能体" : active?.name ?? editor?.stem ?? "智能体"}
+                {isCreate ? "新建智能体" : (active?.name ?? editor?.stem ?? "智能体")}
               </div>
               <div className="truncate font-mono text-[11px] text-muted-foreground">
                 ~/.claude/agents/{pathLabel}
               </div>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+          >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -924,7 +1008,9 @@ function AgentEditorDrawer({
           ) : editor ? (
             <div className="flex min-h-0 flex-1 flex-col gap-4">
               <section className="space-y-3 rounded-xl border border-border bg-surface px-4 py-3.5">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">基础信息</div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  基础信息
+                </div>
 
                 {isCreate ? (
                   <div>
@@ -944,7 +1030,9 @@ function AgentEditorDrawer({
                 ) : null}
 
                 <div>
-                  <label className="mb-1 block text-[11.5px] font-medium text-foreground/80">描述</label>
+                  <label className="mb-1 block text-[11.5px] font-medium text-foreground/80">
+                    描述
+                  </label>
                   <textarea
                     value={editor.meta.description}
                     onChange={(e) => onPatchMeta({ description: e.target.value })}
@@ -956,14 +1044,18 @@ function AgentEditorDrawer({
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block text-[11.5px] font-medium text-foreground/80">分类</label>
+                    <label className="mb-1 block text-[11.5px] font-medium text-foreground/80">
+                      分类
+                    </label>
                     <select
                       value={editor.meta.category}
                       onChange={(e) => onPatchMeta({ category: e.target.value as AgentCategory })}
                       className="h-9 w-full rounded-lg border border-border bg-surface-elevated px-2 text-[12.5px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                     >
                       {(["项目", "通用", "实验"] as const).map((c) => (
-                        <option key={c} value={c}>{c}</option>
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -999,7 +1091,8 @@ function AgentEditorDrawer({
                     onChange={(stems) => onPatchMeta({ skills: stems })}
                   />
                   <p className="mt-1 text-[10.5px] text-muted-foreground">
-                    保存为 <code className="font-mono text-[10px]">skills:</code>；创建任务链时选择该 Agent 会默认带入。
+                    保存为 <code className="font-mono text-[10px]">skills:</code>
+                    ；创建任务链时选择该 Agent 会默认带入。
                   </p>
                 </div>
 
@@ -1021,7 +1114,8 @@ function AgentEditorDrawer({
                     className="h-9 w-full rounded-lg border border-border bg-surface-elevated px-3 text-[12.5px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                   <p className="mt-1 text-[10.5px] text-muted-foreground">
-                    保存为 <code className="font-mono text-[10px]">tools:</code>（磁盘仍为英文 id，如 read / edit）。
+                    保存为 <code className="font-mono text-[10px]">tools:</code>（磁盘仍为英文
+                    id，如 read / edit）。
                   </p>
                 </div>
               </section>

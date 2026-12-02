@@ -12,7 +12,7 @@ import {
 } from "@/lib/codemirror-ide-extensions";
 import { applyCrossFileRename } from "@/lib/apply-cross-file-rename";
 import { setPendingLineGoto } from "@/lib/codemirror-pending-goto";
-import { useWorkbenchWorkspaceOptional } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspaceOptional } from "@/contexts/use-workbench-workspace";
 import { toastWorkspaceWriteSuccess } from "@/lib/toast-workspace-write";
 import { toast } from "sonner";
 
@@ -59,9 +59,7 @@ export function WorkbenchReferencesPeek() {
   };
 
   const applySelected = async () => {
-    const locs = renameCross.filter((r) =>
-      selected.has(`${r.relPath}:${r.line}:${r.column}`),
-    );
+    const locs = renameCross.filter((r) => selected.has(`${r.relPath}:${r.line}:${r.column}`));
     if (!locs.length) {
       toast.message("请先勾选要应用的位置");
       return;
@@ -115,11 +113,7 @@ export function WorkbenchReferencesPeek() {
               return (
                 <div
                   key={`${lineNo}:${i}`}
-                  className={
-                    isHit
-                      ? "bg-primary/15 text-foreground"
-                      : "text-muted-foreground"
-                  }
+                  className={isHit ? "bg-primary/15 text-foreground" : "text-muted-foreground"}
                 >
                   <span className="mr-2 inline-block w-8 select-none text-right opacity-60">
                     {lineNo}

@@ -20,7 +20,14 @@ type Props = {
 };
 
 /** 二进制 / 图片 / PDF：媒体预览为主，十六进制默认折叠 */
-export function BinaryFileViewer({ relPath, size, previewBytes, base64, truncated, className }: Props) {
+export function BinaryFileViewer({
+  relPath,
+  size,
+  previewBytes,
+  base64,
+  truncated,
+  className,
+}: Props) {
   const sizeLabel = formatFileSize(size);
   const previewLabel = formatFileSize(previewBytes);
   const imageMime = imageMimeForPath(relPath);
@@ -119,10 +126,17 @@ export function BinaryFileViewer({ relPath, size, previewBytes, base64, truncate
       ) : null}
 
       {pdf && !showPdf && base64 ? (
-        <p className="px-3 py-2 text-[12px] text-muted-foreground">无法嵌入 PDF，可展开下方十六进制或用系统打开。</p>
+        <p className="px-3 py-2 text-[12px] text-muted-foreground">
+          无法嵌入 PDF，可展开下方十六进制或用系统打开。
+        </p>
       ) : null}
 
-      <div className={cn("shrink-0 border-t border-border/50", hasMedia ? "" : "min-h-0 flex-1 flex flex-col")}>
+      <div
+        className={cn(
+          "shrink-0 border-t border-border/50",
+          hasMedia ? "" : "min-h-0 flex-1 flex flex-col",
+        )}
+      >
         {hasMedia ? (
           <button
             type="button"
@@ -134,7 +148,12 @@ export function BinaryFileViewer({ relPath, size, previewBytes, base64, truncate
           </button>
         ) : null}
         {(!hasMedia || showHex) && (
-          <div className={cn("overflow-auto scrollbar-thin p-3", hasMedia ? "max-h-[28vh]" : "min-h-0 flex-1")}>
+          <div
+            className={cn(
+              "overflow-auto scrollbar-thin p-3",
+              hasMedia ? "max-h-[28vh]" : "min-h-0 flex-1",
+            )}
+          >
             <pre className="font-mono text-[11px] leading-[1.45] text-foreground/90 whitespace-pre">
               {hexText}
             </pre>

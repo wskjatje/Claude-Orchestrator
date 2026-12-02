@@ -1,10 +1,7 @@
 import { toast } from "sonner";
 import type { DesktopApi } from "@/types/desktop";
 import { parseActiveChainFromBubbleText } from "@/lib/parse-active-chain";
-import {
-  DEFAULT_WBS_REL_PATH,
-  persistWbsAndRegisterChain,
-} from "@/lib/wbs-chain-registry";
+import { DEFAULT_WBS_REL_PATH, persistWbsAndRegisterChain } from "@/lib/wbs-chain-registry";
 import { MSG_API_NOT_READY } from "@/lib/ui-copy";
 
 export type AutoSaveChainResult =

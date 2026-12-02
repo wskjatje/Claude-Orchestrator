@@ -66,7 +66,12 @@ export function applyUnifiedDiff(baseText: string, diffBody: string): string | n
   let i = 0;
   while (i < lines.length) {
     const line = lines[i]!;
-    if (line.startsWith("---") || line.startsWith("+++") || line.startsWith("diff ") || line.startsWith("index ")) {
+    if (
+      line.startsWith("---") ||
+      line.startsWith("+++") ||
+      line.startsWith("diff ") ||
+      line.startsWith("index ")
+    ) {
       i++;
       continue;
     }

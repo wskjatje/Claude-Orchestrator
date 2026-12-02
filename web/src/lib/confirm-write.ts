@@ -1,12 +1,14 @@
-import { parseWorkspaceWriteItemsFromBubble, stripWorkspaceWriteFencesForHistory } from "@/lib/assistant-reply";
+import {
+  parseWorkspaceWriteItemsFromBubble,
+  stripWorkspaceWriteFencesForHistory,
+} from "@/lib/assistant-reply";
 
 /**
  * 从助手纯文本中提取用户/模型**已写出**的相对路径（文末 CTA 行），非关键词硬编码文件名。
  * 仅用于提示；一键写入仍以围栏或设置默认路径为准。
  */
 export function inferSuggestedWritePathFromBubbleText(text: string): string | null {
-  const ONE_LINE_PATH =
-    /\b((?:docs|app|data|scripts|frontend)\/[a-zA-Z0-9_.\/-]+\.(?:md|txt))\b/;
+  const ONE_LINE_PATH = /\b((?:docs|app|data|scripts|frontend)\/[a-zA-Z0-9_./-]+\.(?:md|txt))\b/;
   const safe = text.replace(/\n*【一键写入】[\s\S]*$/u, "").trim();
   const lines = safe.split(/\r?\n/);
 
@@ -15,8 +17,9 @@ export function inferSuggestedWritePathFromBubbleText(text: string): string | nu
     const pathMatch = L.match(ONE_LINE_PATH);
     if (!pathMatch) continue;
     const cta =
-      /(?:需要|是否|请|建议|可以|能否|要不要|将.*生成|保存为|写入|路径|Markdown|文件|例如|如[：:为]?|e\.g\.)/i.test(L) ||
-      /`docs\//.test(L);
+      /(?:需要|是否|请|建议|可以|能否|要不要|将.*生成|保存为|写入|路径|Markdown|文件|例如|如[：:为]?|e\.g\.)/i.test(
+        L,
+      ) || /`docs\//.test(L);
     if (cta) return pathMatch[1].replace(/\\/g, "/");
   }
 
@@ -36,7 +39,9 @@ export function isBulkWriteProjectMessage(text: string): boolean {
   const t = text.trim();
   if (!t) return false;
   return (
-    /(?:将|把).*(?:以上|上文|前面|任务链|所有|全部).*(?:代码|文件|产物)?.*(?:写入|落盘|保存)/i.test(t) ||
+    /(?:将|把).*(?:以上|上文|前面|任务链|所有|全部).*(?:代码|文件|产物)?.*(?:写入|落盘|保存)/i.test(
+      t,
+    ) ||
     /(?:批量|全部).*(?:写入|落盘|保存)/i.test(t) ||
     /\/bulk-write(?:-project)?\b/i.test(t)
   );
@@ -97,7 +102,10 @@ export function buildConfirmWriteItems(
   body = stripWorkspaceWriteFencesForHistory(body);
   if (!body) return [];
 
-  const fallback = defaultRelativePath.trim().replace(/^[/\\]+/, "").replace(/\\/g, "/");
+  const fallback = defaultRelativePath
+    .trim()
+    .replace(/^[/\\]+/, "")
+    .replace(/\\/g, "/");
   if (!fallback || fallback.includes("..")) return [];
   return [{ path: fallback, content: body }];
 }

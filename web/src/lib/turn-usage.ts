@@ -24,16 +24,12 @@ function floorPos(n: unknown): number {
 export function normalizeApiUsage(raw: unknown): TurnUsage | null {
   if (!raw || typeof raw !== "object") return null;
   const u = raw as Record<string, unknown>;
-  const prompt = floorPos(
-    u.prompt_tokens ?? u.input_tokens ?? u.prompt_eval_count,
-  );
-  const completion = floorPos(
-    u.completion_tokens ?? u.output_tokens ?? u.eval_count,
-  );
+  const prompt = floorPos(u.prompt_tokens ?? u.input_tokens ?? u.prompt_eval_count);
+  const completion = floorPos(u.completion_tokens ?? u.output_tokens ?? u.eval_count);
   if (prompt <= 0 && completion <= 0) return null;
-  const total =
-    floorPos(u.total_tokens) || prompt + completion;
-  const context = u.context && typeof u.context === "object" ? u.context as Record<string, unknown> : null;
+  const total = floorPos(u.total_tokens) || prompt + completion;
+  const context =
+    u.context && typeof u.context === "object" ? (u.context as Record<string, unknown>) : null;
   const contextPrompt = floorPos(context?.promptTokens);
   const contextWindow = floorPos(context?.windowTokens);
   return {
@@ -41,13 +37,15 @@ export function normalizeApiUsage(raw: unknown): TurnUsage | null {
     completion_tokens: completion,
     total_tokens: total,
     ...(u.scope === "turn" ? { scope: "turn" as const } : {}),
-    ...(contextPrompt ? {
-      context: {
-        promptTokens: contextPrompt,
-        completionTokens: floorPos(context?.completionTokens),
-        ...(contextWindow ? { windowTokens: contextWindow } : {}),
-      },
-    } : {}),
+    ...(contextPrompt
+      ? {
+          context: {
+            promptTokens: contextPrompt,
+            completionTokens: floorPos(context?.completionTokens),
+            ...(contextWindow ? { windowTokens: contextWindow } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -56,12 +54,8 @@ export function estimateTurnUsage(
   historyThroughUser: { content?: string; role?: string }[] | null | undefined,
   assistantContent: string,
 ): TurnUsage {
-  const prompt = estimateTokensFromChars(
-    estimateMessagesChars(historyThroughUser || []),
-  );
-  const completion = estimateTokensFromChars(
-    String(assistantContent || "").length,
-  );
+  const prompt = estimateTokensFromChars(estimateMessagesChars(historyThroughUser || []));
+  const completion = estimateTokensFromChars(String(assistantContent || "").length);
   return {
     prompt_tokens: Math.max(1, prompt),
     completion_tokens: Math.max(0, completion),
@@ -76,8 +70,5 @@ export function resolveTurnUsage(
   historyThroughUser: { content?: string; role?: string }[] | null | undefined,
   assistantContent: string,
 ): TurnUsage {
-  return (
-    normalizeApiUsage(apiUsage) ||
-    estimateTurnUsage(historyThroughUser, assistantContent)
-  );
+  return normalizeApiUsage(apiUsage) || estimateTurnUsage(historyThroughUser, assistantContent);
 }

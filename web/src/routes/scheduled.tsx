@@ -17,7 +17,7 @@ import {
 import { Plus, Save, Play, Trash2, Clock, X } from "lucide-react";
 import { getDesktop } from "@/lib/desktop-api";
 import type { ScheduledTask } from "@/types/desktop";
-import { useDesktopActionGate, useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import {
   CONTENT_LOADING,
@@ -39,8 +39,7 @@ type DrawerMode = "closed" | "create" | "detail";
 function taskSummary(t: ScheduledTask): string {
   const sched =
     t.scheduleType === "interval" ? `每 ${t.intervalMinutes} 分钟` : `每天 ${t.dailyTime}`;
-  const act =
-    t.action === "toast" ? "桌面通知" : t.action === "log" ? "写应用日志" : "定时问询";
+  const act = t.action === "toast" ? "桌面通知" : t.action === "log" ? "写应用日志" : "定时问询";
   return `${sched} · ${act}`;
 }
 
@@ -261,7 +260,9 @@ function ScheduledPage() {
                           checked={t.enabled}
                           onClick={(e) => e.stopPropagation()}
                           onChange={(en) => {
-                            applyTasks(tasks.map((x) => (x.id === t.id ? { ...x, enabled: en } : x)));
+                            applyTasks(
+                              tasks.map((x) => (x.id === t.id ? { ...x, enabled: en } : x)),
+                            );
                           }}
                         />
                       }
@@ -293,7 +294,7 @@ function ScheduledPage() {
 
         {drawerOpen ? (
           <ScheduledTaskDrawer
-            title={drawerMode === "create" ? "添加定时任务" : editing?.name ?? "任务详情"}
+            title={drawerMode === "create" ? "添加定时任务" : (editing?.name ?? "任务详情")}
             subtitle={
               drawerMode === "create"
                 ? "保存后立即加入任务列表"
@@ -474,12 +475,16 @@ function ScheduledTaskEditor({
       </div>
 
       <section className="shrink-0 space-y-3">
-        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">调度</h4>
+        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          调度
+        </h4>
         <div className="grid grid-cols-2 gap-3">
           <Field label="类型" className="col-span-2 sm:col-span-1">
             <select
               value={task.scheduleType}
-              onChange={(e) => onPatch({ scheduleType: e.target.value as ScheduledTask["scheduleType"] })}
+              onChange={(e) =>
+                onPatch({ scheduleType: e.target.value as ScheduledTask["scheduleType"] })
+              }
               className={fieldInputClass}
             >
               <option value="interval">固定间隔</option>
@@ -534,16 +539,6 @@ function ScheduledTaskEditor({
             className={cn(fieldInputClass, "min-h-[120px] flex-1 resize-none py-2 leading-relaxed")}
           />
         </Field>
-        {task.action === "reportAppend" ? (
-          <Field label="关联会话 ID（可选）" className="shrink-0">
-            <input
-              value={task.chatSessionId}
-              onChange={(e) => onPatch({ chatSessionId: e.target.value })}
-              placeholder="s0"
-              className={cn(fieldInputClass, "font-mono")}
-            />
-          </Field>
-        ) : null}
       </section>
 
       <div className="mt-auto shrink-0 border-t border-border pt-4">

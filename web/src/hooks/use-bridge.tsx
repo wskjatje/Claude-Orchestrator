@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getBridge, type BridgeStatus } from "@/lib/bridge-client";
 import { hasDesktop, isWebBridge } from "@/lib/desktop-api";
-import { useDesktopReady } from "@/hooks/use-desktop-ready";
+import { useDesktopReady } from "@/hooks/desktop-ready";
 import { pingWebBridgeHealth } from "@/lib/install-desktop-bridge";
 import { loadUiPrefsFromProjectDb, saveUiPrefsToProjectDb } from "@/lib/ui-prefs";
 import {
@@ -35,9 +35,7 @@ export function useBridge() {
           failStreak = 0;
           setStatus("online");
           setVersion(
-            hasDesktop() && !isWebBridge()
-              ? BRIDGE_ELECTRON_VERSION
-              : BRIDGE_CONNECTED_VERSION,
+            hasDesktop() && !isWebBridge() ? BRIDGE_ELECTRON_VERSION : BRIDGE_CONNECTED_VERSION,
           );
           return;
         }

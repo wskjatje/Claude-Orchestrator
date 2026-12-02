@@ -2,19 +2,9 @@ import { useState } from "react";
 import { FolderTree, ChevronDown, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const RECENT_CWDS = [
-  "~/projects/openclaw",
-  "~/projects/lovable-app",
-  "~/work/dashboard",
-];
+const RECENT_CWDS = ["~/projects/openclaw", "~/projects/lovable-app", "~/work/dashboard"];
 
-export function CwdPicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) {
+export function CwdPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">

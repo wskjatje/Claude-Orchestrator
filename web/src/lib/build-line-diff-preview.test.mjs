@@ -75,8 +75,12 @@ function opsToPreviewLines(ops, maxLines = 36, ctxPad = 2) {
 }
 
 function buildLineDiffPreview(before, after, maxLines = 36) {
-  const oldL = String(before ?? "").replace(/\r\n/g, "\n").split("\n");
-  const newL = String(after ?? "").replace(/\r\n/g, "\n").split("\n");
+  const oldL = String(before ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
+  const newL = String(after ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
   if (!String(before ?? "").length) {
     return {
       previewLines: newL.slice(0, maxLines).map((text) => ({ kind: "add", text })),

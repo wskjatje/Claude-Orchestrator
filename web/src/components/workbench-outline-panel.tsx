@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ListTree } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { kindLabel, listFileOutline, type SymbolKind } from "@/lib/codemirror-symbol-nav";
 import { getDesktop } from "@/lib/desktop-api";
 import { fetchExternalLspDocumentSymbols } from "@/lib/workspace-tsservice-client";
@@ -22,7 +22,12 @@ function navKind(kind: string): SymbolKind {
   if (k.includes("interface")) return "interface";
   if (k.includes("enum")) return "enum";
   if (k.includes("typealias") || k === "typealias" || k.includes("type")) return "type";
-  if (k.includes("property") || k.includes("variable") || k.includes("const") || k.includes("field"))
+  if (
+    k.includes("property") ||
+    k.includes("variable") ||
+    k.includes("const") ||
+    k.includes("field")
+  )
     return "variable";
   return "unknown";
 }
@@ -137,13 +142,10 @@ export function WorkbenchOutlinePanel() {
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
     if (!q) return symbols;
-    return symbols.filter(
-      (s) => s.name.toLowerCase().includes(q) || kindLabel(s.kind).includes(q),
-    );
+    return symbols.filter((s) => s.name.toLowerCase().includes(q) || kindLabel(s.kind).includes(q));
   }, [symbols, filter]);
 
-  const displaySource: OutlineSource =
-    lsSymbols?.length ? source : "当前文件";
+  const displaySource: OutlineSource = lsSymbols?.length ? source : "当前文件";
 
   if (!fileTab) {
     return (

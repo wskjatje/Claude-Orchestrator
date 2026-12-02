@@ -30,6 +30,10 @@ const { connectHostMcpRuntime, resolveHostMcpScope } = await import('../server/h
 const { startDurableHostAgentRun } = await import('../server/host-agent-run-manager.mjs')
 const { loadMcpToolResults, loadMcpHealthSnapshot, saveMcpHealthSnapshot } = await import('../server/mcp-health-persist.mjs')
 const cad = require('../server/cad-bridge.cjs')
+const support = require('../server/cad-support.cjs')
+const originalAgents = support.collectAgentMarkdownEntries
+support.collectAgentMarkdownEntries = () => ['qa-a', 'qa-b'].map((stem) => ({ stem, enabled: true }))
+
 const { agentResultMarkdown } = require('../server/agent-result-presentation.cjs')
 store.saveWorkspace(workspace)
 store.saveChatSettings({ model, localOllamaModel: model, orchestrationMode: 'local-mcp', ollamaBase: base,
@@ -107,8 +111,12 @@ cad.init({ loadWorkspace: store.loadWorkspace, loadChatSettings: store.loadChatS
 const routes = cad.createHandlers()
 const rpc = (route, body) => routes[route](body ? [body] : [])
 
-async function runChain() {
-  assert.equal((await rpc('orchestration:startChainRun', { pinnedSessionId: 'fixture' })).started, true)
+async function runChain(resume = false) {
+  const outcome = await rpc('orchestration:startChainRun', {
+    pinnedSessionId: 'fixture',
+    ...(resume ? { resumeOnly: true } : { autoPlan: true }),
+  })
+  assert.equal(outcome.started, true, outcome.error)
   for (let i = 0; i < 200; i++) {
     if (!(await rpc('orchestration:getChainRunStatus')).running) return
     await wait(15)
@@ -159,26 +167,26 @@ try {
   assert.equal(durableBranches.length, 3, '已完成并行执行再次继续时不会调用模型')
 
   const template = { templateId: 'test-closure', name: '链夹具', steps: [
-    { agentName: 'qa-b', taskId: 'B', instruction: '报告 CASE_READ_BETA', depends_on: ['A'] },
-    { agentName: 'qa-a', taskId: 'A', instruction: '报告 CASE_READ_ALPHA' },
+    { agentName: 'qa-b', taskId: 'B', instruction: '只读检查 CASE_READ_BETA', depends_on: ['A'] },
+    { agentName: 'qa-a', taskId: 'A', instruction: '只读检查 CASE_READ_ALPHA' },
   ] }
   const id = `official-${template.templateId}`
   await rpc('orchestration:ensureOfficialChains', { items: [template] })
   await rpc('orchestration:activateChain', { id })
   await runChain()
   const getState = async () => (await rpc('orchestration:getChain', { id })).chain.state
-  assert.deepEqual(calls, ['A', 'B'])
+  assert.deepEqual(calls, ['A', 'B'], JSON.stringify(await getState(), null, 2))
   assert.equal((await getState()).status, 'partial_success')
   await rpc('orchestration:ensureOfficialChains', { items: [template] })
   assert.equal((await getState()).currentIndex, 1)
-  assert.deepEqual((await getState()).steps.map(step => step.execution?.status), ['failed', 'passed'])
-  const originalStepRun = (await getState()).steps.find(step => step.taskId === 'B')?.runRequestId
+  assert.deepEqual((await getState()).plan.map(step => step.execution?.status), ['failed', 'passed'])
+  const originalStepRun = (await getState()).plan.find(step => step.taskId === 'B')?.runRequestId
   assert.ok(originalStepRun)
   failStep = false
-  await runChain()
+  await runChain(true)
   assert.deepEqual(calls, ['A', 'B'])
   assert.deepEqual(acceptanceChecks, ['B'])
-  assert.equal((await getState()).steps.find(step => step.taskId === 'B')?.runRequestId, originalStepRun)
+  assert.equal((await getState()).plan.find(step => step.taskId === 'B')?.runRequestId, originalStepRun)
   assert.equal((await getState()).status, 'completed')
   const finishedChain = await rpc('orchestration:startChainRun', { pinnedSessionId: 'fixture', resumeOnly: true })
   assert.equal(finishedChain.completed, true)
@@ -259,6 +267,7 @@ try {
   assert.equal(mcpResult.content, '### 核对结果\n**已取得工作区证据**')
   console.log('check-extension-closure: ok (任务链断点、并行、检索、MCP)')
 } finally {
+  support.collectAgentMarkdownEntries = originalAgents
   // 任务链结束后会排队更新图谱，等后台写盘结束再移除测试工作区。
   await updateWorkspaceGraphAst(workspace)
   globalThis.fetch = originalFetch

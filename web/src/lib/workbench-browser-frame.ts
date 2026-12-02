@@ -98,7 +98,9 @@ export function isInspectableBrowserUrl(url: string): boolean {
 }
 
 function isLocalBrowserHost(hostname: string): boolean {
-  const h = String(hostname || "").trim().toLowerCase();
+  const h = String(hostname || "")
+    .trim()
+    .toLowerCase();
   return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h.endsWith(".local");
 }
 

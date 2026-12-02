@@ -26,7 +26,10 @@ export function InfoHint({
           <Info className="h-3.5 w-3.5" />
         </button>
       </TooltipTrigger>
-      <TooltipContent side={side} className="max-w-xs bg-foreground text-background text-[11.5px] leading-relaxed">
+      <TooltipContent
+        side={side}
+        className="max-w-xs bg-foreground text-background text-[11.5px] leading-relaxed"
+      >
         {children}
       </TooltipContent>
     </Tooltip>

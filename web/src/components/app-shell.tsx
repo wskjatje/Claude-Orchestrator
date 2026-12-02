@@ -37,8 +37,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { APP_NAME, SETTINGS_ADVANCED_LINKS, SETTINGS_EXPERIMENTAL_LINKS } from "@/lib/ui-copy";
 import { useBridge } from "@/hooks/use-bridge";
-import { useDesktopReady } from "@/hooks/use-desktop-ready";
-import { useOrchestrationExecution } from "@/hooks/use-orchestration-execution";
+import { useDesktopReady } from "@/hooks/desktop-ready";
+import { useOrchestrationExecution } from "@/hooks/orchestration-execution";
 import { hasDesktop, isWebBridge } from "@/lib/desktop-api";
 import { BRIDGE_OFFLINE_BANNER, BRIDGE_OFFLINE_LEGACY } from "@/lib/ui-copy";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -70,9 +70,7 @@ const OPS_NAV_ICONS: Record<string, React.ComponentType<{ className?: string }>>
   "/reports": FileText,
 };
 
-function opsNavItems(
-  links: ReadonlyArray<{ to: string; label: string }>,
-): NavItem[] {
+function opsNavItems(links: ReadonlyArray<{ to: string; label: string }>): NavItem[] {
   return links.map((item) => ({
     to: item.to,
     label: item.label,
@@ -101,10 +99,7 @@ const groups: NavGroup[] = [
 ];
 
 const EXPERIMENTAL_NAV = opsNavItems(SETTINGS_EXPERIMENTAL_LINKS);
-const WORKBENCH_OPS_NAV = [
-  ...opsNavItems(SETTINGS_ADVANCED_LINKS),
-  ...EXPERIMENTAL_NAV,
-];
+const WORKBENCH_OPS_NAV = [...opsNavItems(SETTINGS_ADVANCED_LINKS), ...EXPERIMENTAL_NAV];
 
 /** Cursor 活动栏：资源 / 搜索 / SCM / 大纲（不再用聊天气泡冒充工作台入口） */
 const WORKBENCH_ACTIVITY: {
@@ -309,7 +304,12 @@ export function AppShell({
                           编排与运维
                         </TooltipContent>
                       </Tooltip>
-                      <DropdownMenuContent side="right" align="end" sideOffset={8} className="min-w-44">
+                      <DropdownMenuContent
+                        side="right"
+                        align="end"
+                        sideOffset={8}
+                        className="min-w-44"
+                      >
                         <DropdownMenuLabel className="text-[11px] font-medium text-muted-foreground">
                           编排与运维
                         </DropdownMenuLabel>

@@ -25,9 +25,13 @@ function expandUserPath(value) {
   return result
 }
 
+function escapesRoot(relative) {
+  return relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)
+}
+
 function canonicalWorkspaceTarget(root, candidate) {
   const lexicalRelative = path.relative(root, candidate)
-  if (lexicalRelative.startsWith('..') || path.isAbsolute(lexicalRelative)) return null
+  if (escapesRoot(lexicalRelative)) return null
   let existing = candidate
   const suffix = []
   while (!fs.existsSync(existing)) {
@@ -39,17 +43,17 @@ function canonicalWorkspaceTarget(root, candidate) {
   let realExisting
   try { realExisting = fs.realpathSync(existing) } catch { return null }
   const realRelative = path.relative(root, realExisting)
-  if (realRelative.startsWith('..') || path.isAbsolute(realRelative)) return null
+  if (escapesRoot(realRelative)) return null
   const resolved = path.resolve(realExisting, ...suffix)
   const resolvedRelative = path.relative(root, resolved)
-  if (resolvedRelative.startsWith('..') || path.isAbsolute(resolvedRelative)) return null
+  if (escapesRoot(resolvedRelative)) return null
   return resolved
 }
 
 /** 解析工作区内路径，并拒绝 `..`、绝对路径逃逸和符号链接逃逸。 */
 function resolveSafeWorkspacePath(workspaceDir, requestedPath, options = {}) {
   let requested = expandUserPath(requestedPath)
-  if (!requested || requested.includes('..')) return null
+  if (!requested || requested.split(/[/\\]/).includes('..')) return null
   let root
   try { root = path.resolve(fs.realpathSync(workspaceDir)) } catch { return null }
   const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep
@@ -70,14 +74,14 @@ function resolveSafeWorkspacePath(workspaceDir, requestedPath, options = {}) {
     if (requested === rootAsRelative) return root
     if (requested.startsWith(`${rootAsRelative}/`) || requested.startsWith(`${rootAsRelative}\\`)) {
       const suffix = requested.slice(rootAsRelative.length).replace(/^[/\\]+/, '')
-      if (!suffix || suffix.includes('..')) return suffix ? null : root
+      if (!suffix || suffix.split(/[/\\]/).includes('..')) return suffix ? null : root
       return canonicalWorkspaceTarget(root, path.resolve(root, suffix))
     }
     const marker = `${path.basename(root)}/`
     const markerIndex = marker ? requested.indexOf(marker) : -1
     if (markerIndex >= 0) {
       const suffix = requested.slice(markerIndex + marker.length)
-      if (suffix && !suffix.includes('..')) {
+      if (suffix && !suffix.split(/[/\\]/).includes('..')) {
         const normalized = canonicalWorkspaceTarget(root, path.resolve(root, suffix))
         if (normalized) return normalized
       }
@@ -122,10 +126,12 @@ function applyTextEdit(options) {
   }
 
   const beforeFingerprint = contentFingerprint(before)
-  if (options?.expectedFingerprint && options.expectedFingerprint !== beforeFingerprint) {
+  if ((options?.expectMissing && !isNewFile) || (options?.requireExisting && isNewFile) ||
+      (options?.expectedFingerprint && options.expectedFingerprint !== beforeFingerprint)) {
     return {
       ok: false,
       conflict: true,
+      missing: isNewFile,
       error: `文件「${rel}」在读取后已被其他操作修改；请重新读取后再应用修改。`,
       path: rel,
     }

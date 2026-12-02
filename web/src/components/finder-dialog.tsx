@@ -156,7 +156,10 @@ export function FinderDialog({ open, onClose }: { open: boolean; onClose: () => 
               className="group flex h-3 w-3 items-center justify-center rounded-full bg-destructive/90"
               aria-label="关闭"
             >
-              <X className="h-2 w-2 text-destructive-foreground opacity-0 group-hover:opacity-100" strokeWidth={3} />
+              <X
+                className="h-2 w-2 text-destructive-foreground opacity-0 group-hover:opacity-100"
+                strokeWidth={3}
+              />
             </button>
             <span className="h-3 w-3 rounded-full bg-warning/80" />
             <span className="h-3 w-3 rounded-full bg-success/80" />

@@ -26,11 +26,18 @@ export function getAgentWrittenReviewState(): AgentWrittenReviewState {
 }
 
 function normalizePaths(paths: string[]): string[] {
-  return [...new Set(
-    (paths || [])
-      .map((p) => String(p || "").replace(/\\/g, "/").replace(/^\.\//, "").trim())
-      .filter(Boolean),
-  )].slice(0, 40);
+  return [
+    ...new Set(
+      (paths || [])
+        .map((p) =>
+          String(p || "")
+            .replace(/\\/g, "/")
+            .replace(/^\.\//, "")
+            .trim(),
+        )
+        .filter(Boolean),
+    ),
+  ].slice(0, 40);
 }
 
 /**

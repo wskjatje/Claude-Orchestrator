@@ -6,6 +6,7 @@ const { appendWorkspaceArtifactLog } = require('./vendor/cad/memory-cross-agent'
 const {
   resolveSafeWorkspacePath,
   applyTextEdit,
+  rollbackTextEdits,
 } = require('./edit-engine.cjs')
 const {
   defaultArtifactPathForAgent,
@@ -49,40 +50,78 @@ function workspaceWritePatchPreview(before, after) {
   }
 }
 
-function applyWorkspaceWriteFenceItems(workspaceDir, items) {
+function applyWorkspaceWriteFenceItems(workspaceDir, items, { strictPaths = false } = {}) {
   const written = []
-  const errors = []
-  /** @type {Array<{ path: string, before?: string, after?: string, checkpointBefore?: string, beforeTruncated?: boolean, afterTruncated?: boolean, isNewFile?: boolean }>} */
   const patches = []
+  const snapshots = new Map()
+  const targets = new Set()
+  const prepared = []
+  const createdDirs = new Set()
+  let root
+  try { root = fs.realpathSync(workspaceDir) } catch {
+    return { ok: false, error: '工作区目录无效', written }
+  }
   for (const item of items) {
-    // Cursor 契约：须显式 path；content|contents；禁止 file/filePath 别名兜底
-    const rel = typeof item?.path === 'string' ? item.path : ''
-    const contentRaw =
-      item?.content != null ? item.content : item?.contents != null ? item.contents : null
-    const content = contentRaw != null ? String(contentRaw) : ''
+    const rel = typeof item?.path === 'string' ? item.path.trim().replace(/\\/g, '/') : ''
+    const content = item?.content ?? item?.contents
+    const target = resolveSafeWorkspacePath(root, rel, { normalizeModelPaths: !strictPaths })
+    if (!target || target === root || targets.has(target) || typeof content !== 'string') {
+      const error = `${rel || '?'}：路径无效、重复，或未提供字符串内容`
+      return { ok: false, error, errors: [error], written }
+    }
+    targets.add(target)
+    prepared.push({ rel, target, content, expectedFingerprint: item.expectedFingerprint, expectMissing: item.expectMissing === true })
+  }
+  for (const { rel, target, content, expectedFingerprint, expectMissing } of prepared) {
+    let result
+    const targetPath = path.relative(root, target)
+    for (let dir = path.dirname(target); dir !== root && !fs.existsSync(dir); dir = path.dirname(dir)) {
+      createdDirs.add(dir)
+    }
     try {
-      const result = applyTextEdit({
-        workspaceRoot: workspaceDir,
-        path: rel,
+      result = applyTextEdit({
+        workspaceRoot: root,
+        path: targetPath,
         content,
+        expectedFingerprint,
+        expectMissing,
+        requireExisting: expectedFingerprint != null,
+        normalizeModelPaths: false,
         snapshotCharCap: ROLLBACK_SNAPSHOT_CHAR_CAP,
       })
-      if (!result.ok) {
-        errors.push(`${rel || '?'}: ${result.error || '写入失败'}`)
-        continue
-      }
-      const { before, isNewFile } = result
-      const norm = rel.replace(/\\/g, '/')
-      written.push(norm)
-      patches.push({
-        path: norm,
-        ...workspaceWritePatchPreview(before, content),
-        checkpointBefore: isNewFile ? '' : before,
-        isNewFile,
-      })
-    } catch (e) {
-      errors.push(`${rel || '?'}: ${e?.message || String(e)}`)
+    } catch (error) {
+      result = { ok: false, error: error.message }
     }
+    if (!result.ok) {
+      const rollback = rollbackTextEdits({ workspaceRoot: root, snapshots })
+      for (const dir of [...createdDirs].sort((a, b) => b.length - a.length)) {
+        try { fs.rmdirSync(dir) } catch (error) {
+          if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') {
+            rollback.failed.push({ path: path.relative(root, dir), error: error.message })
+          }
+        }
+      }
+      const errors = [`${rel}: ${result.error}`, ...rollback.failed.map(({ path, error }) => `${path}: ${error}`)]
+      return {
+        ok: false,
+        error: errors.join('；'),
+        errors,
+        written: [],
+        conflict: result.conflict,
+        missing: result.missing,
+      }
+    }
+    const { before, isNewFile, originalMode, beforeFingerprint, afterFingerprint } = result
+    snapshots.set(targetPath, { before, isNewFile, originalMode, lastWrittenFingerprint: afterFingerprint })
+    written.push(rel)
+    patches.push({
+      path: rel,
+      ...workspaceWritePatchPreview(before, content),
+      checkpointBefore: isNewFile ? '' : before,
+      isNewFile,
+      previousVersion: isNewFile ? undefined : beforeFingerprint,
+      version: afterFingerprint,
+    })
   }
   if (written.length > 0) {
     appendWorkspaceArtifactLog(written, workspaceDir)
@@ -105,7 +144,6 @@ function applyWorkspaceWriteFenceItems(workspaceDir, items) {
   return {
     ok: written.length > 0,
     written,
-    errors: errors.length ? errors : undefined,
     patches,
   }
 }
@@ -234,7 +272,7 @@ function normalizeFenceWriteItem(it) {
   if (!it || typeof it !== 'object') return null
   if (typeof it.path !== 'string') return null
   const p = it.path.trim().replace(/\\/g, '/')
-  if (!p || p.includes('..')) return null
+  if (!p || p.split('/').includes('..')) return null
   const contentRaw = it.content != null ? it.content : it.contents != null ? it.contents : null
   if (contentRaw == null) return null
   return { path: p, content: String(contentRaw) }
@@ -269,7 +307,7 @@ function bulkIngestAssistantTexts(texts, workspaceDir, meta) {
     for (const p of extractInvolvedSectionPaths(text)) allClaimed.add(p.replace(/\\/g, '/'))
     for (const it of collectWritableItemsFromText(text, meta)) {
       const p = String(it?.path || '').replace(/\\/g, '/')
-      if (!p || p.includes('..')) continue
+      if (!p || p.split('/').includes('..')) continue
       merged.set(p, it)
     }
   }

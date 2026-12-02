@@ -49,12 +49,9 @@ export function SidebarFooter({
           <div
             className={cn(
               "inline-flex max-w-[58%] shrink-0 items-center rounded-md border px-2 py-1 text-[10.5px] font-medium leading-snug",
-              chainStatusBadge.tone === "active" &&
-                "border-success/40 bg-success/10 text-success",
-              chainStatusBadge.tone === "idle" &&
-                "border-info/40 bg-info/10 text-info",
-              chainStatusBadge.tone === "paused" &&
-                "border-warning/45 bg-warning/12 text-warning",
+              chainStatusBadge.tone === "active" && "border-success/40 bg-success/10 text-success",
+              chainStatusBadge.tone === "idle" && "border-info/40 bg-info/10 text-info",
+              chainStatusBadge.tone === "paused" && "border-warning/45 bg-warning/12 text-warning",
             )}
             title="切换页签不会中断任务链；可在聊天页停止"
           >
@@ -72,7 +69,11 @@ export function SidebarFooter({
           <span
             className={cn(
               "h-1.5 w-1.5 shrink-0 rounded-full",
-              connected ? "bg-success" : mounted ? "animate-pulse bg-warning" : "bg-muted-foreground/50",
+              connected
+                ? "bg-success"
+                : mounted
+                  ? "animate-pulse bg-warning"
+                  : "bg-muted-foreground/50",
             )}
             aria-hidden
           />

@@ -71,7 +71,14 @@ export function findPendingDurableHostRuns(
 
 function normalizePaths(paths: unknown): string[] {
   if (!Array.isArray(paths)) return [];
-  return [...new Set(paths.map(String).map((path) => path.trim()).filter(Boolean))];
+  return [
+    ...new Set(
+      paths
+        .map(String)
+        .map((path) => path.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 /** 将持久化 Host 终态还原为普通会话消息；只展示结果中真实存在的字段。 */
@@ -89,23 +96,22 @@ export function buildRecoveredHostAssistant(
   const modelId = String(result.model || fallbackModelId || "").trim() || fallbackModelId;
   // 运行记录已丢失时不得挂 requestId：界面的「继续此任务」会调用一个不存在的运行。
   const resumableRequestId = result.runMissing ? "" : requestId;
-  const billingSource = result.backend === "ollama"
-    ? "local" as const
-    : ["cloud", "anthropic", "gemini"].includes(String(result.backend || ""))
-      ? "cloud" as const
-      : undefined;
-  const summary = buildShortAgentSummary(
-    writtenPaths,
-    verified,
-    String(result.content || ""),
-  );
+  const billingSource =
+    result.backend === "ollama"
+      ? ("local" as const)
+      : ["cloud", "anthropic", "gemini"].includes(String(result.backend || ""))
+        ? ("cloud" as const)
+        : undefined;
+  const summary = buildShortAgentSummary(writtenPaths, verified, String(result.content || ""));
   const agentTurn: AgentTurnMeta = {
     writtenPaths,
     status: result.ok && !result.truncated ? "succeeded" : "incomplete",
     ...(resumableRequestId ? { requestId: resumableRequestId } : {}),
     ...(result.checkpointId ? { checkpointId: result.checkpointId } : {}),
     ...(result.execution ? { execution: result.execution, planId: result.execution.planId } : {}),
-    ...(result.execution?.originalIntent ? { originalIntent: result.execution.originalIntent } : {}),
+    ...(result.execution?.originalIntent
+      ? { originalIntent: result.execution.originalIntent }
+      : {}),
     ...(result.execution?.taskPrompt ? { taskPrompt: result.execution.taskPrompt } : {}),
     requiresWrite: result.execution?.requiresWrite,
     ...(result.proposal && result.ok && !result.truncated ? { proposal: result.proposal } : {}),
@@ -135,7 +141,9 @@ export function buildRecoveredHostAssistant(
         : alreadyAppliedPaths.length
           ? `已确认 ${alreadyAppliedPaths.length} 个文件处于目标状态。`
           : "本轮未写入任何文件。",
-    ].filter(Boolean).join(" ");
+    ]
+      .filter(Boolean)
+      .join(" ");
     const content = [String(result.content || "").trim(), summary].filter(Boolean).join("\n\n");
     const error = String(result.error || "Host Agent 已结束，但未返回失败原因。");
     return {
@@ -164,10 +172,12 @@ export function buildRecoveredHostAssistant(
     role: "assistant",
     content: shaped.content,
     ts: Date.now(),
-    ...(result.truncated ? {
-      requestError: true,
-      requestErrorDetail: "已达到工具轮次上限，以下为已保存的部分结果与执行过程。",
-    } : {}),
+    ...(result.truncated
+      ? {
+          requestError: true,
+          requestErrorDetail: "已达到工具轮次上限，以下为已保存的部分结果与执行过程。",
+        }
+      : {}),
     ...(billingSource ? { billingSource } : {}),
     modelId,
     ...(result.execution?.readOnly ? { suppressFileEdits: true } : {}),

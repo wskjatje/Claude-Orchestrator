@@ -6,7 +6,11 @@ import { ChatStickyUserHeader } from "@/components/chat-sticky-user-header";
 import type { ChatComposerShellProps } from "@/components/chat-composer-shell";
 import { useStickyUserPrompt } from "@/hooks/use-sticky-user-prompt";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { CHAT_SESSIONS_RESTORING, CHAT_SHOW_EARLIER_TURNS, CHAT_VISIBLE_TURN_CAP } from "@/lib/ui-copy";
+import {
+  CHAT_SESSIONS_RESTORING,
+  CHAT_SHOW_EARLIER_TURNS,
+  CHAT_VISIBLE_TURN_CAP,
+} from "@/lib/ui-copy";
 
 export type ChatMessagesPaneProps = {
   messages: ChatBubbleMessage[];
@@ -23,7 +27,10 @@ export type ChatMessagesPaneProps = {
   onWriteToWorkspace?: (content: string) => void;
   onGenerateChain?: (content: string) => void;
   onEditUserMessage?: (historyIndex: number) => void;
-  onRequestResendUserMessage?: (historyIndex: number, retryMode?: "same" | "auto" | "diagnose") => void;
+  onRequestResendUserMessage?: (
+    historyIndex: number,
+    retryMode?: "same" | "auto" | "diagnose",
+  ) => void;
   onAssistantContentPatch?: (historyIndex: number, nextContent: string) => void | Promise<void>;
 };
 

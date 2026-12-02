@@ -6,10 +6,7 @@ import {
   shouldAutoInjectRule,
   type RuleMeta,
 } from "@/lib/project-rules-parse";
-import {
-  isUserPreferencesPath,
-  USER_PREFERENCES_REL,
-} from "@/lib/user-preferences";
+import { isUserPreferencesPath, USER_PREFERENCES_REL } from "@/lib/user-preferences";
 
 export {
   globToRegExp,
@@ -120,9 +117,7 @@ export async function loadProjectRulesSnippet(
   });
 
   files = files.filter(
-    (f) =>
-      opts?.includeCanonicalRules ||
-      !EXCLUDE_FROM_PROMPT.has(f.relPath.replace(/\\/g, "/")),
+    (f) => opts?.includeCanonicalRules || !EXCLUDE_FROM_PROMPT.has(f.relPath.replace(/\\/g, "/")),
   );
 
   if (!files.length) {

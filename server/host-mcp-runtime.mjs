@@ -20,9 +20,23 @@ export function isHostMcpMutationTool(name) {
   return MUTATION_RE.test(String(name || ''))
 }
 
+/**
+ * @param {{
+ *   requestedServers?: string[] | null,
+ *   userLine?: string,
+ *   configPath?: string,
+ * }} opts
+ * - 传入数组（含空数组）= 严格 allowlist：空数组表示本回合不授权任何 MCP，不再被自然语言「使用 MCP」放大成全量。
+ * - 未传 / null / undefined = 可由文本中的 mcp__server__tool 或显式 MCP 提及解析范围（普通聊天路径）。
+ */
 export function resolveHostMcpScope({ requestedServers, userLine, configPath }) {
+  const allowlistProvided = Array.isArray(requestedServers)
   const selected = [...new Set((requestedServers || []).map((id) => String(id || '').trim()).filter(Boolean))]
   const text = String(userLine || '')
+  // 任务链等显式空名单：禁止文本猜全量
+  if (allowlistProvided && selected.length === 0) {
+    return { servers: [], required: [], explicit: false, named: [], outsideScope: [] }
+  }
   if (!isExplicitToolInvocation(text) && !/\bmcp__[\w.-]+__/.test(text)) {
     return { servers: selected, required: selected, explicit: false }
   }
@@ -36,9 +50,13 @@ export function resolveHostMcpScope({ requestedServers, userLine, configPath }) 
   ])]
   const explicit = named.length > 0 || /\bmcp\b/i.test(text)
   const outsideScope = selected.length ? named.filter((id) => !selected.includes(id)) : []
-  const servers = selected.length ? selected
-    : named.length ? named
-      : explicit ? known.filter((id) => configured[id]?.disabled !== true)
+  // 已有 allowlist → 只认名单；无名单且非严格空数组时，才按命名/显式 MCP 词解析
+  const servers = selected.length
+    ? selected
+    : named.length
+      ? named
+      : explicit && !allowlistProvided
+        ? known.filter((id) => configured[id]?.disabled !== true)
         : []
   return { servers, required: selected.length ? selected : named, explicit, named, outsideScope }
 }

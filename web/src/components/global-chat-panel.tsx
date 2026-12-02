@@ -3,14 +3,11 @@
  * 不渲染浮动面板，避免与工作台聊天双轨抢焦点。
  */
 import { useCallback, useEffect } from "react";
-import { useChatState } from "@/contexts/chat-state-context";
+import { useChatState } from "@/contexts/use-chat-state";
 import { useChatStream } from "@/hooks/use-chat-stream";
 import { getDesktop } from "@/lib/desktop-api";
 import { onBridgeEvent } from "@/lib/install-desktop-bridge";
-import {
-  isRequestIdInActiveMap,
-  sessionIdForActiveRequest,
-} from "@/lib/chat-send-helpers";
+import { isRequestIdInActiveMap, sessionIdForActiveRequest } from "@/lib/chat-send-helpers";
 
 export function GlobalChatPanel() {
   const {
@@ -70,8 +67,7 @@ export function GlobalChatPanel() {
     enabled: !isChatPageMounted,
     matchRequestId: (rid) =>
       Boolean(rid) &&
-      (rid === activeStreamRequestId ||
-        isRequestIdInActiveMap(activeRequestIdsRef.current, rid)),
+      (rid === activeStreamRequestId || isRequestIdInActiveMap(activeRequestIdsRef.current, rid)),
     onDelta,
   });
 
@@ -84,27 +80,27 @@ export function GlobalChatPanel() {
         try {
           const disk = await api.loadChatSessions();
           if (!disk?.sessions) return;
-            const curAid = activeIdRef.current;
+          const curAid = activeIdRef.current;
           const updatedSession = disk.sessions.find((s) => s.id === curAid);
           if (!updatedSession?.history?.length) return;
           if (!activeStreamRequestId) {
-              syncSending(false);
-              syncSendingSessions({});
+            syncSending(false);
+            syncSendingSessions({});
             return;
           }
-              const lastMsg = updatedSession.history[updatedSession.history.length - 1];
+          const lastMsg = updatedSession.history[updatedSession.history.length - 1];
           if (
             lastMsg?.role === "assistant" &&
             lastMsg.content &&
             lastMsg.content !== "__WAITING__"
           ) {
-                syncSending(false);
-                syncSendingSessions({});
-                syncActiveStreamRequestId(null);
-              }
+            syncSending(false);
+            syncSendingSessions({});
+            syncActiveStreamRequestId(null);
+          }
         } catch {
           /* ignore */
-          }
+        }
       })();
     });
     return () => {

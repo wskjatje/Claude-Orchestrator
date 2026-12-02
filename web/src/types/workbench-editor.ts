@@ -2,6 +2,10 @@ export type WorkbenchFileTab = {
   id: string;
   kind: "file";
   relPath: string;
+  workspaceRoot: string;
+  version?: string;
+  missing?: boolean;
+  saveError?: string;
   label: string;
   content: string;
   /** 上次保存或从磁盘读取的内容，用于 dirty 判断 */

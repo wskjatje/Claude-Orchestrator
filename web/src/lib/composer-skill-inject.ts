@@ -16,7 +16,10 @@ export function collectAtSkillStems(text: string): { stems: string[]; text: stri
   });
   return {
     stems: dedupeSkillStems(stems),
-    text: cleaned.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim(),
+    text: cleaned
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim(),
   };
 }
 
@@ -28,10 +31,7 @@ function stripFrontmatter(md: string): string {
 /**
  * 读取选用 Skill 正文。`stems` 为空时返回 ""（零行为变化）。
  */
-export async function loadComposerSkillSnippet(
-  api: DesktopApi,
-  stems: string[],
-): Promise<string> {
+export async function loadComposerSkillSnippet(api: DesktopApi, stems: string[]): Promise<string> {
   const list = dedupeSkillStems(stems);
   if (!list.length || typeof api.readClaudeSkillMarkdown !== "function") return "";
 

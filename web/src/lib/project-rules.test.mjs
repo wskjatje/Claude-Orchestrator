@@ -42,12 +42,7 @@ x`);
     assert.equal(shouldAutoInjectRule("x.mdc", { globs: ["**/*.ts"] }, "a.ts", true), true);
     assert.equal(shouldAutoInjectRule("x.mdc", {}, null, true), false);
     assert.equal(
-      shouldAutoInjectRule(
-        ".claudecode/user-preferences.mdc",
-        { alwaysApply: true },
-        null,
-        true,
-      ),
+      shouldAutoInjectRule(".claudecode/user-preferences.mdc", { alwaysApply: true }, null, true),
       true,
     );
   });

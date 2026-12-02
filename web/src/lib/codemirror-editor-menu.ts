@@ -129,7 +129,9 @@ function isMacPlatform() {
 }
 
 export function modKeyLabel(label: string) {
-  return isMacPlatform() ? label.replace("Ctrl", "⌘").replace("Mod", "⌘") : label.replace("Mod", "Ctrl");
+  return isMacPlatform()
+    ? label.replace("Ctrl", "⌘").replace("Mod", "⌘")
+    : label.replace("Mod", "Ctrl");
 }
 
 export type EditorMenuItemDef = {
@@ -146,9 +148,25 @@ export type EditorMenuItemDef = {
  */
 export function editorMenuItems(snapshot: EditorMenuSnapshot): EditorMenuItemDef[] {
   const items: EditorMenuItemDef[] = [
-    { id: "goto-def", label: "转到定义", shortcut: "F12", disabled: !snapshot.canNavigate, action: "goto-def" },
-    { id: "goto-type", label: "转到类型定义", disabled: !snapshot.isTypeSymbol, action: "goto-type" },
-    { id: "goto-source", label: "转到源定义", disabled: !snapshot.canNavigate, action: "goto-source" },
+    {
+      id: "goto-def",
+      label: "转到定义",
+      shortcut: "F12",
+      disabled: !snapshot.canNavigate,
+      action: "goto-def",
+    },
+    {
+      id: "goto-type",
+      label: "转到类型定义",
+      disabled: !snapshot.isTypeSymbol,
+      action: "goto-type",
+    },
+    {
+      id: "goto-source",
+      label: "转到源定义",
+      disabled: !snapshot.canNavigate,
+      action: "goto-source",
+    },
   ];
   if (snapshot.tsLike) {
     items.push({
@@ -160,7 +178,13 @@ export function editorMenuItems(snapshot: EditorMenuSnapshot): EditorMenuItemDef
     });
   }
   items.push(
-    { id: "goto-refs", label: "转到引用", shortcut: "⇧F12", disabled: !snapshot.hasWord, action: "goto-refs" },
+    {
+      id: "goto-refs",
+      label: "转到引用",
+      shortcut: "⇧F12",
+      disabled: !snapshot.hasWord,
+      action: "goto-refs",
+    },
     { id: "sep-1", label: "" },
     {
       id: "find-refs",
@@ -222,7 +246,13 @@ export function editorMenuItems(snapshot: EditorMenuSnapshot): EditorMenuItemDef
       disabled: snapshot.readOnly || !snapshot.hasSelection,
       action: "cut",
     },
-    { id: "copy", label: "复制", shortcut: modKeyLabel("ModC"), disabled: !snapshot.hasSelection, action: "copy" },
+    {
+      id: "copy",
+      label: "复制",
+      shortcut: modKeyLabel("ModC"),
+      disabled: !snapshot.hasSelection,
+      action: "copy",
+    },
     {
       id: "paste",
       label: "粘贴",

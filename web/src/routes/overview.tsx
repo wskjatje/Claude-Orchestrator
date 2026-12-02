@@ -2,14 +2,23 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
-import { GitBranch, Loader, RefreshCw, AlertCircle, ChevronDown, ChevronUp, BarChart3 } from "lucide-react";
+import {
+  GitBranch,
+  Loader,
+  RefreshCw,
+  AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  BarChart3,
+} from "lucide-react";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { InfoHint } from "@/components/info-hint";
 import { OverviewBridgeBar } from "@/components/overview-bridge-bar";
-import { OverviewTodayKpis, buildDesktopTodayKpis } from "@/components/overview-today-kpis";
+import { OverviewTodayKpis } from "@/components/overview-today-kpis";
+import { buildDesktopTodayKpis } from "@/lib/overview-kpis";
 import { UsageAnalyticsSection } from "@/components/usage-analytics-section";
 import { useUsageStats } from "@/hooks/use-usage-stats";
-import { useDesktopReady } from "@/hooks/use-desktop-ready";
+import { useDesktopReady } from "@/hooks/desktop-ready";
 import { getDesktop, hasDesktop } from "@/lib/desktop-api";
 import { getChatSessionsCache } from "@/lib/chat-sessions-store";
 import { formatChatModelOverviewDisplay, loadChatModelPools } from "@/lib/model-catalog";
@@ -57,16 +66,19 @@ function OverviewPage() {
   const graphCardRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
-  useGSAP(() => {
-    if (graphCardRef.current) {
-      gsap.from(graphCardRef.current, {
-        opacity: 0,
-        y: 12,
-        duration: 0.45,
-        ease: "power2.out",
-      });
-    }
-  }, { scope: graphCardRef });
+  useGSAP(
+    () => {
+      if (graphCardRef.current) {
+        gsap.from(graphCardRef.current, {
+          opacity: 0,
+          y: 12,
+          duration: 0.45,
+          ease: "power2.out",
+        });
+      }
+    },
+    { scope: graphCardRef },
+  );
 
   // 节点状态统计：仅实验区展开后拉取（不占首屏）
   useEffect(() => {
@@ -81,11 +93,14 @@ function OverviewPage() {
       .catch(() => {});
   }, [showNodeStatusLab, graphHealth.graphJson]);
 
-  useGSAP(() => {
-    if (showNodeStatusLab && detailRef.current) {
-      gsap.from(detailRef.current, { opacity: 0, height: 0, duration: 0.3, ease: "power2.out" });
-    }
-  }, { scope: detailRef, dependencies: [showNodeStatusLab] });
+  useGSAP(
+    () => {
+      if (showNodeStatusLab && detailRef.current) {
+        gsap.from(detailRef.current, { opacity: 0, height: 0, duration: 0.3, ease: "power2.out" });
+      }
+    },
+    { scope: detailRef, dependencies: [showNodeStatusLab] },
+  );
 
   const loadMeta = useCallback(async () => {
     const api = getDesktop();
@@ -187,7 +202,7 @@ function OverviewPage() {
     const tasks = sched?.ok && Array.isArray(sched.tasks) ? sched.tasks : [];
     setTaskTotal(tasks.length);
     setTaskEnabled(tasks.filter((t) => t.enabled).length);
-  }, [todayStats.agg?.topModel]);
+  }, [todayStats.agg?.topModel, todayStats.agg?.perModel]);
 
   useEffect(() => {
     if (!hasDesktop()) return;
@@ -269,7 +284,6 @@ function OverviewPage() {
     [
       todayMsgTotal,
       todayStats.agg?.sessionsInRange,
-      todayStats.agg?.cloudTurns,
       todayCost,
       todayCostCaption,
       modelDisplay.value,
@@ -295,30 +309,40 @@ function OverviewPage() {
         <OverviewBridgeBar />
 
         {/* 知识图谱状态卡片 */}
-        <div ref={graphCardRef} className={cn(
-          "flex items-center justify-between rounded-xl border px-4 py-3 transition",
-          graphHealth.graphJson
-            ? "border-primary/15 bg-primary-soft/10"
-            : "border-border/60 bg-muted/20",
-        )}>
+        <div
+          ref={graphCardRef}
+          className={cn(
+            "flex items-center justify-between rounded-xl border px-4 py-3 transition",
+            graphHealth.graphJson
+              ? "border-primary/15 bg-primary-soft/10"
+              : "border-border/60 bg-muted/20",
+          )}
+        >
           <div className="flex items-center gap-3">
             {graphHealth.updating ? (
               <Loader className="h-5 w-5 animate-spin text-primary" />
             ) : (
-              <GitBranch className={cn(
-                "h-5 w-5",
-                graphHealth.graphJson ? "text-primary" : "text-muted-foreground/50",
-              )} />
+              <GitBranch
+                className={cn(
+                  "h-5 w-5",
+                  graphHealth.graphJson ? "text-primary" : "text-muted-foreground/50",
+                )}
+              />
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-medium text-foreground">项目图谱</span>
               </div>
               <div className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">
-                {graphHealth.updating ? "正在后台更新代码关系"
-                  : graphHealth.needsUpdate ? "等待更新结构索引"
-                    : graphHealth.graphJson ? "保存文件后自动更新"
-                      : graphHealth.graphJson === null ? "正在读取索引状态" : "首次打开可构建结构索引"}
+                {graphHealth.updating
+                  ? "正在后台更新代码关系"
+                  : graphHealth.needsUpdate
+                    ? "等待更新结构索引"
+                    : graphHealth.graphJson
+                      ? "保存文件后自动更新"
+                      : graphHealth.graphJson === null
+                        ? "正在读取索引状态"
+                        : "首次打开可构建结构索引"}
               </div>
               {graphHealth.error && (
                 <div className="mt-1 flex items-center gap-1 text-[11px] text-destructive">
@@ -329,7 +353,12 @@ function OverviewPage() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <button type="button" onClick={openGraph} disabled={!desktopReady} className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary-soft/40 px-3 py-1.5 text-[12px] font-medium text-primary transition hover:bg-primary-soft/60 disabled:opacity-50">
+            <button
+              type="button"
+              onClick={openGraph}
+              disabled={!desktopReady}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-primary/25 bg-primary-soft/40 px-3 py-1.5 text-[12px] font-medium text-primary transition hover:bg-primary-soft/60 disabled:opacity-50"
+            >
               打开图谱
             </button>
           </div>
@@ -354,7 +383,7 @@ function OverviewPage() {
                 实验 · 节点状态图
                 {nodeStatusCounts ? (
                   <span className="text-[11px] text-muted-foreground/60">
-（{nodeStatusCounts.total} 个节点）
+                    （{nodeStatusCounts.total} 个节点）
                   </span>
                 ) : null}
               </span>
@@ -370,36 +399,38 @@ function OverviewPage() {
                 className="mt-2 overflow-hidden rounded-lg border border-border/40 bg-muted/5 p-3"
               >
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {([
-                    {
-                      label: "已完成",
-                      color: "bg-emerald-500",
-                      count: nodeStatusCounts.completed,
-                      hash: "completed",
-                    },
-                    {
-                      label: "进行中",
-                      color: "bg-blue-500",
-                      count: nodeStatusCounts.inProgress,
-                      hash: "in-progress",
-                    },
-                    {
-                      label: "可优化",
-                      color: "bg-orange-500",
-                      count: nodeStatusCounts.optimizable,
-                      hash: "optimizable",
-                    },
-                    {
-                      label: "待处理",
-                      color: "bg-gray-400",
-                      count:
-                        nodeStatusCounts.total -
-                        nodeStatusCounts.completed -
-                        nodeStatusCounts.inProgress -
-                        nodeStatusCounts.optimizable,
-                      hash: "pending",
-                    },
-                  ] as const).map((item) => (
+                  {(
+                    [
+                      {
+                        label: "已完成",
+                        color: "bg-emerald-500",
+                        count: nodeStatusCounts.completed,
+                        hash: "completed",
+                      },
+                      {
+                        label: "进行中",
+                        color: "bg-blue-500",
+                        count: nodeStatusCounts.inProgress,
+                        hash: "in-progress",
+                      },
+                      {
+                        label: "可优化",
+                        color: "bg-orange-500",
+                        count: nodeStatusCounts.optimizable,
+                        hash: "optimizable",
+                      },
+                      {
+                        label: "待处理",
+                        color: "bg-gray-400",
+                        count:
+                          nodeStatusCounts.total -
+                          nodeStatusCounts.completed -
+                          nodeStatusCounts.inProgress -
+                          nodeStatusCounts.optimizable,
+                        hash: "pending",
+                      },
+                    ] as const
+                  ).map((item) => (
                     <button
                       key={item.hash}
                       type="button"

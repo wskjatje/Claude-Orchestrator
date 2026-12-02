@@ -214,9 +214,8 @@ export function resolveSetiFolderIcon(
   const light = theme === "light";
   const { maps, fallback } = themeMaps(light);
   const id =
-    (expanded
-      ? maps.folderExpanded || fallback.folderExpanded
-      : maps.folder || fallback.folder) || "_folder";
+    (expanded ? maps.folderExpanded || fallback.folderExpanded : maps.folder || fallback.folder) ||
+    "_folder";
   return resolveDef(id, light);
 }
 

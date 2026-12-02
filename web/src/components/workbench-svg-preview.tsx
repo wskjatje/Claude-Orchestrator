@@ -28,7 +28,11 @@ export function WorkbenchSvgPreview({
     >
       {src ? (
         <div className="workbench-media-plate max-h-full max-w-full p-4">
-          <img src={src} alt="SVG preview" className="max-h-[min(70vh,720px)] max-w-full object-contain" />
+          <img
+            src={src}
+            alt="SVG preview"
+            className="max-h-[min(70vh,720px)] max-w-full object-contain"
+          />
         </div>
       ) : (
         <p className="text-[12px] text-muted-foreground">（空 SVG）</p>

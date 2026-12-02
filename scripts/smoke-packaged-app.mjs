@@ -9,6 +9,10 @@
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
+import net from 'node:net'
+import os from 'node:os'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,8 +20,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DESKTOP = path.join(ROOT, 'desktop')
 const RELEASE = path.join(DESKTOP, 'release')
 
-const HTTP_PORT = Number(process.env.WORKBENCH_HTTP_PORT) || 18790
-const UI_PORT = Number(process.env.WORKBENCH_UI_PORT) || 5188
+const FIXTURE_FILE = 'packaged-smoke.txt'
+const FIXTURE_TEXT = 'isolated packaged workspace\n'
 
 function findApp() {
   const env = process.env.PACKAGED_APP?.trim()
@@ -38,27 +42,49 @@ function electronBin(appPath) {
   return path.join(macos, bins[0])
 }
 
-function freePort(port) {
-  const r = spawnSync('lsof', ['-tiTCP:' + port, '-sTCP:LISTEN'], { encoding: 'utf8' })
-  for (const pid of String(r.stdout || '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)) {
-    try {
-      process.kill(Number(pid), 'SIGKILL')
-    } catch {
-      /* ignore */
-    }
+async function availablePorts() {
+  const servers = [net.createServer(), net.createServer(), net.createServer()]
+  try {
+    const [httpPort, uiPort, wsPort] = await Promise.all(servers.map(async (server) => {
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      return server.address().port
+    }))
+    return { httpPort, uiPort, wsPort }
+  } finally {
+    await Promise.all(servers.map((server) => new Promise((resolve) => server.close(resolve))))
   }
 }
 
-function quitApp() {
-  spawnSync('osascript', ['-e', 'quit app "Claude Orchestrator"'], { stdio: 'ignore' })
-  spawnSync('killall', ['Claude Orchestrator'], { stdio: 'ignore' })
+function portEnv({ httpPort, uiPort, wsPort }) {
+  return {
+    WORKBENCH_HTTP_PORT: String(httpPort),
+    WORKBENCH_UI_PORT: String(uiPort),
+    WORKBENCH_WS_PORT: String(wsPort),
+  }
 }
 
-function cleanPorts() {
-  for (const p of [HTTP_PORT, UI_PORT, 18789]) freePort(p)
+function launch(bin, args, options) {
+  const child = spawn(bin, args, options)
+  child.on('error', (error) => console.error('[smoke] 子进程启动失败：', error.message))
+  return child
+}
+
+async function stopChild(child, { group = false } = {}) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return
+  const closed = new Promise((resolve) => child.once('close', resolve))
+  const signal = (name) => {
+    try {
+      if (group) process.kill(-child.pid, name)
+      else child.kill(name)
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error
+    }
+  }
+  signal('SIGTERM')
+  if (await Promise.race([closed.then(() => true), delay(2500, false, { ref: false })])) return
+  signal('SIGKILL')
+  await closed
 }
 
 function fetchText(url, timeoutMs = 3000) {
@@ -159,8 +185,6 @@ function assertBackend(appPath) {
 }
 
 function spawnPackagedNode(bin, scriptAbs, envExtra, logFd) {
-  const backend = path.dirname(path.dirname(scriptAbs)) // .../backend/server -> wrong
-  // scriptAbs = .../backend/server/index.mjs → backend root = dirname(dirname(script))
   const serverDir = path.dirname(scriptAbs)
   const backendRoot = path.dirname(serverDir)
   const nodePath = [
@@ -170,79 +194,57 @@ function spawnPackagedNode(bin, scriptAbs, envExtra, logFd) {
     .filter((p) => fs.existsSync(p))
     .join(path.delimiter)
 
-  const child = spawn(bin, [scriptAbs], {
+  return launch(bin, [scriptAbs], {
     cwd: serverDir,
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
       NODE_PATH: nodePath,
-      MCP_STARTUP_HEALTH: 'delayed',
-      CLAUDE_ORCHESTRATOR_USER_DATA: path.join(RELEASE, '.smoke-userdata'),
-      CLAUDE_ORCHESTRATOR_PROJECT_ROOT: path.join(RELEASE, '.smoke-userdata', 'project'),
+      MCP_STARTUP_HEALTH: 'defer',
       ...envExtra,
     },
     stdio: ['ignore', logFd, logFd],
   })
-  return child
 }
 
-async function smokeHeadlessServices(appPath, bin, backend, logFd) {
+async function assertServices({ httpPort, uiPort }) {
+  for (const [url, label] of [
+    [`http://127.0.0.1:${httpPort}/health`, 'Bridge /health'],
+    [`http://127.0.0.1:${uiPort}/api/health`, 'UI /api/health'],
+  ]) {
+    const health = await waitOk(url)
+    if (JSON.parse(health.body).ok !== true) throw new Error(`${label} 返回异常`)
+    console.log(`[smoke] ${label} OK`)
+  }
+  const page = await waitOk(`http://127.0.0.1:${uiPort}/`)
+  if (!/html|doctype|script/i.test(page.body)) throw new Error('UI 首页响应异常')
+  console.log('[smoke] UI 首页可访问')
+  await assertRpcChannels(uiPort)
+  const file = await postRpc(uiPort, 'workspace:readTextFile', [FIXTURE_FILE])
+  if (file.status !== 200 || file.data?.ok !== true || file.data.text !== FIXTURE_TEXT) {
+    throw new Error('打包应用无法读取隔离工作区文件')
+  }
+  console.log('[smoke] 隔离工作区文件读取正常')
+}
+
+async function smokeHeadlessServices(bin, backend, logFd, profile, workspace) {
   console.log('[smoke] 无 GUI：启动打包 Bridge + UI…')
-  cleanPorts()
-  fs.mkdirSync(path.join(RELEASE, '.smoke-userdata', 'project'), { recursive: true })
-
-  const bridge = spawnPackagedNode(bin, path.join(backend, 'server', 'index.mjs'), {
-    WORKBENCH_HTTP_PORT: String(HTTP_PORT),
-    WORKBENCH_UI_PORT: String(UI_PORT),
+  const ports = await availablePorts()
+  const env = {
+    ...portEnv(ports),
+    CLAUDE_ORCHESTRATOR_USER_DATA: profile,
+    CLAUDE_ORCHESTRATOR_PROJECT_ROOT: workspace,
+    WORKBENCH_WORKSPACE: workspace,
+  }
+  const bridge = spawnPackagedNode(bin, path.join(backend, 'server', 'index.mjs'), env, logFd)
+  const ui = spawnPackagedNode(bin, path.join(backend, 'server', 'packaged-ui-server.mjs'), {
+    ...env,
+    WEB_STATIC_DIR: path.join(backend, 'web-dist'),
   }, logFd)
-
   try {
-    const health = await waitOk(`http://127.0.0.1:${HTTP_PORT}/health`)
-    if (!/"ok"\s*:\s*true/.test(health.body)) {
-      throw new Error(`health 异常：${health.body.slice(0, 200)}`)
-    }
-    console.log('[smoke] Bridge /health OK')
-
-    const ui = spawnPackagedNode(
-      bin,
-      path.join(backend, 'server', 'packaged-ui-server.mjs'),
-      {
-        WEB_STATIC_DIR: path.join(backend, 'web-dist'),
-        WORKBENCH_UI_PORT: String(UI_PORT),
-        WORKBENCH_HTTP_PORT: String(HTTP_PORT),
-      },
-      logFd,
-    )
-
-    try {
-      const uiHealth = await waitOk(`http://127.0.0.1:${UI_PORT}/api/health`)
-      if (!/"ok"\s*:\s*true/.test(uiHealth.body)) {
-        throw new Error(`ui health 异常：${uiHealth.body.slice(0, 200)}`)
-      }
-      console.log('[smoke] UI /api/health OK')
-
-      const page = await waitOk(`http://127.0.0.1:${UI_PORT}/`)
-      if (!/html|doctype|script/i.test(page.body)) {
-        throw new Error(`UI 首页异常：${page.body.slice(0, 120)}`)
-      }
-      console.log('[smoke] UI / 可访问 OK')
-
-      await assertRpcChannels(UI_PORT)
-    } finally {
-      try {
-        ui.kill('SIGTERM')
-      } catch {
-        /* ignore */
-      }
-    }
+    await assertServices(ports)
   } finally {
-    try {
-      bridge.kill('SIGTERM')
-    } catch {
-      /* ignore */
-    }
-    await new Promise((r) => setTimeout(r, 400))
-    cleanPorts()
+    await Promise.all([stopChild(ui), stopChild(bridge)])
   }
 }
 
@@ -294,61 +296,47 @@ async function assertRpcChannels(uiPort) {
   ]) {
     const args = channel === 'ollama:listModels' ? ['http://127.0.0.1:11434'] : []
     const r = await postRpc(uiPort, channel, args)
-    if (r.status < 200 || r.status >= 500) {
+    if (r.status !== 200 || !r.data || typeof r.data !== 'object') {
       throw new Error(`RPC ${channel} HTTP ${r.status}`)
     }
-    // ollama 未运行时 ok:false 可接受；通道必须可达
-    if (channel !== 'ollama:listModels' && r.data && r.data.ok === false && r.data.error) {
-      // chat-settings / cloud-providers 应可读
-      if (channel === 'chat-settings:get') {
-        throw new Error(`RPC ${channel} 失败：${r.data.error}`)
-      }
+    // 没有运行 Ollama 时允许返回业务错误，但 RPC 本身必须有有效响应。
+    if (channel !== 'ollama:listModels' && r.data.ok === false) {
+      throw new Error(`RPC ${channel} 失败：${r.data.error || '返回失败状态'}`)
     }
     console.log(`[smoke] RPC ${channel} OK (HTTP ${r.status})`)
   }
 }
 
-async function smokeGui(appPath, bin, logFd) {
-  console.log('[smoke] GUI：启动完整应用（清除 ELECTRON_RUN_AS_NODE）…')
-  quitApp()
-  cleanPorts()
-  await new Promise((r) => setTimeout(r, 400))
+async function waitForGuiPorts(child, logPath, offset) {
+  for (let i = 0; i < 180; i++) {
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`GUI 在启动阶段退出：${child.signalCode || child.exitCode}`)
+    }
+    const log = fs.readFileSync(logPath).subarray(offset).toString('utf8')
+    const bridge = log.match(/\[bridge\] HTTP RPC http:\/\/127\.0\.0\.1:(\d+)/)
+    const ui = log.match(/\[ui\] http:\/\/127\.0\.0\.1:(\d+)/)
+    if (bridge && ui) return { httpPort: Number(bridge[1]), uiPort: Number(ui[1]) }
+    await delay(250)
+  }
+  throw new Error('未获取到 GUI 实际启动的 Bridge 与 UI 端口')
+}
 
-  const env = { ...process.env }
+async function smokeGui(bin, logFd, logPath, profile, workspace) {
+  console.log('[smoke] GUI：使用独立用户数据目录启动完整应用…')
+  const preferredPorts = await availablePorts()
+  const env = { ...process.env, ...portEnv(preferredPorts), WORKBENCH_WORKSPACE: workspace }
   delete env.ELECTRON_RUN_AS_NODE
-
-  const child = spawn(bin, [], {
+  const offset = fs.fstatSync(logFd).size
+  const child = launch(bin, [`--user-data-dir=${profile}`], {
     env,
     stdio: ['ignore', logFd, logFd],
     detached: true,
   })
-  child.unref()
-
   try {
-    const health = await waitOk(`http://127.0.0.1:${HTTP_PORT}/health`, 100, 300)
-    if (!/"ok"\s*:\s*true/.test(health.body)) {
-      throw new Error(`GUI health 异常：${health.body.slice(0, 200)}`)
-    }
-    console.log('[smoke] GUI Bridge /health OK')
-    const uiHealth = await waitOk(`http://127.0.0.1:${UI_PORT}/api/health`, 60, 300)
-    if (!/"ok"\s*:\s*true/.test(uiHealth.body)) {
-      throw new Error(`GUI ui health 异常：${uiHealth.body.slice(0, 200)}`)
-    }
-    console.log('[smoke] GUI UI /api/health OK')
-    const page = await waitOk(`http://127.0.0.1:${UI_PORT}/`)
-    if (!/html|doctype|script/i.test(page.body)) {
-      throw new Error(`GUI UI 首页异常：${page.body.slice(0, 120)}`)
-    }
-    console.log('[smoke] GUI UI / 可访问 OK')
+    const ports = await waitForGuiPorts(child, logPath, offset)
+    await assertServices(ports)
   } finally {
-    quitApp()
-    try {
-      child.kill('SIGKILL')
-    } catch {
-      /* ignore */
-    }
-    await new Promise((r) => setTimeout(r, 800))
-    cleanPorts()
+    await stopChild(child, { group: true })
   }
 }
 
@@ -358,21 +346,23 @@ if (!appPath) {
   process.exit(1)
 }
 
-const logPath = path.join(RELEASE, 'smoke-packaged.log')
+fs.mkdirSync(RELEASE, { recursive: true })
+const logPath = path.resolve(process.env.PACKAGED_SMOKE_LOG || path.join(RELEASE, 'smoke-packaged.log'))
 const logFd = fs.openSync(logPath, 'w')
+const scope = fs.mkdtempSync(path.join(os.tmpdir(), 'workbench-packaged-smoke-'))
+const workspace = path.join(scope, 'workspace')
 
 try {
   console.log(`[smoke] ${appPath}`)
   assertAsar(appPath)
   const backend = assertBackend(appPath)
   const bin = electronBin(appPath)
-  spawnSync('xattr', ['-cr', appPath], { stdio: 'ignore' })
-
-  await smokeHeadlessServices(appPath, bin, backend, logFd)
-  await smokeGui(appPath, bin, logFd)
+  fs.mkdirSync(workspace)
+  fs.writeFileSync(path.join(workspace, FIXTURE_FILE), FIXTURE_TEXT)
+  await smokeHeadlessServices(bin, backend, logFd, path.join(scope, 'headless'), workspace)
+  await smokeGui(bin, logFd, logPath, path.join(scope, 'gui'), workspace)
 
   console.log('[smoke] 打包应用启动与浏览器可达性校验通过 ✓')
-  process.exit(0)
 } catch (err) {
   console.error('[smoke] 失败：', err instanceof Error ? err.message : err)
   try {
@@ -381,13 +371,8 @@ try {
   } catch {
     /* ignore */
   }
-  quitApp()
-  cleanPorts()
-  process.exit(1)
+  process.exitCode = 1
 } finally {
-  try {
-    fs.closeSync(logFd)
-  } catch {
-    /* ignore */
-  }
+  fs.closeSync(logFd)
+  fs.rmSync(scope, { recursive: true, force: true, maxRetries: 3 })
 }

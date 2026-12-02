@@ -3,7 +3,7 @@ import { RefreshCw } from "lucide-react";
 import { PageBanner } from "@/components/page-layout";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
-import { useHasDesktop } from "@/hooks/use-desktop-ready";
+import { useHasDesktop } from "@/hooks/desktop-ready";
 
 type HookSummary = {
   event: string;
@@ -97,7 +97,9 @@ export function ClaudeHooksPanel({ compact = false }: { compact?: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className={cn("min-w-0 text-muted-foreground", compact ? "text-[11.5px]" : "text-[12px]")}>
+        <div
+          className={cn("min-w-0 text-muted-foreground", compact ? "text-[11.5px]" : "text-[12px]")}
+        >
           <p>
             {compact
               ? "只读查看本机 Hooks。"
@@ -129,21 +131,31 @@ export function ClaudeHooksPanel({ compact = false }: { compact?: boolean }) {
       </div>
 
       {settingsHooksErr && (
-        <PageBanner className="border-destructive/30 bg-destructive/10 text-destructive">{settingsHooksErr}</PageBanner>
+        <PageBanner className="border-destructive/30 bg-destructive/10 text-destructive">
+          {settingsHooksErr}
+        </PageBanner>
       )}
       {settingsMissing && !settingsHooksErr && (
         <PageBanner>尚未配置 Hooks，或配置文件中没有 hooks 字段。</PageBanner>
       )}
 
       {hookSummaries.length > 0 && (
-        <div className={cn("grid gap-2", compact ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2")}>
+        <div
+          className={cn("grid gap-2", compact ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2")}
+        >
           {hookSummaries.map((h) => (
             <div key={h.event} className="rounded-lg border border-border bg-surface px-3 py-2">
               <div className="font-mono text-[11.5px] font-semibold text-primary">{h.event}</div>
-              <div className="mt-0.5 text-[10.5px] text-muted-foreground">{h.matcherCount} 组 matcher</div>
+              <div className="mt-0.5 text-[10.5px] text-muted-foreground">
+                {h.matcherCount} 组 matcher
+              </div>
               {!compact &&
                 h.sampleCommands.map((c, i) => (
-                  <div key={i} className="mt-1 truncate font-mono text-[10px] text-foreground/80" title={c}>
+                  <div
+                    key={i}
+                    className="mt-1 truncate font-mono text-[10px] text-foreground/80"
+                    title={c}
+                  >
                     {c}
                   </div>
                 ))}
@@ -154,7 +166,9 @@ export function ClaudeHooksPanel({ compact = false }: { compact?: boolean }) {
 
       {!settingsHooksErr && !settingsMissing && settingsHooksJson !== null && (
         <details className="rounded-lg border border-border bg-surface-elevated/40">
-          <summary className="cursor-pointer px-3 py-2 text-[12px] font-medium">原始 hooks JSON</summary>
+          <summary className="cursor-pointer px-3 py-2 text-[12px] font-medium">
+            原始 hooks JSON
+          </summary>
           <pre className="max-h-[min(320px,40vh)] overflow-auto whitespace-pre-wrap break-words border-t border-border p-3 font-mono text-[11px] leading-relaxed">
             {settingsHooksJson}
           </pre>
@@ -166,7 +180,10 @@ export function ClaudeHooksPanel({ compact = false }: { compact?: boolean }) {
           <div className="mb-2 text-[12px] font-medium text-foreground">常见事件参考</div>
           <ul className="grid gap-1.5 sm:grid-cols-2">
             {HOOK_EVENT_REF.map((ev) => (
-              <li key={ev.id} className="rounded-md border border-border/60 bg-surface px-2.5 py-1.5 text-[11px]">
+              <li
+                key={ev.id}
+                className="rounded-md border border-border/60 bg-surface px-2.5 py-1.5 text-[11px]"
+              >
                 <code className="text-primary">{ev.id}</code>
                 <span className="text-muted-foreground"> — {ev.desc}</span>
               </li>

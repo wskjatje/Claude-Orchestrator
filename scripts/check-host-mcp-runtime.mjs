@@ -4,6 +4,7 @@ import path from 'node:path'
 import {
   toHostMcpCallName,
   isHostMcpMutationTool,
+  resolveHostMcpScope,
 } from '../server/host-mcp-runtime.mjs'
 
 assert.equal(toHostMcpCallName('filesystem__read_file'), 'mcp__filesystem__read_file')
@@ -29,5 +30,17 @@ assert.match(bridge, /allowedMcpServers/)
 assert.match(send, /mcpIntentText: turnPolicy\.resumePendingAgentWork/)
 assert.doesNotMatch(send, /assertMcpHealthForTurn/, '普通内置 IDE 编辑不依赖 MCP 健康快照')
 assert.doesNotMatch(send, /wantsUnifiedAgentLoop\s*&&\s*!blockHostWhenMcpEnabled/)
+
+assert.deepEqual(
+  resolveHostMcpScope({
+    requestedServers: [],
+    userLine: '请使用 memory MCP 完成任务',
+  }).servers,
+  [],
+  'empty allowlist must not expand from NL「使用 MCP」',
+)
+
+const cadBridge = fs.readFileSync(path.join(root, 'server/cad-bridge.cjs'), 'utf8')
+assert.match(cadBridge, /mcpIntentText: ''/, 'chain step clears mcpIntentText')
 
 console.log('check-host-mcp-runtime: ok')

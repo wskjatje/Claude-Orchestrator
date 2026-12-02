@@ -1,5 +1,6 @@
 import { Sun, Moon, Monitor } from "lucide-react";
-import { useTheme, type ThemeMode } from "@/hooks/use-theme";
+import { type ThemeMode } from "@/hooks/use-theme";
+import { useTheme } from "@/hooks/theme";
 import { cn } from "@/lib/utils";
 
 const opts: { value: ThemeMode; icon: typeof Sun; label: string }[] = [
@@ -23,7 +24,9 @@ export function ThemeToggle() {
             aria-label={o.label}
             className={cn(
               "flex h-6 w-6 items-center justify-center rounded-full transition",
-              active ? "bg-primary-soft text-primary shadow-xs" : "text-muted-foreground hover:text-foreground",
+              active
+                ? "bg-primary-soft text-primary shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             <Icon className="h-3 w-3" />

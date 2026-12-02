@@ -80,7 +80,12 @@ export async function normalizePendingImageFiles(
 }
 
 /** 批量插入 [Image #N] token（旧版兼容，已不再插入文本标记） */
-export function insertImageChipTokens(text: string, startIndex: number, count: number, cursor: number): string {
+export function insertImageChipTokens(
+  text: string,
+  startIndex: number,
+  count: number,
+  cursor: number,
+): string {
   let next = text;
   let pos = cursor;
   for (let i = 0; i < count; i++) {

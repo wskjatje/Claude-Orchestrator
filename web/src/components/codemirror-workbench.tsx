@@ -5,8 +5,8 @@ import { lintGutter } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
 import { keymap } from "@codemirror/view";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
-import { useTheme } from "@/hooks/use-theme";
-import { useWorkbenchProblemsOptional } from "@/contexts/workbench-problems-context";
+import { useTheme } from "@/hooks/theme";
+import { useWorkbenchProblemsOptional } from "@/contexts/use-workbench-problems";
 import { codemirrorExtensionsForPath } from "@/lib/codemirror-lang";
 import { editorThemeForFile } from "@/lib/codemirror-editor-theme";
 import { isMarkdownPath } from "@/lib/editor-file-kind";
@@ -32,7 +32,7 @@ import { setEditorSelectionSnapshot } from "@/lib/editor-selection-snapshot";
 import { setActiveEditorRelPath } from "@/lib/active-editor-path";
 import { getUiPrefsCache, getUiPrefsEpoch, subscribeUiPrefs } from "@/lib/ui-prefs";
 import { cn } from "@/lib/utils";
-import { useWorkbenchComposerBridgeOptional } from "@/contexts/workbench-composer-bridge-context";
+import { useWorkbenchComposerBridgeOptional } from "@/contexts/use-workbench-composer-bridge";
 import { setWorkbenchInteractionMode } from "@/lib/workbench-interaction-mode";
 
 type SelectionFab = {
@@ -44,6 +44,7 @@ type SelectionFab = {
 };
 
 type Props = {
+  onSaveProposal?: (content: string, expectedDraft: string) => Promise<boolean>;
   value: string;
   relPath: string;
   readOnly?: boolean;
@@ -54,6 +55,7 @@ type Props = {
 };
 
 export function CodemirrorWorkbench({
+  onSaveProposal,
   value,
   relPath,
   readOnly,
@@ -75,7 +77,8 @@ export function CodemirrorWorkbench({
   const [menuState, setMenuState] = useState<EditorContextMenuState>(null);
   const [inlineEditOpen, setInlineEditOpen] = useState(false);
   const [selectionFab, setSelectionFab] = useState<SelectionFab | null>(null);
-  const contentSampleRef = useRef("");
+  const [languageSample, setLanguageSample] = useState(() => value.slice(0, 4096));
+  const lastFileRef = useRef(relPath);
   const pendingRetryCancelRef = useRef<(() => void) | null>(null);
   const readFileRef = useRef(readWorkspaceFile);
   const onOpenFileRef = useRef(onOpenFile);
@@ -145,20 +148,22 @@ export function CodemirrorWorkbench({
   useEffect(() => {
     closeMenu();
     setSelectionFab(null);
-    contentSampleRef.current = value.slice(0, 4096);
   }, [relPath, closeMenu]);
+
+  useEffect(() => {
+    if (lastFileRef.current === relPath) return;
+    lastFileRef.current = relPath;
+    setLanguageSample(value.slice(0, 4096));
+  }, [relPath, value]);
 
   useEffect(() => {
     setActiveEditorRelPath(relPath);
   }, [relPath]);
 
-  const themeExt = useMemo(
-    () => editorThemeForFile(relPath, isDark),
-    [relPath, isDark],
-  );
+  const themeExt = useMemo(() => editorThemeForFile(relPath, isDark), [relPath, isDark]);
 
   const extensions = useMemo(() => {
-    const langExts = codemirrorExtensionsForPath(relPath, readOnly, contentSampleRef.current);
+    const langExts = codemirrorExtensionsForPath(relPath, readOnly, languageSample);
     return [
       ...langExts,
       ...editorIdeExtensions,
@@ -256,20 +261,21 @@ export function CodemirrorWorkbench({
         },
         ".cm-lintRange-error": {
           backgroundImage:
-            "url('data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"6\" height=\"3\"><path d=\"m0 3 l2 -2 l1 0 l2 2 l1 0\" stroke=\"%23f14c4c\" fill=\"none\" stroke-width=\"1.2\"/></svg>')",
+            'url(\'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="6" height="3"><path d="m0 3 l2 -2 l1 0 l2 2 l1 0" stroke="%23f14c4c" fill="none" stroke-width="1.2"/></svg>\')',
           backgroundRepeat: "repeat-x",
           backgroundPosition: "left bottom",
         },
         ".cm-lintRange-warning": {
           backgroundImage:
-            "url('data:image/svg+xml,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"6\" height=\"3\"><path d=\"m0 3 l2 -2 l1 0 l2 2 l1 0\" stroke=\"%23cca700\" fill=\"none\" stroke-width=\"1.2\"/></svg>')",
+            'url(\'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="6" height="3"><path d="m0 3 l2 -2 l1 0 l2 2 l1 0" stroke="%23cca700" fill="none" stroke-width="1.2"/></svg>\')',
           backgroundRepeat: "repeat-x",
           backgroundPosition: "left bottom",
         },
       }),
     ];
-    // prefsEpoch：幽灵/补全偏好变更时重建扩展
-  }, [relPath, readOnly, isDark, isMd, getProblems, prefsEpoch, scmCtrl, agentCtrl]);
+    // 编辑器偏好来自外部缓存，变化后需要重新配置补全扩展。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [relPath, readOnly, isMd, getProblems, prefsEpoch, scmCtrl, agentCtrl, languageSample]);
 
   const tryPendingGoto = useCallback(() => {
     const view = viewRef.current;
@@ -396,6 +402,7 @@ export function CodemirrorWorkbench({
       ) : null}
       <CodemirrorInlineEditDialog
         open={inlineEditOpen}
+        onSaveProposal={onSaveProposal}
         view={viewRef.current}
         relPath={relPath}
         onClose={() => setInlineEditOpen(false)}

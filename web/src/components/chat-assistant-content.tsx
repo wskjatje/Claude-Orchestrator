@@ -7,19 +7,15 @@ import type { ChatFileEditActionResult } from "@/components/chat-file-edit-card"
 import { ChatDockCollapsible } from "@/components/chat-dock-collapsible";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import { ChatThoughtBlock } from "@/components/chat-thought-block";
+import { ChatEditedFileRow, ChatToolActivityGroup } from "@/components/chat-tool-activity";
 import {
-  ChatEditedFileRow,
-  ChatToolActivityGroup,
   friendlyToolFailure,
   isFileEditTool,
   type ToolActivityItem,
-} from "@/components/chat-tool-activity";
-import { useWorkbenchWorkspaceOptional } from "@/contexts/workbench-workspace-context";
+} from "@/lib/chat-tool-activity";
+import { useWorkbenchWorkspaceOptional } from "@/contexts/use-workbench-workspace";
 import { getWorkbenchInteractionMode } from "@/lib/workbench-interaction-mode";
-import {
-  applyPendingWorkspaceWrite,
-  collapseAcceptedWorkspaceWriteForHistory,
-} from "@/lib/assistant-reply";
+import { collapseAcceptedWorkspaceWriteForHistory } from "@/lib/assistant-reply";
 import { parseAssistantContent, type AssistantBlock } from "@/lib/chat-assistant-parse";
 import { getDesktop } from "@/lib/desktop-api";
 import { clearRejectedWorkspaceWrite, rejectWorkspaceWrite } from "@/lib/rejected-workspace-writes";
@@ -57,11 +53,16 @@ import type { AgentTurnMeta } from "@/lib/agent-turn-meta";
 import {
   peekWorkspaceWriteCheckpoint,
   stashWorkspaceWriteCheckpoint,
-  takeWorkspaceWriteCheckpoint,
+  restoreWorkspaceWriteCheckpoint,
 } from "@/lib/workspace-write-checkpoint";
 import { applyUnifiedDiff } from "@/lib/apply-unified-diff";
-import { resolveWorkspaceEditContent } from "@/lib/resolve-workspace-edit-content";
-import { isPlanDocumentPath, requestPlanBuild, requestSavedPlanBuild, requestTaskResume } from "@/lib/plan-build-request";
+import { applyWorkspaceEdits } from "@/lib/resolve-workspace-edit-content";
+import {
+  isPlanDocumentPath,
+  requestPlanBuild,
+  requestSavedPlanBuild,
+  requestTaskResume,
+} from "@/lib/plan-build-request";
 import { ComposerTurnFooterPanel } from "@/components/composer-turn-footer-panel";
 
 function sanitizeThoughtForUnit(body: string): string {
@@ -101,7 +102,7 @@ function DockTerminalOutputBlock({
       ) : trimmed ? (
         <ChatDockCollapsible lineCount={lineCount} bodyClassName="chat-terminal-output-body">
           <pre className="workbench-code m-0 whitespace-pre-wrap break-words">{trimmed}</pre>
-      </ChatDockCollapsible>
+        </ChatDockCollapsible>
       ) : null}
       {/* Cursor：成功不挂状态条；失败把真实错误收成一行红字，完整输出仍在正文 */}
       {failed ? (
@@ -201,8 +202,7 @@ function groupAgentTurnUnits(
       if (usedPaths.has(norm)) continue;
       usedPaths.add(norm);
       const edit =
-        takeEditForPath(one, pool, used) ??
-        summaryEditForPath(one, seq, { applied: agentMode });
+        takeEditForPath(one, pool, used) ?? summaryEditForPath(one, seq, { applied: agentMode });
       const pendingWrite =
         !edit.summaryOnly &&
         edit.writeContent != null &&
@@ -309,15 +309,16 @@ function groupAgentTurnUnits(
     }
   }
   flushTools();
-  if (progressNotes.length) out.push({ kind: "thought", title: "Thought", body: progressNotes.join("\n\n") });
+  if (progressNotes.length)
+    out.push({ kind: "thought", title: "Thought", body: progressNotes.join("\n\n") });
 
   for (const edit of edits) {
     const norm = edit.path.replace(/\\/g, "/").replace(/^\.\//, "");
     if (used.has(edit.id) || usedPaths.has(norm)) continue;
-      used.add(edit.id);
+    used.add(edit.id);
     usedPaths.add(norm);
-      out.push({ kind: "file-edit", edit });
-    }
+    out.push({ kind: "file-edit", edit });
+  }
 
   const pendingEdits = edits.filter(
     (e) => (e.status === "pending" || e.status == null) && e.writeContent != null,
@@ -422,7 +423,14 @@ async function enrichEditsAgainstDisk(edits: ChatFileEdit[]): Promise<ChatFileEd
     base = await Promise.all(
       base.map(async (edit) => {
         if (hasRealPreview(edit)) return edit;
-        if (!(edit.summaryOnly || edit.status === "applied" || edit.source === "summary" || edit.source === "cli")) {
+        if (
+          !(
+            edit.summaryOnly ||
+            edit.status === "applied" ||
+            edit.source === "summary" ||
+            edit.source === "cli"
+          )
+        ) {
           return edit;
         }
         const before = peekWorkspaceWriteCheckpoint(edit.path);
@@ -468,7 +476,12 @@ async function enrichEditsAgainstDisk(edits: ChatFileEdit[]): Promise<ChatFileEd
     ].slice(0, 40);
     try {
       const r = await api.workspaceGetGitDiffPaths({ paths: pathList });
-      if (r?.ok && r.diff && !String(r.diff).includes("无差异") && !String(r.diff).includes("无文件内容")) {
+      if (
+        r?.ok &&
+        r.diff &&
+        !String(r.diff).includes("无差异") &&
+        !String(r.diff).includes("无文件内容")
+      ) {
         const seq = { n: 50_000 };
         const fromGit = editsPreviewFromUnifiedDiff(String(r.diff), seq);
         const byPath = new Map(fromGit.map((e) => [e.path.replace(/\\/g, "/"), e]));
@@ -538,7 +551,14 @@ async function enrichEditsAgainstDisk(edits: ChatFileEdit[]): Promise<ChatFileEd
     base = await Promise.all(
       base.map(async (edit) => {
         if (hasRealPreview(edit)) return edit;
-        if (!(edit.summaryOnly || edit.status === "applied" || edit.source === "summary" || edit.source === "cli")) {
+        if (
+          !(
+            edit.summaryOnly ||
+            edit.status === "applied" ||
+            edit.source === "summary" ||
+            edit.source === "cli"
+          )
+        ) {
           return edit;
         }
         try {
@@ -577,7 +597,6 @@ async function enrichEditsAgainstDisk(edits: ChatFileEdit[]): Promise<ChatFileEd
   return base;
 }
 
-
 function useFileEditActions(opts: {
   content: string;
   edits: ChatFileEdit[];
@@ -588,52 +607,68 @@ function useFileEditActions(opts: {
   onUnrejectedPaths?: (paths: string[]) => void;
 }) {
   const ws = useWorkbenchWorkspaceOptional();
-  const { content, edits, filePatches, checkpointId, onContentPatch, onRejectedPaths, onUnrejectedPaths } =
-    opts;
+  const {
+    content,
+    edits,
+    filePatches,
+    checkpointId,
+    onContentPatch,
+    onRejectedPaths,
+    onUnrejectedPaths,
+  } = opts;
   const [bulkBusy, setBulkBusy] = useState(false);
 
-  const applyOne = useCallback(async (edit: ChatFileEdit): Promise<boolean> => {
-    const api = getDesktop();
-    if (!api) {
-      toast.error("无法写入");
-      return false;
-    }
-    if (edit.writeContent == null && !edit.diffBody) {
-      toast.error("无法写入");
-      return false;
-    }
-    const resolved = await resolveWorkspaceEditContent({
-      path: edit.path,
-      content: edit.writeContent || edit.diffBody || "",
-      source: edit.source,
-      diffBody: edit.diffBody,
-      readFile: api.readWorkspaceTextFile
-        ? (p) => api.readWorkspaceTextFile!(p)
-        : undefined,
-    });
-    if (!resolved.ok) {
-      toast.error(resolved.error);
-      return false;
-    }
-    stashWorkspaceWriteCheckpoint(edit.path, resolved.previous);
-    const r = await applyPendingWorkspaceWrite(api, {
-      path: edit.path,
-      content: resolved.text,
-    });
-    if (!r.ok) {
-      toast.error(r.error || "写入失败");
-      return false;
-    }
-    clearRejectedWorkspaceWrite(edit.path, edit.diffBody || edit.writeContent || "");
-    return true;
-  }, []);
+  const workspaceRoot = ws?.workspaceRoot;
+  const applyEdits = useCallback(
+    async (selected: ChatFileEdit[]): Promise<boolean> => {
+      const api = getDesktop();
+      if (
+        !api ||
+        !workspaceRoot ||
+        selected.some((edit) => edit.writeContent == null && !edit.diffBody)
+      ) {
+        toast.error("无法写入：当前项目或待确认内容不可用。");
+        return false;
+      }
+      try {
+        const result = await applyWorkspaceEdits(
+          api,
+          workspaceRoot,
+          selected.map((edit) => ({
+            path: edit.path,
+            content: edit.writeContent ?? edit.diffBody ?? "",
+            source: edit.source,
+            diffBody: edit.diffBody,
+          })),
+        );
+        if (!result.ok) {
+          toast.error(result.error);
+          return false;
+        }
+        for (const patch of result.patches) {
+          if (patch.checkpointBefore !== undefined) {
+            stashWorkspaceWriteCheckpoint(patch.path, patch.checkpointBefore, workspaceRoot, patch);
+          }
+        }
+        for (const edit of selected) {
+          clearRejectedWorkspaceWrite(edit.path, edit.diffBody || edit.writeContent || "");
+        }
+        return true;
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "写入失败");
+        return false;
+      }
+    },
+    [workspaceRoot],
+  );
 
   const onApply = useCallback(
     async (edit: ChatFileEdit): Promise<ChatFileEditActionResult> => {
-      const ok = await applyOne(edit);
+      const ok = await applyEdits([edit]);
       if (!ok) return false;
       const next = collapseAcceptedWorkspaceWriteForHistory(content, edit.path);
-      if (next !== content && onContentPatch) await onContentPatch(next.replace(/\n{3,}/g, "\n\n").trim());
+      if (next !== content && onContentPatch)
+        await onContentPatch(next.replace(/\n{3,}/g, "\n\n").trim());
       void ws?.refreshFiles?.();
       void ws?.refreshDiff?.();
       // Plan Accept：对齐 Cursor——挂方案底栏；Plan 模式再打开文件供审阅后 Build
@@ -648,7 +683,7 @@ function useFileEditActions(opts: {
       }
       return true;
     },
-    [applyOne, content, onContentPatch, ws],
+    [applyEdits, content, onContentPatch, ws],
   );
 
   const onReject = useCallback(
@@ -676,22 +711,17 @@ function useFileEditActions(opts: {
   const onApplyAll = useCallback(async () => {
     const pending = edits.filter(
       (e) =>
-        !e.summaryOnly &&
-        (e.status === "pending" || e.status == null) &&
-        e.writeContent != null,
+        !e.summaryOnly && (e.status === "pending" || e.status == null) && e.writeContent != null,
     );
     if (!pending.length) return;
     setBulkBusy(true);
     try {
-      let text = content;
-      const writtenPaths: string[] = [];
-      for (const edit of pending) {
-        const ok = await applyOne(edit);
-        if (ok) {
-          text = collapseAcceptedWorkspaceWriteForHistory(text, edit.path);
-          writtenPaths.push(edit.path);
-        }
-      }
+      if (!(await applyEdits(pending))) return;
+      const writtenPaths = pending.map((edit) => edit.path);
+      const text = writtenPaths.reduce(
+        (current, path) => collapseAcceptedWorkspaceWriteForHistory(current, path),
+        content,
+      );
       if (writtenPaths.length && onContentPatch) await onContentPatch(text);
       if (writtenPaths.length) {
         toastWorkspaceWriteSuccess("", {
@@ -703,14 +733,12 @@ function useFileEditActions(opts: {
     } finally {
       setBulkBusy(false);
     }
-  }, [edits, content, applyOne, onContentPatch, ws]);
+  }, [edits, content, applyEdits, onContentPatch, ws]);
 
   const onRejectAll = useCallback(async () => {
     const pending = edits.filter(
       (e) =>
-        !e.summaryOnly &&
-        (e.status === "pending" || e.status == null) &&
-        e.writeContent != null,
+        !e.summaryOnly && (e.status === "pending" || e.status == null) && e.writeContent != null,
     );
     const paths: string[] = [];
     for (const edit of pending) {
@@ -738,13 +766,14 @@ function useFileEditActions(opts: {
         first?.kind === "add"
           ? first.newLine
           : first?.kind === "del"
-            ? first.oldLine ?? first.newLine
+            ? (first.oldLine ?? first.newLine)
             : undefined;
       if (gotoLine != null && gotoLine > 0) {
         setPendingLineGoto(path, gotoLine, 1);
       }
       try {
-        if (ws?.openFile) await ws.openFile(path, gotoLine ? { line: gotoLine, column: 1 } : undefined);
+        if (ws?.openFile)
+          await ws.openFile(path, gotoLine ? { line: gotoLine, column: 1 } : undefined);
         else requestOpenWorkbenchFile(path);
       } catch {
         requestOpenWorkbenchFile(path);
@@ -776,52 +805,40 @@ function useFileEditActions(opts: {
           return false;
         }
       }
-      // Cursor 对齐：Undo 仅还原写前快照；禁止默默 git discard 误伤同文件其它脏改动
-      let snap = takeWorkspaceWriteCheckpoint(edit.path);
-      if (snap === undefined && filePatches?.length) {
-        const hit = filePatches.find(
-          (p) => p.path.replace(/\\/g, "/") === edit.path.replace(/\\/g, "/"),
-        );
-        if (hit && hit.before !== undefined && hit.beforeTruncated !== true) {
-          snap = hit.before;
-        }
-      }
-      if (snap === undefined) {
-        toast.error("无法精确撤销：缺少写前快照（请用 Git 自行还原）");
-        return false;
-      }
-      if (!api?.workspaceApplyWriteFence) {
-        toast.error("无法撤销");
+      if (!api || !workspaceRoot) {
+        toast.error("无法撤销：当前工作区不可用");
         return false;
       }
       try {
-        if (snap === "") {
-          // 本轮新建：仅当仍无 HEAD 跟踪时 discard；否则写回空内容不安全 → 硬提示
-          if (api.workspaceGitDiscardFile) {
-            const d = await api.workspaceGitDiscardFile({ path: edit.path });
-            if (d.ok) {
-              void ws?.refreshFiles?.();
-              void ws?.refreshDiff?.();
-              return true;
-            }
-          }
-          toast.error("无法撤销新建文件：请手动删除或用 Git 还原");
-          return false;
-        }
-        const r = await api.workspaceApplyWriteFence([{ path: edit.path, content: snap }]);
-        if (r?.written?.length) {
+        const hit = filePatches?.find(
+          (patch) => patch.path.replace(/\\/g, "/") === edit.path.replace(/\\/g, "/"),
+        );
+        const fallback =
+          hit?.before !== undefined &&
+          hit.after !== undefined &&
+          !hit.beforeTruncated &&
+          !hit.afterTruncated
+            ? { before: hit.before, after: hit.after, isNewFile: hit.isNewFile }
+            : undefined;
+        const result = await restoreWorkspaceWriteCheckpoint(
+          api,
+          workspaceRoot,
+          edit.path,
+          fallback,
+        );
+        if (result.ok) {
           void ws?.refreshFiles?.();
           void ws?.refreshDiff?.();
           return true;
         }
-        toast.error(r?.error || "撤销写回失败");
+        toast.error(result.error || "撤销写回失败");
         return false;
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "撤销失败");
         return false;
       }
     },
-    [ws, filePatches, checkpointId],
+    [ws, filePatches, checkpointId, workspaceRoot],
   );
 
   const onBuildFromPlan = useCallback(
@@ -888,7 +905,10 @@ function DockAssistantContent({
           if (agentMode) return null;
           const n = u.edits.length;
           return (
-            <div key={`bulk:${i}`} className="chat-file-edit-bulk flex flex-wrap items-center gap-1.5 px-1 py-1">
+            <div
+              key={`bulk:${i}`}
+              className="chat-file-edit-bulk flex flex-wrap items-center gap-1.5 px-1 py-1"
+            >
               <span className="text-[12px] text-muted-foreground">{n} 个待应用</span>
               <button
                 type="button"
@@ -959,16 +979,12 @@ function DockAssistantContent({
                 removed={e.removed}
                 created={e.isNewFile}
                 onOpen={() => void actions.onOpen?.(e)}
-                onBuildFromPlan={
-                  showBuild ? () => void actions.onBuildFromPlan?.(e) : undefined
-                }
+                onBuildFromPlan={showBuild ? () => void actions.onBuildFromPlan?.(e) : undefined}
               />
             );
           }
           if (!hasDiff && siblingHasDiff) return null;
-          return (
-            <ChatFileEditCard key={e.id} edit={e} variant="dock" actions={actions} />
-          );
+          return <ChatFileEditCard key={e.id} edit={e} variant="dock" actions={actions} />;
         }
         return null;
       })}
@@ -1016,7 +1032,9 @@ function AgentTodoProgress({
           {current ? (
             <div className="chat-agent-plan-current">
               <span className="chat-agent-plan-pulse" aria-hidden="true" />
-              <span>{paused ? "中断时的任务" : "当前任务"} · {current.title}</span>
+              <span>
+                {paused ? "中断时的任务" : "当前任务"} · {current.title}
+              </span>
             </div>
           ) : null}
           <div className="chat-agent-plan-items">
@@ -1026,8 +1044,13 @@ function AgentTodoProgress({
                 className="chat-agent-plan-item"
                 data-status={item.status}
                 title={
-                  item.status === "completed" ? "已完成" : item.status === "in_progress"
-                    ? paused ? "待继续" : "进行中" : "待处理"
+                  item.status === "completed"
+                    ? "已完成"
+                    : item.status === "in_progress"
+                      ? paused
+                        ? "待继续"
+                        : "进行中"
+                      : "待处理"
                 }
               >
                 <span className="chat-agent-plan-mark" aria-hidden="true">
@@ -1048,15 +1071,22 @@ function SavedAgentProposal({ proposal }: { proposal: NonNullable<AgentTurnMeta[
     <section className="chat-agent-plan" aria-label="待审阅方案">
       <div className="chat-agent-plan-head">
         <strong className="chat-agent-plan-title break-words min-w-0">{proposal.objective}</strong>
-        <button type="button" className="rounded border px-2 py-1 text-xs whitespace-nowrap"
-          onClick={() => requestSavedPlanBuild(proposal)}>执行此方案</button>
+        <button
+          type="button"
+          className="rounded border px-2 py-1 text-xs whitespace-nowrap"
+          onClick={() => requestSavedPlanBuild(proposal)}
+        >
+          执行此方案
+        </button>
       </div>
       <ol className="list-decimal space-y-2 pl-7 pr-3 pb-3 text-sm">
         {proposal.steps.map((step) => (
           <li key={step.id}>
             <div>{step.title}</div>
             <div className="text-muted-foreground">验收 · {step.acceptance}</div>
-            {step.evidencePaths.length ? <small className="break-all">{step.evidencePaths.join("、")}</small> : null}
+            {step.evidencePaths.length ? (
+              <small className="break-all">{step.evidencePaths.join("、")}</small>
+            ) : null}
           </li>
         ))}
       </ol>
@@ -1119,11 +1149,7 @@ export function ChatAssistantContent({
     }
     // 仅信任本轮 agentTurn 写盘/工具证据；禁止仅凭正文「像报告」就 shape 出 Edit 卡
     const written = agentTurn?.writtenPaths?.length ? agentTurn.writtenPaths : [];
-    if (
-      !written.length &&
-      !agentTurn?.backend &&
-      !looksLikeAgentTurnReport(source)
-    ) {
+    if (!written.length && !agentTurn?.backend && !looksLikeAgentTurnReport(source)) {
       return null;
     }
     return shapeAgentTurnDisplay({
@@ -1135,17 +1161,25 @@ export function ChatAssistantContent({
     });
   }, [agentTurn, content, suppressFileEdits, running]);
 
-
-
-
   const renderContent = shapedForDisplay?.content ?? content;
 
   const streamEvents = useMemo(() => {
     if (agentTurn?.structuredResult) return mergeStreamEvents(agentTurn.streamEvents);
-    const actual = mergeStreamEvents(agentTurn?.streamEvents, parseStreamEventsBlock(renderContent));
+    const actual = mergeStreamEvents(
+      agentTurn?.streamEvents,
+      parseStreamEventsBlock(renderContent),
+    );
     if (actual.some((event) => event.type === "tool")) return actual;
-    return mergeStreamEvents(shapedForDisplay?.streamEvents, trailLinesToStreamEvents(renderContent));
-  }, [agentTurn?.streamEvents, agentTurn?.structuredResult, shapedForDisplay?.streamEvents, renderContent]);
+    return mergeStreamEvents(
+      shapedForDisplay?.streamEvents,
+      trailLinesToStreamEvents(renderContent),
+    );
+  }, [
+    agentTurn?.streamEvents,
+    agentTurn?.structuredResult,
+    shapedForDisplay?.streamEvents,
+    renderContent,
+  ]);
   const streamTools = useMemo(
     () => dedupeToolItems(streamEventsToToolItems(streamEvents)),
     [streamEvents],
@@ -1169,9 +1203,7 @@ export function ChatAssistantContent({
       return;
     }
     const patches = agentTurn?.filePatches || [];
-    const written = [...(agentTurn?.writtenPaths || [])].flatMap((p) =>
-      splitWorkspaceEditPaths(p),
-    );
+    const written = [...(agentTurn?.writtenPaths || [])].flatMap((p) => splitWorkspaceEditPaths(p));
     const seq = { n: 20_000 };
     const fromTurn: ChatFileEdit[] = [];
     const seen = new Set(parsedEdits.map((e) => e.path.replace(/\\/g, "/")));
@@ -1216,9 +1248,7 @@ export function ChatAssistantContent({
   const editsForUi = useMemo(() => {
     if (!rejectedPaths.length) return edits;
     const set = new Set(rejectedPaths);
-    return edits.map((e) =>
-      set.has(e.path) ? { ...e, status: "rejected" as const } : e,
-    );
+    return edits.map((e) => (set.has(e.path) ? { ...e, status: "rejected" as const } : e));
   }, [edits, rejectedPaths]);
 
   const actions = useFileEditActions({
@@ -1227,22 +1257,32 @@ export function ChatAssistantContent({
     filePatches: agentTurn?.filePatches,
     checkpointId: agentTurn?.checkpointId,
     onContentPatch,
-    onRejectedPaths: (paths) =>
-      setRejectedPaths((prev) => [...new Set([...prev, ...paths])]),
+    onRejectedPaths: (paths) => setRejectedPaths((prev) => [...new Set([...prev, ...paths])]),
     onUnrejectedPaths: (paths) =>
       setRejectedPaths((prev) => prev.filter((p) => !paths.includes(p))),
   });
-  const blocks = useMemo<AssistantBlock[]>(() =>
-    agentTurn?.structuredResult ? [{ kind: "markdown", body: stripped }] : parseAssistantContent(stripped),
-  [stripped, agentTurn?.structuredResult]);
+  const blocks = useMemo<AssistantBlock[]>(
+    () =>
+      agentTurn?.structuredResult
+        ? [{ kind: "markdown", body: stripped }]
+        : parseAssistantContent(stripped),
+    [stripped, agentTurn?.structuredResult],
+  );
 
   // 正文 tool 行与 streamEvents 合并去重（不再互斥丢掉一方）
   const cursorUnits = useMemo(() => {
     const used = new Set<string>();
     const pool = buildEditPool(editsForUi);
     const seq = { n: 10_000 };
-    return groupAgentTurnUnits(blocks, editsForUi, pool, used, seq, streamTools,
-      Boolean(running && streamTools.length));
+    return groupAgentTurnUnits(
+      blocks,
+      editsForUi,
+      pool,
+      used,
+      seq,
+      streamTools,
+      Boolean(running && streamTools.length),
+    );
   }, [blocks, editsForUi, streamTools, running]);
 
   const agentMode = getWorkbenchInteractionMode() === "agent";
@@ -1257,7 +1297,9 @@ export function ChatAssistantContent({
         <button
           type="button"
           className="chat-resume-btn"
-          onClick={() => requestTaskResume(agentTurn.requestId!, agentTurn.execution?.interactionMode)}
+          onClick={() =>
+            requestTaskResume(agentTurn.requestId!, agentTurn.execution?.interactionMode)
+          }
         >
           <RotateCw className="h-3 w-3" aria-hidden />
           继续此任务

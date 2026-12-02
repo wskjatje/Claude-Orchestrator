@@ -16,11 +16,7 @@ export function useAgentToolStream(opts: {
   requestId: string | null;
   requestIdRef?: RefObject<string | null>;
   enabled: boolean;
-  onToolEvent: (
-    sessionId: string,
-    event: StreamAgentEvent,
-    requestId: string,
-  ) => void;
+  onToolEvent: (sessionId: string, event: StreamAgentEvent, requestId: string) => void;
 }) {
   const optsRef = useRef(opts);
   optsRef.current = opts;
@@ -29,8 +25,7 @@ export function useAgentToolStream(opts: {
     if (!opts.enabled) return;
 
     const off = onBridgeEvent("agent_tool_event", (detail) => {
-      const { activeSessionId, requestId, requestIdRef, onToolEvent } =
-        optsRef.current;
+      const { activeSessionId, requestId, requestIdRef, onToolEvent } = optsRef.current;
       const liveRequestId = requestIdRef?.current ?? requestId;
       if (!liveRequestId) return;
       const payload = (detail || {}) as ToolEventDetail;

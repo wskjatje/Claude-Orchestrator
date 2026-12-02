@@ -120,7 +120,11 @@ function collapseHomeInToken(token: string, homeDir: string): string {
   return token;
 }
 
-export function formatStdioCommandLine(command: string | null, args: string[], homeDir = ""): string {
+export function formatStdioCommandLine(
+  command: string | null,
+  args: string[],
+  homeDir = "",
+): string {
   if (!command) return "";
   const parts = [command, ...args.map((a) => collapseHomeInToken(String(a), homeDir))];
   return parts.join(" ");
@@ -163,7 +167,10 @@ const BUNDLED_PLACEHOLDERS = new Set([
   MCP_PRESET_COMMAND_LINES["external-apps"],
 ]);
 
-export function presetCommandLine(name: string, bundledLines?: Record<string, string>): string | undefined {
+export function presetCommandLine(
+  name: string,
+  bundledLines?: Record<string, string>,
+): string | undefined {
   if (bundledLines?.[name]) return bundledLines[name];
   return MCP_PRESET_COMMAND_LINES[name];
 }

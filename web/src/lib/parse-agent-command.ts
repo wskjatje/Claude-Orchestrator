@@ -45,9 +45,7 @@ function normalizeStem(token: string): string | null {
   return null;
 }
 
-export type ParsedAgentCommand =
-  | { matched: false }
-  | { matched: true; stem: string; body: string };
+export type ParsedAgentCommand = { matched: false } | { matched: true; stem: string; body: string };
 
 /**
  * 从用户输入解析 Agent 指令。正文可为空（仅切换身份）。
@@ -85,8 +83,7 @@ export function parseAgentCommand(raw: string): ParsedAgentCommand {
 export function buildSubagentUserLine(stem: string, body: string): string {
   // `claude -p` 为非交互模式，前缀 `/subagent` 会被当成未知斜杠命令报错。
   const head = `【Agent 路由】global://${stem}（桌面助手·指令指定）`;
-  const lock =
-    `【角色锁定】你只扮演 global://${stem}；禁止自称其它 Agent，禁止混淆产品经理与项目经理等不同职务（除非上文 Agent 全文明确允许）。`;
+  const lock = `【角色锁定】你只扮演 global://${stem}；禁止自称其它 Agent，禁止混淆产品经理与项目经理等不同职务（除非上文 Agent 全文明确允许）。`;
   if (!body.trim()) return `${head}\n${lock}`;
   return `${head}\n${lock}\n${body.trim()}`;
 }

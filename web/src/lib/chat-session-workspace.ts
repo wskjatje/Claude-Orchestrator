@@ -13,10 +13,13 @@ export function workspaceSessionKey(path: string | null | undefined): string {
 
 /** 按工作区取底栏 Agent；无记录则回落全局 localAgentBasename */
 export function agentBasenameForWorkspace(
-  settings: {
-    localAgentBasename?: string;
-    agentBasenameByWorkspace?: Record<string, string>;
-  } | null | undefined,
+  settings:
+    | {
+        localAgentBasename?: string;
+        agentBasenameByWorkspace?: Record<string, string>;
+      }
+    | null
+    | undefined,
   workspacePath: string | null | undefined,
 ): string {
   const key = workspaceSessionKey(workspacePath);
@@ -156,9 +159,7 @@ export function pruneDuplicateEmptySessions<T extends SessionWithHistory>(
 ): T[] {
   const keepIsEmpty = sessions.some(
     (s) =>
-      s.id === keepId &&
-      sessionMatchesWorkspaceTab(s, workspacePath) &&
-      s.history.length === 0,
+      s.id === keepId && sessionMatchesWorkspaceTab(s, workspacePath) && s.history.length === 0,
   );
   const preserveSet = new Set(preserveIds ?? []);
   return sessions.filter((s) => {
@@ -192,7 +193,12 @@ export function pickActiveSessionIdOnResume(
     return cachedActiveId;
   }
 
-  const preferred = pickActiveSessionId(sessions, activeByWorkspace, workspacePath, fallbackActiveId);
+  const preferred = pickActiveSessionId(
+    sessions,
+    activeByWorkspace,
+    workspacePath,
+    fallbackActiveId,
+  );
   const prefSess = scoped.find((s) => s.id === preferred);
   if (prefSess && prefSess.history.length > 0) return preferred;
   if (prefSess && prefSess.history.length === 0 && prefSess.id === explicitEmptySessionId) {
@@ -232,7 +238,12 @@ export function resolveWorkspaceChatSessions<T extends SessionWithHistory>(
           explicitEmptySessionId,
           cachedActiveId,
         )
-      : pickActiveSessionId(list, activeByWorkspace, workspacePath, fallback ?? activeByWorkspace[wsKey]);
+      : pickActiveSessionId(
+          list,
+          activeByWorkspace,
+          workspacePath,
+          fallback ?? activeByWorkspace[wsKey],
+        );
 
   let list = sessions;
   let scoped = filterSessionsForWorkspaceTabs(list, workspacePath);
@@ -261,7 +272,12 @@ export function resolveWorkspaceChatSessions<T extends SessionWithHistory>(
     }
   }
 
-  list = pruneDuplicateEmptySessions(list, workspacePath, activeId, explicitEmptySessionId ? [explicitEmptySessionId] : undefined);
+  list = pruneDuplicateEmptySessions(
+    list,
+    workspacePath,
+    activeId,
+    explicitEmptySessionId ? [explicitEmptySessionId] : undefined,
+  );
   const nextActiveByWorkspace = { ...activeByWorkspace, [wsKey]: activeId };
   return { sessions: list, activeId, activeByWorkspace: nextActiveByWorkspace };
 }

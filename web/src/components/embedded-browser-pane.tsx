@@ -1,15 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { cn } from "@/lib/utils";
-import {
-  getEmbeddedBrowserNative,
-  isElectronInPaneBrowser,
-} from "@/lib/embedded-browser-native";
+import { getEmbeddedBrowserNative, isElectronInPaneBrowser } from "@/lib/embedded-browser-native";
 import { setEmbeddedBrowserLayout } from "@/lib/embedded-browser-session";
 
 type EmbeddedBrowserPaneProps = {

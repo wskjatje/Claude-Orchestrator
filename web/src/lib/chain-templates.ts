@@ -7,7 +7,7 @@ import { defaultArtifactPathForAgent } from "@/lib/agent-artifact-paths";
 import {
   buildChainStepReadBlock,
   buildChainStepWriteBlock,
-  MUST_DO,
+  MUST_DO_POINTER,
 } from "@/lib/chain-step-instruction";
 import { allSkillFilesForAgentStems, skillFileStemsForAgent } from "@/lib/agent-skill-defaults";
 
@@ -86,7 +86,7 @@ function step(
     agentName: stem,
     taskId,
     artifactPath: defaultArtifactPathForAgent(stem),
-    instruction: `${stepAgentHeader(stem)}\n${body}\n\n${buildChainStepReadBlock(stem)}\n\n${buildChainStepWriteBlock(stem)}\n\n${MUST_DO}`,
+    instruction: `${stepAgentHeader(stem)}\n${body}\n\n${buildChainStepReadBlock(stem)}\n\n${buildChainStepWriteBlock(stem)}\n\n${MUST_DO_POINTER}`,
     skills: skillsOverride ?? skillFileStemsForAgent(stem),
   };
 }
@@ -332,7 +332,12 @@ export const CHAIN_TEMPLATES: ChainTemplate[] = [
     name: "发布上线四步",
     description: "QA → 评审 → DevOps → 复盘",
     agents: ["qa-engineer", "code-reviewer", "devops-engineer", "project-manager"],
-    skills: allSkillFilesForAgentStems(["qa-engineer", "code-reviewer", "devops-engineer", "project-manager"]),
+    skills: allSkillFilesForAgentStems([
+      "qa-engineer",
+      "code-reviewer",
+      "devops-engineer",
+      "project-manager",
+    ]),
     vars: [],
     steps: [
       step(
@@ -345,11 +350,7 @@ export const CHAIN_TEMPLATES: ChainTemplate[] = [
         "REL-1",
         `【输入】待发布 diff\n\n【任务】安全/正确性评审；阻塞项须修复建议`,
       ),
-      step(
-        "devops-engineer",
-        "REL-2",
-        `${GENERIC_CTX}\n\n【任务】发布步骤、回滚、监控与验证清单`,
-      ),
+      step("devops-engineer", "REL-2", `${GENERIC_CTX}\n\n【任务】发布步骤、回滚、监控与验证清单`),
       step(
         "project-manager",
         "REL-3",
@@ -367,11 +368,7 @@ export const CHAIN_TEMPLATES: ChainTemplate[] = [
     skills: allSkillFilesForAgentStems(["code-reviewer", "frontend-engineer", "qa-engineer"]),
     vars: [],
     steps: [
-      step(
-        "code-reviewer",
-        "FIX-0",
-        `【任务】全量评审 src/ 与 server/；输出分级问题清单`,
-      ),
+      step("code-reviewer", "FIX-0", `【任务】全量评审 src/ 与 server/；输出分级问题清单`),
       step(
         "frontend-engineer",
         "FIX-1",
@@ -524,7 +521,11 @@ export const CHAIN_TEMPLATES: ChainTemplate[] = [
     SELF_LEARNING_AGENT_STEMS,
     [
       ...SELF_LEARNING_AGENT_STEMS.map((stem, i) =>
-        sanshengliubuStep(stem, `LEARN-${String(i + 1).padStart(2, "0")}`, agentSelfReviewBody(stem)),
+        sanshengliubuStep(
+          stem,
+          `LEARN-${String(i + 1).padStart(2, "0")}`,
+          agentSelfReviewBody(stem),
+        ),
       ),
       sanshengliubuStep(
         "project-manager",

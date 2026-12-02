@@ -1,17 +1,10 @@
 import { useCallback, useMemo, useState } from "react";
-import {
-  CaseSensitive,
-  FileSearch,
-  Loader2,
-  Regex,
-  Replace,
-  Search,
-} from "lucide-react";
+import { CaseSensitive, FileSearch, Loader2, Regex, Replace, Search } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
-import { useDesktopReady, useHasDesktop } from "@/hooks/use-desktop-ready";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useDesktopReady, useHasDesktop } from "@/hooks/desktop-ready";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { DESKTOP_HYDRATING, WORKBENCH_SIDEPANEL_OFFLINE } from "@/lib/ui-copy";
 import { SetiFileIcon } from "@/lib/seti/seti-file-icon";
 
@@ -128,15 +121,7 @@ export function WorkbenchSearchPanel() {
     } finally {
       setReplacing(false);
     }
-  }, [
-    query,
-    hits,
-    useRegex,
-    caseSensitive,
-    replaceText,
-    runSearch,
-    ws,
-  ]);
+  }, [query, hits, useRegex, caseSensitive, replaceText, runSearch, ws]);
 
   if (!desktopReady) {
     return (
@@ -193,11 +178,7 @@ export function WorkbenchSearchPanel() {
           >
             <CaseSensitive className="h-3.5 w-3.5" />
           </ToggleIcon>
-          <ToggleIcon
-            pressed={useRegex}
-            title="使用正则"
-            onClick={() => setUseRegex((v) => !v)}
-          >
+          <ToggleIcon pressed={useRegex} title="使用正则" onClick={() => setUseRegex((v) => !v)}>
             <Regex className="h-3.5 w-3.5" />
           </ToggleIcon>
           <button
@@ -262,9 +243,7 @@ export function WorkbenchSearchPanel() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-        {searching ? (
-          <p className="px-3 py-2 text-[13px] text-muted-foreground">搜索中…</p>
-        ) : null}
+        {searching ? <p className="px-3 py-2 text-[13px] text-muted-foreground">搜索中…</p> : null}
         {!searching && searched && hits.length === 0 ? (
           <p className="px-3 py-2 text-[13px] text-muted-foreground">无匹配结果</p>
         ) : null}
@@ -298,7 +277,9 @@ export function WorkbenchSearchPanel() {
                       onClick={() => void ws.openFile(g.relPath, { line: h.line })}
                       title={`${h.relPath}:${h.line}`}
                     >
-                      <span className="w-8 shrink-0 tabular-nums text-muted-foreground">{h.line}</span>
+                      <span className="w-8 shrink-0 tabular-nums text-muted-foreground">
+                        {h.line}
+                      </span>
                       <span className="min-w-0 truncate">{h.text.trim()}</span>
                     </button>
                   </li>

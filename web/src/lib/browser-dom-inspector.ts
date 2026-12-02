@@ -41,7 +41,10 @@ export function getIframeDocument(iframe: HTMLIFrameElement | null): Document | 
   }
 }
 
-export function getSelectorPath(el: Element, root: Element = el.ownerDocument.documentElement): string {
+export function getSelectorPath(
+  el: Element,
+  root: Element = el.ownerDocument.documentElement,
+): string {
   const segments: string[] = [];
   let node: Element | null = el;
   while (node && node !== root && node.nodeType === 1) {
@@ -83,12 +86,7 @@ function readableLabel(el: Element): string {
   if (id) return `${id} · ${tag}`;
   const cls =
     typeof el.className === "string"
-      ? el.className
-          .trim()
-          .split(/\s+/)
-          .filter(Boolean)
-          .slice(0, 2)
-          .join(".")
+      ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join(".")
       : "";
   if (cls) return `${cls} · ${tag}`;
   return tag;

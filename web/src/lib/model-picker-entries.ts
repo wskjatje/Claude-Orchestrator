@@ -69,7 +69,10 @@ export function buildChatEnabledModelEntries(
   return [...cloud, ...local, ...extra];
 }
 
-export function filterModelPickerEntries(entries: ModelPickerEntry[], query: string): ModelPickerEntry[] {
+export function filterModelPickerEntries(
+  entries: ModelPickerEntry[],
+  query: string,
+): ModelPickerEntry[] {
   const q = query.trim().toLowerCase();
   if (!q) return entries;
   return entries.filter(

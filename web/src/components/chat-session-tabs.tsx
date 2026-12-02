@@ -14,7 +14,7 @@ import {
   resolveSessionTitleTooltip,
   type ChatHistoryListItem,
 } from "@/lib/chat-history-groups";
-import { useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopGate } from "@/hooks/desktop-ready";
 import { DESKTOP_HYDRATING } from "@/lib/ui-copy";
 import { cn } from "@/lib/utils";
 
@@ -141,12 +141,7 @@ export function ChatSessionTabs({
                   <span className="thinking-dot" />
                 </span>
               ) : null}
-              <span
-                className={cn(
-                  "chat-tab-title truncate",
-                  sending && "chat-tab-title--sending",
-                )}
-              >
+              <span className={cn("chat-tab-title truncate", sending && "chat-tab-title--sending")}>
                 {tabTitle}
               </span>
               {sending && active && <span className="chat-tab-progress" aria-hidden />}

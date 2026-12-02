@@ -80,6 +80,7 @@ import {
   gitRemoteSync,
   listPanelTree,
   readTextFile,
+  mutateExplorerPath,
   shellSnapshot,
 } from "./workspace.mjs";
 import { lintWorkspaceFiles } from "./workspace-lint.mjs";
@@ -335,7 +336,7 @@ function syncSettingsAfterProviderRemoval(removedIds, baseSettings) {
   });
 }
 
-startTaskScheduler({
+export const stopTaskScheduler = startTaskScheduler({
   loadScheduledTasks: () => cadBridge.listScheduledTasks(),
   runScheduledTaskWithMeta: cadBridge.runScheduledTaskWithMeta,
   appendAppLog: appendBridgeAppLog,
@@ -371,7 +372,7 @@ function normalizeHostResumeState(value) {
 
 export const handlers = {
   "workspace:get": async () => {
-    const w = loadWorkspace() ?? ensureDefaultWorkspace();
+    const w = ensureDefaultWorkspace();
     if (w) {
       ensureWorkspaceInHistory(w);
       watchWorkspaceGraph(w);
@@ -386,7 +387,8 @@ export const handlers = {
     if (!fs.existsSync(dir)) {
       throw new Error(`路径不存在：${dir}`);
     }
-    const resolved = path.resolve(dir);
+    if (!fs.statSync(dir).isDirectory()) throw new Error(`请选择项目目录：${dir}`);
+    const resolved = fs.realpathSync(dir);
     saveWorkspace(resolved);
     recordWorkspaceOpen(resolved);
     invalidateTsServiceCache();
@@ -428,7 +430,23 @@ export const handlers = {
 
   "workspace:listPanelTree": async () => listPanelTree(),
   "workspace:listProjectRules": async () => listProjectRuleFiles(),
-  "workspace:readTextFile": async (args) => readTextFile(args?.[0]),
+  "workspace:readTextFile": async (args) => readTextFile(args?.[0], args?.[1]),
+  "workspace:mutateExplorerPath": async (args) => {
+    const body = args?.[0];
+    try {
+      const result = mutateExplorerPath(body);
+      if (result.ok) {
+        invalidateTsServiceCache();
+        markGraphifyNeedsUpdate(result.paths);
+        const rename = body.operation === "rename" ? { from: result.paths[0], to: result.paths[1] } : undefined;
+        broadcast("workspace:changed", { workspace: body.workspaceRoot, paths: result.paths, rename });
+        void updateCodeIndexForFiles(result.paths).catch(() => {});
+      }
+      return result;
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  },
   "workspace:lintFiles": async (args) =>
     lintWorkspaceFiles(args?.[0], {
       mode: args?.[1] === "open" ? "open" : "full",
@@ -737,7 +755,7 @@ export const handlers = {
   "workspace:restoreAgentCheckpoint": async (args) => {
     const body = args?.[0] && typeof args[0] === "object" ? args[0] : {};
     const id = String(body.id || "").trim();
-    if (!id) return { ok: false, restored: [], failed: [], error: "缺少 Agent 检查点 ID" };
+    if (!id) return { ok: false, restored: [], failed: [], error: "缺少文件恢复检查点 ID" };
     try {
       const checkpoint = loadWorkspaceCheckpoint(PROJECT_DATA_DIR, id);
       const activeWorkspace = loadWorkspace();
@@ -775,7 +793,7 @@ export const handlers = {
         restored: result.restored,
         failed: result.failed,
         error: result.failed.length
-          ? `${result.failed.length} 个文件在 Agent 修改后又发生变化，未覆盖这些新内容。`
+          ? `${result.failed.length} 个文件发生变化或无法恢复，请检查当前磁盘状态。`
           : null,
       };
     } catch (error) {

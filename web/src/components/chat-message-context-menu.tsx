@@ -71,7 +71,10 @@ export function ChatMessageContextMenu({
   children,
 }: ChatMessageContextMenuProps) {
   const actionable =
-    !disabled && typeof content === "string" && content.trim().length > 0 && content !== "__WAITING__";
+    !disabled &&
+    typeof content === "string" &&
+    content.trim().length > 0 &&
+    content !== "__WAITING__";
 
   const canWriteFence = useMemo(() => {
     if (role !== "assistant" || !actionable || !hasDesktopApi || !onWriteToWorkspace) return false;
@@ -83,13 +86,16 @@ export function ChatMessageContextMenu({
     return parseActiveChainFromBubbleText(content).ok;
   }, [role, actionable, content, hasDesktopApi, onGenerateChain]);
 
-  const canEdit = role === "user" && actionable && historyIndex != null && typeof onEdit === "function";
+  const canEdit =
+    role === "user" && actionable && historyIndex != null && typeof onEdit === "function";
   const canResend =
     role === "user" && actionable && historyIndex != null && typeof onResend === "function";
   const canRetry =
     role === "assistant" &&
     actionable &&
-    (typeof onRetry === "function" || typeof onRetryAuto === "function" || typeof onRetryDiagnose === "function");
+    (typeof onRetry === "function" ||
+      typeof onRetryAuto === "function" ||
+      typeof onRetryDiagnose === "function");
 
   const onCopy = async () => {
     if (!actionable) return;
@@ -152,9 +158,15 @@ export function ChatMessageContextMenu({
             ) : null}
             {canRetry ? (
               <>
-                {onRetry ? <ContextMenuItem onSelect={() => onRetry()}>用当前模型重试</ContextMenuItem> : null}
-                {onRetryAuto ? <ContextMenuItem onSelect={() => onRetryAuto()}>使用 Auto 重试</ContextMenuItem> : null}
-                {onRetryDiagnose ? <ContextMenuItem onSelect={() => onRetryDiagnose()}>只读诊断重试</ContextMenuItem> : null}
+                {onRetry ? (
+                  <ContextMenuItem onSelect={() => onRetry()}>用当前模型重试</ContextMenuItem>
+                ) : null}
+                {onRetryAuto ? (
+                  <ContextMenuItem onSelect={() => onRetryAuto()}>使用 Auto 重试</ContextMenuItem>
+                ) : null}
+                {onRetryDiagnose ? (
+                  <ContextMenuItem onSelect={() => onRetryDiagnose()}>只读诊断重试</ContextMenuItem>
+                ) : null}
               </>
             ) : null}
           </>

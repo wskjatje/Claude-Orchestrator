@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, ChevronRight, FolderOpen, RotateCcw, X } from "lucide-react";
-import {
-  ChatDockCollapsible,
-  useDockCollapsibleState,
-} from "@/components/chat-dock-collapsible";
+import { ChatDockCollapsible } from "@/components/chat-dock-collapsible";
+import { useDockCollapsibleState } from "@/hooks/use-dock-collapsible-state";
 import { CursorDiffLines } from "@/components/cursor-diff-lines";
 import { SetiFileIcon } from "@/lib/seti/seti-file-icon";
 import { cn } from "@/lib/utils";
@@ -22,11 +20,15 @@ export type ChatFileEditActions = {
   onApply?: (edit: ChatFileEdit) => ChatFileEditActionResult | Promise<ChatFileEditActionResult>;
   onReject?: (edit: ChatFileEdit) => ChatFileEditActionResult | Promise<ChatFileEditActionResult>;
   /** 拒绝后反悔，恢复为待应用 */
-  onUndoReject?: (edit: ChatFileEdit) => ChatFileEditActionResult | Promise<ChatFileEditActionResult>;
+  onUndoReject?: (
+    edit: ChatFileEdit,
+  ) => ChatFileEditActionResult | Promise<ChatFileEditActionResult>;
   onOpen?: (edit: ChatFileEdit) => ChatFileEditActionResult | Promise<ChatFileEditActionResult>;
   onRevert?: (edit: ChatFileEdit) => ChatFileEditActionResult | Promise<ChatFileEditActionResult>;
   /** Plan→Build：按方案文档执行（复用 write 意图） */
-  onBuildFromPlan?: (edit: ChatFileEdit) => ChatFileEditActionResult | Promise<ChatFileEditActionResult>;
+  onBuildFromPlan?: (
+    edit: ChatFileEdit,
+  ) => ChatFileEditActionResult | Promise<ChatFileEditActionResult>;
 };
 
 function statusLabel(
@@ -53,9 +55,7 @@ function EditStats({
   const showStats = edit.added > 0 || edit.removed > 0;
   // Diff 卡：有 +/- 时不挂「已写入」标签，只留统计
   const label =
-    status === "applied" && showStats
-      ? ""
-      : statusLabel(status, edit.source, edit.summaryOnly);
+    status === "applied" && showStats ? "" : statusLabel(status, edit.source, edit.summaryOnly);
   return (
     <span
       className="chat-file-edit-stats inline-flex items-center gap-2 font-mono tabular-nums shrink-0"
@@ -81,9 +81,7 @@ function EditStats({
       ) : null}
       {showStats ? (
         <>
-          {edit.added > 0 ? (
-            <span className="chat-file-edit-stat-add">+{edit.added}</span>
-          ) : null}
+          {edit.added > 0 ? <span className="chat-file-edit-stat-add">+{edit.added}</span> : null}
           {edit.removed > 0 ? (
             <span className="chat-file-edit-stat-del">−{edit.removed}</span>
           ) : null}
@@ -173,9 +171,7 @@ function EditActionBar({
   if (status === "applied" && edit.summaryOnly) return null;
 
   const showBuild =
-    Boolean(actions.onBuildFromPlan) &&
-    isPlanDocumentPath(edit.path) &&
-    status === "applied";
+    Boolean(actions.onBuildFromPlan) && isPlanDocumentPath(edit.path) && status === "applied";
   const canOpenApplied =
     Boolean(actions.onOpen) &&
     edit.operation !== "delete" &&
@@ -273,8 +269,7 @@ function DockFileEditCard({
 }) {
   const fileName = edit.path.split("/").pop() ?? edit.path;
   const hasPreview = edit.previewLines.length > 0;
-  const appliedSummary =
-    (edit.status === "applied" || edit.summaryOnly) && hasPreview;
+  const appliedSummary = (edit.status === "applied" || edit.summaryOnly) && hasPreview;
   const { expanded, setExpanded, collapsible, toggle } = useDockCollapsibleState(
     edit.previewLines.length,
     DOCK_DIFF_COLLAPSE_AFTER,
@@ -307,8 +302,7 @@ function DockFileEditCard({
         type={HeadTag === "button" ? "button" : undefined}
         className={cn(
           "chat-file-edit-card-head",
-          (collapsible || appliedSummary || wired?.onOpen) &&
-            "chat-file-edit-card-head--clickable",
+          (collapsible || appliedSummary || wired?.onOpen) && "chat-file-edit-card-head--clickable",
         )}
         onClick={HeadTag === "button" ? onHeadClick : undefined}
         aria-expanded={collapsible ? expanded : undefined}
@@ -381,10 +375,7 @@ export function ChatFileEditList({
   if (!uniqueEdits.length) return null;
 
   const pendingCount = uniqueEdits.filter(
-    (e) =>
-      !e.summaryOnly &&
-      (e.status === "pending" || e.status == null) &&
-      e.writeContent != null,
+    (e) => !e.summaryOnly && (e.status === "pending" || e.status == null) && e.writeContent != null,
   ).length;
   const showBulk = pendingCount > 1 && (onApplyAll || onRejectAll);
 

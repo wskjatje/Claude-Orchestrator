@@ -210,7 +210,10 @@ const SHORT_DESCRIPTIONS: Record<string, string> = {
   "component-a11y-baseline": "组件规范与 a11y 基线",
 };
 
-export function getSkillDefinition(stem: string, agentStem?: string): {
+export function getSkillDefinition(
+  stem: string,
+  agentStem?: string,
+): {
   stem: string;
   name: string;
   description: string;

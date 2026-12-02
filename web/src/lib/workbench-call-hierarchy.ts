@@ -39,7 +39,10 @@ export function getCallHierarchyStackDepth(): number {
 }
 
 /** 根级打开或替换当前帧；默认清空历史（新查询） */
-export function setCallHierarchyPeek(next: CallHierarchyPeekState | null, opts?: { push?: boolean }) {
+export function setCallHierarchyPeek(
+  next: CallHierarchyPeekState | null,
+  opts?: { push?: boolean },
+) {
   if (!next) {
     state = null;
     stack = [];

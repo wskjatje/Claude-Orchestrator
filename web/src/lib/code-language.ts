@@ -71,7 +71,11 @@ export function languageFromPath(relPath: string): string {
   if (lower === "dockerfile") return "docker";
   if (lower === "makefile") return "bash";
   if (lower === "cmakelists.txt") return "plain";
-  if (lower.endsWith(".config.js") || lower.endsWith(".config.mjs") || lower.endsWith(".config.cjs")) {
+  if (
+    lower.endsWith(".config.js") ||
+    lower.endsWith(".config.mjs") ||
+    lower.endsWith(".config.cjs")
+  ) {
     return "javascript";
   }
   if (lower.endsWith(".config.ts") || lower.endsWith(".config.tsx")) {

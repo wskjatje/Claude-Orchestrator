@@ -196,19 +196,26 @@ export function SkillStemMultiSelect({
                         {skill.description}
                       </div>
                     ) : (
-                      <div className="truncate font-mono text-[10px] text-muted-foreground">{skill.stem}</div>
+                      <div className="truncate font-mono text-[10px] text-muted-foreground">
+                        {skill.stem}
+                      </div>
                     )}
                   </div>
-                  {active ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={2.25} /> : null}
+                  {active ? (
+                    <Check
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary"
+                      strokeWidth={2.25}
+                    />
+                  ) : null}
                 </button>
               );
             })
           ) : skills.length ? (
-            <p className="px-3 py-3 text-center text-[12px] text-muted-foreground">没有找到匹配的 Skill</p>
-          ) : (
             <p className="px-3 py-3 text-center text-[12px] text-muted-foreground">
-              暂无技能。
+              没有找到匹配的 Skill
             </p>
+          ) : (
+            <p className="px-3 py-3 text-center text-[12px] text-muted-foreground">暂无技能。</p>
           )}
         </div>
       </PopoverContent>

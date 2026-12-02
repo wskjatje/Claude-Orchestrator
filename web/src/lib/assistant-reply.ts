@@ -203,15 +203,15 @@ function findWorkspaceWriteBlocks(
     const peek = text.slice(bodyStart, bodyStart + 96);
 
     // 禁止 YAML 伪结构：跳过可写解析，仅剥离围栏
-    if (/^\s*(?:path|file|filePath)\s*:/i.test(peek) && !/^\s*[{\[]/.test(peek)) {
+    if (/^\s*(?:path|file|filePath)\s*:/i.test(peek) && !/^\s*[{[]/.test(peek)) {
       const outerEnd = stripOnlyEnd(bodyStart, m.index + m[0].length);
       blocks.push({ outerStart, outerEnd });
       searchFrom = Math.max(outerEnd, m.index + m[0].length);
       continue;
     }
 
-    const relJson = text.slice(bodyStart).search(/[{\[]/);
-    if (relJson === -1 || !/^\s*[{\[]/.test(text.slice(bodyStart))) {
+    const relJson = text.slice(bodyStart).search(/[{[]/);
+    if (relJson === -1 || !/^\s*[{[]/.test(text.slice(bodyStart))) {
       const outerEnd = stripOnlyEnd(bodyStart, m.index + m[0].length);
       blocks.push({ outerStart, outerEnd });
       searchFrom = Math.max(outerEnd, m.index + m[0].length);
@@ -405,7 +405,9 @@ export function collapseWorkspaceWriteForHistory(fullText: string, writtenPaths:
  */
 export function stripAllWorkspaceWritePayloads(text: string): string {
   if (!text) return text;
-  return stripWorkspaceWriteFencesForHistory(text).replace(/\n{3,}/g, "\n\n").trim();
+  return stripWorkspaceWriteFencesForHistory(text)
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export type IngestWorkspaceWriteResult = {
@@ -460,9 +462,7 @@ export async function ingestWorkspaceWritesDetailed(
   try {
     const res = await desktop.workspaceApplyWriteFence(items);
     const written = res?.written ?? [];
-    const patches = normalizeWritePatches(
-      (res as { patches?: unknown })?.patches,
-    );
+    const patches = normalizeWritePatches((res as { patches?: unknown })?.patches);
     for (const p of patches) {
       const checkpoint = p.checkpointBefore ?? p.before;
       if (checkpoint !== undefined) stashWorkspaceWriteCheckpoint(p.path, checkpoint);
@@ -535,10 +535,8 @@ export async function ingestChainStepWorkspaceWrites(
   },
   onToast?: (msg: string) => void,
 ): Promise<{ displayText: string; writtenPaths: string[]; error?: string }> {
-  const {
-    shouldAutoApplyWorkspaceWritesForTurn,
-    getWorkbenchInteractionMode,
-  } = await import("@/lib/workbench-interaction-mode");
+  const { shouldAutoApplyWorkspaceWritesForTurn, getWorkbenchInteractionMode } =
+    await import("@/lib/workbench-interaction-mode");
   const { resolveTurnPolicy } = await import("@/lib/turn-policy");
   let allowAutoApply = meta.allowAutoApply;
   if (typeof allowAutoApply !== "boolean") {
@@ -582,9 +580,7 @@ export async function ingestChainStepWorkspaceWrites(
     const res = await desktop.workspaceApplyWriteFence(items);
     const written = res?.written ?? [];
     if (written.length) {
-      onToast?.(
-        `已写入 ${written.length} 个文件 · 可在侧栏「改动」查看 Git Diff`,
-      );
+      onToast?.(`已写入 ${written.length} 个文件 · 可在侧栏「改动」查看 Git Diff`);
       return {
         displayText: collapseWorkspaceWriteForHistory(assistantText, written),
         writtenPaths: written,

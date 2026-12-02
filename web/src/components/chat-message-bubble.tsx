@@ -3,7 +3,7 @@ import { Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getSecondTick, subscribeSecondTick } from "@/lib/second-ticker";
 import { ChatAssistantContent } from "@/components/chat-assistant-content";
-import { toolActivityLabel } from "@/components/chat-tool-activity";
+import { toolActivityLabel } from "@/lib/chat-tool-activity";
 import { ChatMessageContextMenu } from "@/components/chat-message-context-menu";
 import { ChatUserMessageBody } from "@/components/chat-user-message-body";
 import { CopyTextButton } from "@/components/copy-text-button";
@@ -15,10 +15,7 @@ import {
   shouldForceReadonlyAssistantDisplay,
   stripAgentTurnForReadonlyDisplay,
 } from "@/lib/readonly-turn-display";
-import {
-  softenStoredAssistantFailure,
-  softenStoredRequestError,
-} from "@/lib/turn-write-close";
+import { softenStoredAssistantFailure, softenStoredRequestError } from "@/lib/turn-write-close";
 import {
   splitAgentFailureForDisplay,
   stripSyntheticFailureSummary,
@@ -138,8 +135,12 @@ function AgentWorkedFor({
   // Cursor 运行态只显示当前动作（最新工具行）或 Working，不展示逐秒耗时
   const actionText = running
     ? activeTool
-      ? [toolActivityLabel(activeTool.tool || activeTool.name || "工具"), activeTool.path || activeTool.arg]
-          .filter(Boolean).join(" · ")
+      ? [
+          toolActivityLabel(activeTool.tool || activeTool.name || "工具"),
+          activeTool.path || activeTool.arg,
+        ]
+          .filter(Boolean)
+          .join(" · ")
       : "Working"
     : "";
   const stableAction = useStableRunLabel(actionText);
@@ -162,8 +163,14 @@ function AgentWorkedFor({
       {failed && showOutcome ? (
         <span className="chat-agent-run-outcome chat-agent-run-outcome--failed">执行未完成</span>
       ) : null}
-      {agentTurn?.writtenPaths?.length ? <span className="chat-agent-run-outcome">{agentTurn.writtenPaths.length} files changed</span> : null}
-      {failedTools ? <span className="chat-agent-run-outcome">{failedTools} failed tools</span> : null}
+      {agentTurn?.writtenPaths?.length ? (
+        <span className="chat-agent-run-outcome">
+          {agentTurn.writtenPaths.length} files changed
+        </span>
+      ) : null}
+      {failedTools ? (
+        <span className="chat-agent-run-outcome">{failedTools} failed tools</span>
+      ) : null}
     </div>
   );
 }
@@ -205,7 +212,10 @@ function MessageBubbleInner({
   onWriteToWorkspace?: (content: string) => void;
   onGenerateChain?: (content: string) => void;
   onEditUserMessage?: (historyIndex: number) => void;
-  onRequestResendUserMessage?: (historyIndex: number, retryMode?: "same" | "auto" | "diagnose") => void;
+  onRequestResendUserMessage?: (
+    historyIndex: number,
+    retryMode?: "same" | "auto" | "diagnose",
+  ) => void;
   onAssistantContentPatch?: (historyIndex: number, nextContent: string) => void | Promise<void>;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -229,32 +239,32 @@ function MessageBubbleInner({
             : undefined
         }
       >
-      <div ref={rowRef} className="chat-message-row chat-message-row--user">
-        <div className="group/bubble chat-message-col">
-          <div className="chat-bubble-user">
-            <UserMessageBody
-              content={m.content}
-              attachments={m.attachments}
-              terminalSnippets={m.terminalSnippets}
-              editable={
-                m.historyIndex != null &&
-                typeof onEditUserMessage === "function" &&
-                m.content !== "__WAITING__"
-              }
-              onEdit={
-                m.historyIndex != null && onEditUserMessage
-                  ? () => onEditUserMessage(m.historyIndex!)
-                  : undefined
-              }
-              onResend={
-                m.historyIndex != null && onRequestResendUserMessage
-                  ? () => onRequestResendUserMessage(m.historyIndex!)
-                  : undefined
-              }
-            />
+        <div ref={rowRef} className="chat-message-row chat-message-row--user">
+          <div className="group/bubble chat-message-col">
+            <div className="chat-bubble-user">
+              <UserMessageBody
+                content={m.content}
+                attachments={m.attachments}
+                terminalSnippets={m.terminalSnippets}
+                editable={
+                  m.historyIndex != null &&
+                  typeof onEditUserMessage === "function" &&
+                  m.content !== "__WAITING__"
+                }
+                onEdit={
+                  m.historyIndex != null && onEditUserMessage
+                    ? () => onEditUserMessage(m.historyIndex!)
+                    : undefined
+                }
+                onResend={
+                  m.historyIndex != null && onRequestResendUserMessage
+                    ? () => onRequestResendUserMessage(m.historyIndex!)
+                    : undefined
+                }
+              />
+            </div>
           </div>
         </div>
-      </div>
       </ChatMessageContextMenu>
     );
   }
@@ -273,9 +283,7 @@ function MessageBubbleInner({
           forceReadonly ? sanitizeReadonlyAssistantContent(m.content) : m.content,
         );
   /** 失败横幅已说明进度时，正文不再重复合成的「执行未完成」段 */
-  const shownContent = failDisplay
-    ? stripSyntheticFailureSummary(displayContent)
-    : displayContent;
+  const shownContent = failDisplay ? stripSyntheticFailureSummary(displayContent) : displayContent;
   const displayAgentTurn = forceReadonly
     ? stripAgentTurnForReadonlyDisplay(m.agentTurn)
     : m.agentTurn;
@@ -283,9 +291,9 @@ function MessageBubbleInner({
   /** 对齐 Cursor：可续跑的错误回合把「继续此任务」作为操作 chip 贴在错误标题行，而不是另起按钮 */
   const canResumeInline = Boolean(
     failDisplay &&
-      displayAgentTurn?.backend === "host" &&
-      displayAgentTurn.status === "incomplete" &&
-      displayAgentTurn.requestId,
+    displayAgentTurn?.backend === "host" &&
+    displayAgentTurn.status === "incomplete" &&
+    displayAgentTurn.requestId,
   );
 
   return (
@@ -297,9 +305,7 @@ function MessageBubbleInner({
       onWriteToWorkspace={onWriteToWorkspace}
       onGenerateChain={onGenerateChain}
       onRetry={
-        m.requestError &&
-        priorUserHistoryIndex != null &&
-        onRequestResendUserMessage
+        m.requestError && priorUserHistoryIndex != null && onRequestResendUserMessage
           ? () => onRequestResendUserMessage(priorUserHistoryIndex)
           : undefined
       }
@@ -314,93 +320,98 @@ function MessageBubbleInner({
           : undefined
       }
     >
-    <div
-      ref={rowRef}
-      className="chat-message-row chat-message-row--assistant"
-      data-history-index={m.historyIndex != null ? String(m.historyIndex) : undefined}
-    >
-      <div className="group/bubble chat-message-col chat-message-col--wide">
-        {/* Cursor 不在每条回复上挂模型名/时间/通道徽章；只保留悬停复制 */}
-        <div className="chat-message-meta chat-message-meta--copy">
-          {shownContent !== "__WAITING__" ? (
-            <CopyTextButton
-              text={shownContent}
-              label="复制"
-              copiedLabel="已复制"
-              size="xs"
-              iconOnly
-              className="copy-text-btn"
-            />
-          ) : null}
-        </div>
-        <div
-          className={cn(
-            "chat-bubble-assistant",
-            /* 仅「整段即错误文案」时整泡标红；有 detail+正文则横幅提示，正文正常展示 */
-            m.requestError &&
-              !softenedError.suppressErrorChrome &&
-              !softenedError.text &&
-              "chat-bubble-assistant--error",
-          )}
-        >
-          <AgentWorkedFor
-            startedAtMs={m.startedAtMs}
-            latencyMs={m.latencyMs}
-            running={Boolean(m.startedAtMs && m.latencyMs == null)}
-            failed={m.requestError === true}
-            agentTurn={displayAgentTurn}
-            showOutcome={!failDisplay}
-          />
-          {shownContent === "__WAITING__" && !displayAgentTurn?.streamEvents?.length ? (
-            m.startedAtMs ? null : <WaitingReply modelName={m.name ?? "assistant"} />
-          ) : (
-            <ChatAssistantContent
-              content={shownContent === "__WAITING__" ? "" : shownContent}
-              agentTurn={displayAgentTurn}
+      <div
+        ref={rowRef}
+        className="chat-message-row chat-message-row--assistant"
+        data-history-index={m.historyIndex != null ? String(m.historyIndex) : undefined}
+      >
+        <div className="group/bubble chat-message-col chat-message-col--wide">
+          {/* Cursor 不在每条回复上挂模型名/时间/通道徽章；只保留悬停复制 */}
+          <div className="chat-message-meta chat-message-meta--copy">
+            {shownContent !== "__WAITING__" ? (
+              <CopyTextButton
+                text={shownContent}
+                label="复制"
+                copiedLabel="已复制"
+                size="xs"
+                iconOnly
+                className="copy-text-btn"
+              />
+            ) : null}
+          </div>
+          <div
+            className={cn(
+              "chat-bubble-assistant",
+              /* 仅「整段即错误文案」时整泡标红；有 detail+正文则横幅提示，正文正常展示 */
+              m.requestError &&
+                !softenedError.suppressErrorChrome &&
+                !softenedError.text &&
+                "chat-bubble-assistant--error",
+            )}
+          >
+            <AgentWorkedFor
+              startedAtMs={m.startedAtMs}
+              latencyMs={m.latencyMs}
               running={Boolean(m.startedAtMs && m.latencyMs == null)}
-              resumeActionInline={canResumeInline}
-              suppressFileEdits={suppressEdits}
-              onContentPatch={
-                m.historyIndex != null && onAssistantContentPatch && !m.requestError && !suppressEdits
-                  ? (next) => onAssistantContentPatch(m.historyIndex!, next)
-                  : undefined
-              }
+              failed={m.requestError === true}
+              agentTurn={displayAgentTurn}
+              showOutcome={!failDisplay}
             />
-          )}
-          {/* 错误块放在回合内容之后（对齐 Cursor），并内联续跑操作 */}
-          {failDisplay ? (
-            <div className="chat-assistant-fail-banner" role="alert">
-              <div className="chat-assistant-fail-head">
-                {failDisplay.title ? (
-                  <span className="chat-assistant-fail-title">{failDisplay.title}</span>
+            {shownContent === "__WAITING__" && !displayAgentTurn?.streamEvents?.length ? (
+              m.startedAtMs ? null : (
+                <WaitingReply modelName={m.name ?? "assistant"} />
+              )
+            ) : (
+              <ChatAssistantContent
+                content={shownContent === "__WAITING__" ? "" : shownContent}
+                agentTurn={displayAgentTurn}
+                running={Boolean(m.startedAtMs && m.latencyMs == null)}
+                resumeActionInline={canResumeInline}
+                suppressFileEdits={suppressEdits}
+                onContentPatch={
+                  m.historyIndex != null &&
+                  onAssistantContentPatch &&
+                  !m.requestError &&
+                  !suppressEdits
+                    ? (next) => onAssistantContentPatch(m.historyIndex!, next)
+                    : undefined
+                }
+              />
+            )}
+            {/* 错误块放在回合内容之后（对齐 Cursor），并内联续跑操作 */}
+            {failDisplay ? (
+              <div className="chat-assistant-fail-banner" role="alert">
+                <div className="chat-assistant-fail-head">
+                  {failDisplay.title ? (
+                    <span className="chat-assistant-fail-title">{failDisplay.title}</span>
+                  ) : null}
+                  {canResumeInline ? (
+                    <button
+                      type="button"
+                      className="chat-resume-chip"
+                      onClick={() =>
+                        requestTaskResume(
+                          displayAgentTurn!.requestId!,
+                          displayAgentTurn!.execution?.interactionMode,
+                        )
+                      }
+                    >
+                      <Play className="chat-resume-chip-icon" aria-hidden />
+                      继续此任务
+                    </button>
+                  ) : null}
+                </div>
+                {failDisplay.detail ? (
+                  <div className="chat-assistant-fail-text">{failDisplay.detail}</div>
                 ) : null}
-                {canResumeInline ? (
-                  <button
-                    type="button"
-                    className="chat-resume-chip"
-                    onClick={() =>
-                      requestTaskResume(
-                        displayAgentTurn!.requestId!,
-                        displayAgentTurn!.execution?.interactionMode,
-                      )
-                    }
-                  >
-                    <Play className="chat-resume-chip-icon" aria-hidden />
-                    继续此任务
-                  </button>
+                {failDisplay.hint ? (
+                  <div className="chat-assistant-fail-hint">{failDisplay.hint}</div>
                 ) : null}
               </div>
-              {failDisplay.detail ? (
-                <div className="chat-assistant-fail-text">{failDisplay.detail}</div>
-              ) : null}
-              {failDisplay.hint ? (
-                <div className="chat-assistant-fail-hint">{failDisplay.hint}</div>
-              ) : null}
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
       </div>
-    </div>
     </ChatMessageContextMenu>
   );
 }

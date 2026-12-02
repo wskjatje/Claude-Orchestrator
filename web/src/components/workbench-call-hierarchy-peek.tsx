@@ -11,7 +11,7 @@ import {
 } from "@/lib/workbench-call-hierarchy";
 import { fetchTsCallHierarchy, type TsCallHierarchyItem } from "@/lib/workspace-tsservice-client";
 import { setPendingLineGoto } from "@/lib/codemirror-pending-goto";
-import { useWorkbenchWorkspaceOptional } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspaceOptional } from "@/contexts/use-workbench-workspace";
 import { toast } from "sonner";
 import { CONTENT_LOADING } from "@/lib/ui-copy";
 import { cn } from "@/lib/utils";
@@ -158,7 +158,9 @@ export function WorkbenchCallHierarchyPeek() {
       </div>
       <div className="max-h-[14rem] overflow-y-auto px-2 py-1">
         {busy ? (
-          <p className="px-1 py-2 text-[length:var(--font-size-xs)] text-muted-foreground">加载中…</p>
+          <p className="px-1 py-2 text-[length:var(--font-size-xs)] text-muted-foreground">
+            加载中…
+          </p>
         ) : list.length === 0 ? (
           <p className="px-1 py-2 text-[length:var(--font-size-xs)] text-muted-foreground">
             {tab === "incoming" ? "无传入调用" : "无传出调用"}

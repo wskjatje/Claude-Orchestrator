@@ -14,8 +14,7 @@ export type ForwardedPort = {
   source: string;
 };
 
-const PORT_URL_RE =
-  /(?:https?:\/\/)?(?:127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0):(\d{2,5})\b/gi;
+const PORT_URL_RE = /(?:https?:\/\/)?(?:127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0):(\d{2,5})\b/gi;
 
 function buildKnownPorts(): Omit<ForwardedPort, "id">[] {
   const ui = getWorkbenchUiPort();

@@ -1,8 +1,5 @@
 import type { DesktopApi } from "@/lib/desktop-api";
-import {
-  getSkillDefinition,
-  resolveAgentSkillBundleFromMeta,
-} from "@/lib/agent-skill-catalog";
+import { getSkillDefinition, resolveAgentSkillBundleFromMeta } from "@/lib/agent-skill-catalog";
 import { parseAgentMarkdown, serializeAgentMarkdown } from "@/lib/agent-markdown";
 import { serializeSkillMarkdown } from "@/lib/skill-markdown";
 import { MSG_API_NOT_READY } from "@/lib/ui-copy";
@@ -38,17 +35,14 @@ type GithubSyncResponse = {
   error?: string;
 };
 
-function mapGithubSyncToResult(
-  stem: string,
-  r: GithubSyncResponse,
-): SyncAgentSkillsResult {
+function mapGithubSyncToResult(stem: string, r: GithubSyncResponse): SyncAgentSkillsResult {
   const agentRow = r.agentResults?.find((x) => x.agentStem === stem);
   const needed = new Set(agentRow?.skillStems ?? []);
   const downloaded = (r.downloaded ?? []).filter((x) => needed.has(x.stem)).map((x) => x.stem);
   const templated = (r.templated ?? []).filter((x) => needed.has(x.stem)).map((x) => x.stem);
   const skipped = (r.skipped ?? []).filter((x) => needed.has(x.stem)).map((x) => x.stem);
   return {
-    ok: r.ok && (agentRow?.ok !== false),
+    ok: r.ok && agentRow?.ok !== false,
     agentStem: stem,
     createdSkills: [...downloaded, ...templated],
     downloadedSkills: downloaded,
@@ -99,9 +93,7 @@ async function syncAgentSkillsLocalFallback(
   const bundle = resolveAgentSkillBundleFromMeta(stem, parsed);
 
   const listed = await api.listClaudeSkillMarkdown();
-  const existing = new Set(
-    (listed.items ?? []).map((i: { stem: string }) => i.stem),
-  );
+  const existing = new Set((listed.items ?? []).map((i: { stem: string }) => i.stem));
   const createdSkills: string[] = [];
   const skippedSkills: string[] = [];
 

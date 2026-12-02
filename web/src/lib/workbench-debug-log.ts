@@ -42,7 +42,6 @@ export function evalDebugExpression(source: string): void {
   if (!expr) return;
   appendDebugEntry("input", `> ${expr}`);
   try {
-    // eslint-disable-next-line no-new-func
     const fn = new Function(`return (${expr});`);
     const result = fn();
     const text =
@@ -50,7 +49,7 @@ export function evalDebugExpression(source: string): void {
         ? result
         : result === undefined
           ? "undefined"
-          : JSON.stringify(result, null, 2) ?? String(result);
+          : (JSON.stringify(result, null, 2) ?? String(result));
     appendDebugEntry("result", text);
   } catch (e) {
     appendDebugEntry("error", e instanceof Error ? e.message : String(e));
@@ -76,9 +75,7 @@ export function installDebugConsoleCapture() {
       try {
         appendDebugEntry(
           level,
-          args
-            .map((a) => (typeof a === "string" ? a : JSON.stringify(a) ?? String(a)))
-            .join(" "),
+          args.map((a) => (typeof a === "string" ? a : (JSON.stringify(a) ?? String(a)))).join(" "),
         );
       } catch {
         /* ignore */

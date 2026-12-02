@@ -1,17 +1,7 @@
-import {
-  EditorSelection,
-  StateEffect,
-  StateField,
-  type Extension,
-} from "@codemirror/state";
+import { EditorSelection, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { completionStatus } from "@codemirror/autocomplete";
 import { syntaxTree } from "@codemirror/language";
-import {
-  Decoration,
-  EditorView,
-  WidgetType,
-  keymap,
-} from "@codemirror/view";
+import { Decoration, EditorView, WidgetType, keymap } from "@codemirror/view";
 import { fetchAiCompletionText, slicePrefixSuffix } from "@/lib/ai-completion-fetch";
 import { getUiPrefsCache } from "@/lib/ui-prefs";
 

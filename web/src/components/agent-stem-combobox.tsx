@@ -31,10 +31,7 @@ export function AgentStemCombobox({
   const inputRef = useRef<HTMLInputElement>(null);
   const skipCommitRef = useRef(false);
 
-  const matched = useMemo(
-    () => agents.find((a) => a.stem === value.trim()),
-    [agents, value],
-  );
+  const matched = useMemo(() => agents.find((a) => a.stem === value.trim()), [agents, value]);
 
   useEffect(() => {
     if (open) return;
@@ -155,15 +152,24 @@ export function AgentStemCombobox({
                         {agent.description}
                       </div>
                     ) : (
-                      <div className="truncate font-mono text-[10px] text-muted-foreground">{agent.stem}</div>
+                      <div className="truncate font-mono text-[10px] text-muted-foreground">
+                        {agent.stem}
+                      </div>
                     )}
                   </div>
-                  {active ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={2.25} /> : null}
+                  {active ? (
+                    <Check
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary"
+                      strokeWidth={2.25}
+                    />
+                  ) : null}
                 </button>
               );
             })
           ) : agents.length ? (
-            <p className="px-3 py-3 text-center text-[12px] text-muted-foreground">没有找到匹配的 Agent</p>
+            <p className="px-3 py-3 text-center text-[12px] text-muted-foreground">
+              没有找到匹配的 Agent
+            </p>
           ) : (
             <p className="px-3 py-3 text-center text-[12px] text-muted-foreground">
               本机还没有 Agent 文件，也可手动输入 Agent 英文名

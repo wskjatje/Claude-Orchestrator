@@ -19,7 +19,7 @@ import {
 } from "@/lib/workbench-side-tab";
 import { setWorkbenchInteractionMode } from "@/lib/workbench-interaction-mode";
 import { focusBottomPanel } from "@/lib/workbench-panel-init";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import {
   hasSessionHistoryCheckpoint,
   requestRestoreSessionCheckpoint,
@@ -231,23 +231,21 @@ export function WorkbenchCommandPalette({
   const filtered = !q
     ? commands
     : commands.filter(
-        (c) =>
-          c.label.toLowerCase().includes(q) ||
-          (c.keywords && c.keywords.includes(q)),
+        (c) => c.label.toLowerCase().includes(q) || (c.keywords && c.keywords.includes(q)),
       );
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
-      <CommandInput
-        placeholder="输入命令…"
-        value={query}
-        onValueChange={setQuery}
-      />
+      <CommandInput placeholder="输入命令…" value={query} onValueChange={setQuery} />
       <CommandList>
         <CommandEmpty>无匹配命令</CommandEmpty>
         <CommandGroup heading="工作台">
           {filtered.map((c) => (
-            <CommandItem key={c.id} value={`${c.label} ${c.keywords || ""}`} onSelect={() => c.run()}>
+            <CommandItem
+              key={c.id}
+              value={`${c.label} ${c.keywords || ""}`}
+              onSelect={() => c.run()}
+            >
               {c.label}
             </CommandItem>
           ))}

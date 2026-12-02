@@ -1,15 +1,11 @@
 import { useEffect, useRef } from "react";
 import { useDefaultLayout } from "react-resizable-panels";
-import { useWorkbenchProblems } from "@/contexts/workbench-problems-context";
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/resizable";
+import { useWorkbenchProblems } from "@/contexts/use-workbench-problems";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { WorkbenchCenterPreview } from "@/components/workbench-side-panels";
 import { WorkbenchBottomPanel } from "@/components/workbench-bottom-panel";
 import { ssrSafeLayoutStorage } from "@/lib/ssr-safe-layout-storage";
-import { useTheme } from "@/hooks/use-theme";
+import { useTheme } from "@/hooks/theme";
 
 const CENTER_PANEL_IDS = ["workbench-center-preview", "workbench-center-terminal"] as const;
 const CENTER_FALLBACK = {

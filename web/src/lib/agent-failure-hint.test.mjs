@@ -66,7 +66,9 @@ assert.match(timeoutHint, /类型：模型响应超时/);
 assert.doesNotMatch(timeoutHint, /预算或轮次限制/);
 assert.doesNotMatch(timeoutHint, /启动本机 Ollama/);
 
-const turnLimitHint = enrichAgentFailureHint("达到工具轮次上限，原计划还有未完成项。（已试：ollama:gemma4:26b）");
+const turnLimitHint = enrichAgentFailureHint(
+  "达到工具轮次上限，原计划还有未完成项。（已试：ollama:gemma4:26b）",
+);
 assert.match(turnLimitHint, /类型：工具轮次已用完/);
 assert.doesNotMatch(turnLimitHint, /启动本机 Ollama|通道：.*连接|使用 Auto/);
 
@@ -92,7 +94,9 @@ assert.equal(plainDisplay.hint, null);
 
 // 失败横幅已展示进度时，正文末尾的合成摘要不再重复渲染
 assert.equal(
-  stripSyntheticFailureSummary("正文内容\n\n执行未完成。 任务进度 0/2。 已保留 2 个关联文件的续作状态。"),
+  stripSyntheticFailureSummary(
+    "正文内容\n\n执行未完成。 任务进度 0/2。 已保留 2 个关联文件的续作状态。",
+  ),
   "正文内容",
 );
 assert.equal(stripSyntheticFailureSummary("任务已执行完成。"), "任务已执行完成。");

@@ -9,12 +9,8 @@ import {
   USER_PREFERENCES_REL,
   USER_PREFERENCES_TEMPLATE,
 } from "@/lib/user-preferences";
-import {
-  DESKTOP_HYDRATING,
-  LOCAL_ONLY_HINT,
-  USER_PREFS_LOAD_FAILED,
-} from "@/lib/ui-copy";
-import { useDesktopGate } from "@/hooks/use-desktop-ready";
+import { DESKTOP_HYDRATING, LOCAL_ONLY_HINT, USER_PREFS_LOAD_FAILED } from "@/lib/ui-copy";
+import { useDesktopGate } from "@/hooks/desktop-ready";
 import { cn } from "@/lib/utils";
 
 /**
@@ -94,7 +90,9 @@ export function UserPreferencesPanel({ disabled }: { disabled?: boolean }) {
             <summary className="cursor-pointer text-[11px] text-muted-foreground">
               高级 · 文件位置
             </summary>
-            <p className="mt-1 font-mono text-[11px] text-muted-foreground">{USER_PREFERENCES_REL}</p>
+            <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+              {USER_PREFERENCES_REL}
+            </p>
           </details>
         </div>
         <div className="flex flex-wrap items-center gap-2">

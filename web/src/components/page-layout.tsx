@@ -69,9 +69,20 @@ export function ListToolbar({ children, className }: { children: ReactNode; clas
   );
 }
 
-export function ListScrollArea({ children, className }: { children: ReactNode; className?: string }) {
+export function ListScrollArea({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className={cn("min-h-0 flex-1 overflow-y-auto scrollbar-thin px-4 py-4 sm:px-5 lg:px-6", className)}>
+    <div
+      className={cn(
+        "min-h-0 flex-1 overflow-y-auto scrollbar-thin px-4 py-4 sm:px-5 lg:px-6",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -142,7 +153,9 @@ export function ListCard({
           ) : null}
         </div>
         {description ? (
-          <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">{description}</p>
+          <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
+            {description}
+          </p>
         ) : null}
         {children}
       </div>
@@ -211,7 +224,9 @@ export function DetailHeader({
       </div>
       <div className="min-w-0">
         <div className="text-[15px] font-semibold tracking-tight text-foreground">{title}</div>
-        {subtitle ? <div className="truncate font-mono text-[11px] text-muted-foreground">{subtitle}</div> : null}
+        {subtitle ? (
+          <div className="truncate font-mono text-[11px] text-muted-foreground">{subtitle}</div>
+        ) : null}
       </div>
     </div>
   );
@@ -234,13 +249,24 @@ export function DetailRow({
   );
 }
 
-export function DetailActions({ children, className }: { children: ReactNode; className?: string }) {
+export function DetailActions({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return <div className={cn("flex shrink-0 flex-col gap-2 pt-2", className)}>{children}</div>;
 }
 
 export function DetailBody({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6 scrollbar-thin", className)}>
+    <div
+      className={cn(
+        "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6 scrollbar-thin",
+        className,
+      )}
+    >
       {children}
     </div>
   );
@@ -264,7 +290,9 @@ export function FilterPills<T extends string>({
           onClick={() => onChange(opt)}
           className={cn(
             "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-all duration-150",
-            value === opt ? "bg-surface text-foreground shadow-sm" : "text-muted-foreground/80 hover:text-foreground",
+            value === opt
+              ? "bg-surface text-foreground shadow-sm"
+              : "text-muted-foreground/80 hover:text-foreground",
           )}
         >
           {opt}
@@ -351,13 +379,7 @@ export function SinglePaneLayout({ children }: { children: ReactNode }) {
   return <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">{children}</div>;
 }
 
-export function PageContent({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function PageContent({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn("page-content", className)}>{children}</div>;
 }
 

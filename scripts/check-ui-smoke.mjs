@@ -53,7 +53,7 @@ assert(/useDesktopActionGate/.test(agents), 'agents: action gate')
 assert(/setClaudeAgentMarkdownEnabled/.test(agents), 'agents: persist enable toggle')
 assert(/role="switch"/.test(agents), 'agents: enable switch')
 
-const ready = read('web/src/hooks/use-desktop-ready.tsx')
+const ready = read('web/src/hooks/desktop-ready.ts')
 assert(/useDesktopActionGate/.test(ready), 'hook: useDesktopActionGate')
 assert(/canAct/.test(ready), 'hook: canAct')
 

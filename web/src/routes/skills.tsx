@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InfoHint } from "@/components/info-hint";
-import { useDesktopActionGate, useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import { getDesktop } from "@/lib/desktop-api";
 import {
@@ -140,9 +140,7 @@ function SkillsPage() {
         window.alert(r.error ?? "无法保存启用状态");
         return;
       }
-      setItems((prev) =>
-        prev.map((s) => (s.stem === skill.stem ? { ...s, enabled: next } : s)),
-      );
+      setItems((prev) => prev.map((s) => (s.stem === skill.stem ? { ...s, enabled: next } : s)));
       setDetail((d) => (d && d.stem === skill.stem ? { ...d, enabled: next } : d));
     } finally {
       setTogglingStem(null);
@@ -273,7 +271,9 @@ function SkillsPage() {
                 <div
                   className={cn(
                     "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                    s.enabled ? "bg-primary-soft text-primary" : "bg-secondary text-muted-foreground",
+                    s.enabled
+                      ? "bg-primary-soft text-primary"
+                      : "bg-secondary text-muted-foreground",
                   )}
                 >
                   <Sparkles className="h-4 w-4" />

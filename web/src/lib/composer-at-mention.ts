@@ -181,7 +181,14 @@ export async function expandAtMentionsInUserLine(
     selectionPath?: string | null;
     selectionRange?: string | null;
     /** 当前 Problems 快照（@problems） */
-    problems?: { relPath: string; line: number; column: number; severity: string; message: string; rule?: string | null }[];
+    problems?: {
+      relPath: string;
+      line: number;
+      column: number;
+      severity: string;
+      message: string;
+      rule?: string | null;
+    }[];
     preferPaths?: string[];
     /** @codebase 仅注入这些文件（空=全部） */
     codebaseOnlyPaths?: string[];
@@ -268,9 +275,7 @@ export async function expandAtMentionsInUserLine(
             if (s?.ok && s.hits?.length) {
               let semHits = s.hits;
               if (onlyPaths.size) {
-                semHits = semHits.filter((h) =>
-                  onlyPaths.has(h.relPath.replace(/\\/g, "/")),
-                );
+                semHits = semHits.filter((h) => onlyPaths.has(h.relPath.replace(/\\/g, "/")));
               }
               const lines = semHits.slice(0, 12).map((h) => {
                 const snip = (h.snippet || h.text || "").replace(/\s+/g, " ").slice(0, 160);
@@ -278,13 +283,9 @@ export async function expandAtMentionsInUserLine(
               });
               if (lines.length) {
                 semanticMd =
-                  `### 语义（code-index${s.hybrid ? "·hybrid" : "·BM25"}）\n` +
-                  lines.join("\n");
+                  `### 语义（code-index${s.hybrid ? "·hybrid" : "·BM25"}）\n` + lines.join("\n");
                 boostPaths = [
-                  ...new Set([
-                    ...boostPaths,
-                    ...semHits.map((h) => h.relPath.replace(/\\/g, "/")),
-                  ]),
+                  ...new Set([...boostPaths, ...semHits.map((h) => h.relPath.replace(/\\/g, "/"))]),
                 ];
               }
             }

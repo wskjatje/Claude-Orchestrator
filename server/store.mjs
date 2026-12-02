@@ -721,7 +721,7 @@ export function resetPersonalWorkbenchData() {
     devMcpOrchDebug: false,
   });
   saveChatSessions(defaultChatSessions());
-  saveWorkspace(null);
+  projectDb.saveKv(db(), KV.workspace, null);
   clearWorkspaceHistory();
   saveUiPrefs({
     themeMode: curUi.themeMode,
@@ -1077,12 +1077,16 @@ export function getWorkspaceCwd() {
 }
 
 export function ensureDefaultWorkspace() {
-  let w = loadWorkspace();
-  if (!w || !fs.existsSync(w)) {
-    w = fs.existsSync(DEFAULT_WORKSPACE) ? DEFAULT_WORKSPACE : process.cwd();
-    saveWorkspace(w);
-  }
-  return w;
+  const record = projectDb.loadKv(db(), KV.workspace, null);
+  if (record?.workspace === null) return null;
+  const isDirectory = (dir) => {
+    try { return Boolean(dir && fs.statSync(dir).isDirectory()); } catch { return false; }
+  };
+  if (typeof record?.workspace === "string" && isDirectory(record.workspace)) return record.workspace;
+  const fallback = isDirectory(DEFAULT_WORKSPACE) ? DEFAULT_WORKSPACE : process.cwd();
+  const workspace = fs.realpathSync(fallback);
+  saveWorkspace(workspace);
+  return workspace;
 }
 
 export function getProjectDbInfo() {

@@ -10,8 +10,14 @@ export function GithubDialog({ open, onClose }: { open: boolean; onClose: () => 
     { name: "notekit", desc: "支持手绘的 Markdown 笔记" },
   ];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 px-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg rounded-2xl border border-border bg-surface p-6 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start justify-between">
           <div>
             <h3 className="text-[16px] font-semibold text-foreground">引入开源仓库</h3>
@@ -19,7 +25,10 @@ export function GithubDialog({ open, onClose }: { open: boolean; onClose: () => 
               目前仅支持在终端手动克隆公开仓库；此处可记录常用 GitHub 链接便于复制。
             </p>
           </div>
-          <button onClick={onClose} className="rounded-full p-1 text-muted-foreground transition hover:bg-secondary hover:text-foreground">
+          <button
+            onClick={onClose}
+            className="rounded-full p-1 text-muted-foreground transition hover:bg-secondary hover:text-foreground"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>

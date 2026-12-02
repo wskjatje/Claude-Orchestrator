@@ -1,4 +1,11 @@
-import { forwardRef, useEffect, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowDownToLine,
@@ -11,6 +18,7 @@ import {
   CircleHelp,
   Download,
   FolderOpen,
+  Plus,
   GitBranch,
   RefreshCw,
   AtSign,
@@ -20,12 +28,22 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
-import { useDesktopReady, useHasDesktop } from "@/hooks/use-desktop-ready";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useDesktopReady, useHasDesktop } from "@/hooks/desktop-ready";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { WorkbenchCenterEditor } from "@/components/workbench-center-editor";
 import { WorkbenchSearchPanel } from "@/components/workbench-search-panel";
 import { WorkbenchOutlinePanel } from "@/components/workbench-outline-panel";
-import { ExplorerTreeRow } from "@/components/explorer-tree-row";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { ExplorerTreeRow, type ExplorerOperation } from "@/components/explorer-tree-row";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,10 +60,7 @@ import {
   MSG_API_NOT_READY,
   WORKBENCH_SIDEPANEL_OFFLINE,
 } from "@/lib/ui-copy";
-import {
-  getPendingWritesState,
-  subscribePendingWrites,
-} from "@/lib/workbench-pending-writes";
+import { getPendingWritesState, subscribePendingWrites } from "@/lib/workbench-pending-writes";
 import {
   requestPrefillComposer,
   requestWorkbenchLayoutToggle,
@@ -56,10 +71,7 @@ import {
   consumePreferredGitCommitMessage,
   subscribePreferredGitCommitMessage,
 } from "@/lib/workbench-git-prefills";
-import {
-  getRecentlyWrittenPaths,
-  subscribeRecentlyWrittenPaths,
-} from "@/lib/recent-written-paths";
+import { getRecentlyWrittenPaths, subscribeRecentlyWrittenPaths } from "@/lib/recent-written-paths";
 
 type SideTab = WorkbenchSideTabId;
 
@@ -99,6 +111,81 @@ function FileTreePanel() {
   const ws = useWorkbenchWorkspace();
   const [workspaceExpanded, setWorkspaceExpanded] = useState(true);
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(() => new Set());
+  const [operation, setOperation] = useState<{
+    kind: ExplorerOperation;
+    relPath: string;
+    workspaceRoot: string;
+  } | null>(null);
+  const [name, setName] = useState("");
+  const [fileOpError, setFileOpError] = useState("");
+  const [fileOpBusy, setFileOpBusy] = useState(false);
+
+  const openFileOperation = (kind: ExplorerOperation, relPath: string) => {
+    if (!ws.workspaceRoot) return;
+    setOperation({ kind, relPath, workspaceRoot: ws.workspaceRoot });
+    setName(kind === "rename" ? relPath.split("/").at(-1) || "" : "");
+    setFileOpError("");
+  };
+
+  const executeFileOperation = async () => {
+    const api = getDesktop();
+    if (!operation || !api?.mutateExplorerPath || fileOpBusy) return;
+    setFileOpBusy(true);
+    setFileOpError("");
+    try {
+      const result = await api.mutateExplorerPath({
+        workspaceRoot: operation.workspaceRoot,
+        operation: operation.kind,
+        relPath: operation.relPath,
+        name: name.trim(),
+      });
+      if (!result.ok) {
+        setFileOpError(result.error || "文件操作失败");
+        return;
+      }
+      setOperation(null);
+      if (operation.kind.startsWith("create") && operation.relPath) {
+        setExpandedDirs((prev) => new Set([...prev, operation.relPath]));
+      }
+      void ws.refreshFiles();
+      if (result.checkpointId && api.workspaceRestoreAgentCheckpoint) {
+        const id = result.checkpointId;
+        toast.success("文件已删除", {
+          duration: 15000,
+          action: {
+            label: "撤销删除",
+            onClick: () => {
+              void api
+                .workspaceRestoreAgentCheckpoint?.({ id })
+                .then((restored) => {
+                  if (restored.ok) {
+                    toast.success("文件已恢复");
+                    void ws.refreshFiles();
+                  } else toast.error(restored.error || "恢复失败");
+                })
+                .catch(() => toast.error("恢复失败"));
+            },
+          },
+        });
+      } else {
+        toast.success("文件操作已完成");
+      }
+    } catch (error) {
+      setFileOpError(error instanceof Error ? error.message : "文件操作失败");
+    } finally {
+      setFileOpBusy(false);
+    }
+  };
+  const operationLabel =
+    operation &&
+    {
+      "create-file": "新建文件",
+      "create-directory": "新建文件夹",
+      rename: "重命名",
+      delete: "删除文件",
+    }[operation.kind];
+  const canMutate = Boolean(ws.workspaceRoot && getDesktop()?.mutateExplorerPath);
+
   const recentWrittenPaths = useSyncExternalStore(
     subscribeRecentlyWrittenPaths,
     getRecentlyWrittenPaths,
@@ -154,6 +241,27 @@ function FileTreePanel() {
           >
             <FolderOpen className="h-3.5 w-3.5" />
           </Link>
+          {canMutate ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="新建文件或文件夹"
+                  className="workbench-icon-btn workbench-icon-btn--sm"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => openFileOperation("create-file", "")}>
+                  新建文件
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => openFileOperation("create-directory", "")}>
+                  新建文件夹
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
           <button
             type="button"
             className="workbench-icon-btn workbench-icon-btn--sm"
@@ -197,18 +305,75 @@ function FileTreePanel() {
                 recentWrittenPaths={recentWrittenPaths}
                 onOpenFile={(p) => void ws.openFile(p, { preview: true })}
                 onPinFile={(p) => void ws.openFile(p, { pin: true })}
+                onFileOperation={canMutate ? openFileOperation : undefined}
               />
             ))}
           </ul>
         ) : null}
       </ExplorerSection>
+      <Dialog
+        open={Boolean(operation)}
+        onOpenChange={(open) => {
+          if (!open && !fileOpBusy) setOperation(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{operationLabel}</DialogTitle>
+            <DialogDescription className="break-all">
+              {operation?.relPath || "工作区根目录"}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void executeFileOperation();
+            }}
+          >
+            {operation?.kind === "delete" ? null : (
+              <Input
+                aria-label="名称"
+                autoFocus
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            )}
+            {fileOpError ? (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {fileOpError}
+              </p>
+            ) : null}
+            <DialogFooter className="mt-4">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={fileOpBusy}
+                onClick={() => setOperation(null)}
+              >
+                取消
+              </Button>
+              <Button
+                type="submit"
+                variant={operation?.kind === "delete" ? "destructive" : "default"}
+                disabled={fileOpBusy || (operation?.kind !== "delete" && !name.trim())}
+              >
+                {operationLabel}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
 function GitPanel() {
   const ws = useWorkbenchWorkspace();
-  const pending = useSyncExternalStore(subscribePendingWrites, getPendingWritesState, getPendingWritesState);
+  const pending = useSyncExternalStore(
+    subscribePendingWrites,
+    getPendingWritesState,
+    getPendingWritesState,
+  );
   const [pendingExpanded, setPendingExpanded] = useState(true);
   const [changesExpanded, setChangesExpanded] = useState(true);
   const [reviewExpanded, setReviewExpanded] = useState(true);
@@ -235,10 +400,12 @@ function GitPanel() {
     return subscribePreferredGitCommitMessage((p) => apply(p.message));
   }, []);
 
+  const { refreshGitLog, statusLine, gitStatusByPath } = ws;
+  const changedFileCount = gitStatusByPath.size;
   useEffect(() => {
-    if (!graphAutoRefresh) return;
-    void ws.refreshGitLog();
-  }, [graphAutoRefresh, ws.statusLine, ws.gitStatusByPath.size, ws.refreshGitLog]);
+    if (graphAutoRefresh) void refreshGitLog();
+    // A Git status change can update the commit graph without replacing the refresh callback.
+  }, [graphAutoRefresh, statusLine, changedFileCount, refreshGitLog]);
 
   const refreshGitAll = () => {
     void ws.refreshDiff();

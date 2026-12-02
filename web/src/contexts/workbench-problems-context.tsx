@@ -1,18 +1,12 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { getDesktop } from "@/lib/desktop-api";
 import { registerWorkbenchLintHandler, type WorkbenchLintMode } from "@/lib/workbench-lint-bridge";
 import type { WorkbenchProblem } from "@/types/workbench-problems";
 import { setProblemsSnapshot } from "@/lib/problems-snapshot";
 
-type Ctx = {
+import { WorkbenchProblemsContext } from "@/contexts/use-workbench-problems";
+
+export type Ctx = {
   problems: WorkbenchProblem[];
   linting: boolean;
   lintFiles: (relPaths: string[], mode?: WorkbenchLintMode) => Promise<void>;
@@ -22,8 +16,6 @@ type Ctx = {
   errorCount: number;
   warningCount: number;
 };
-
-const WorkbenchProblemsContext = createContext<Ctx | null>(null);
 
 export function WorkbenchProblemsProvider({ children }: { children: ReactNode }) {
   const [problems, setProblems] = useState<WorkbenchProblem[]>([]);
@@ -63,7 +55,10 @@ export function WorkbenchProblemsProvider({ children }: { children: ReactNode })
     [problems],
   );
 
-  const errorCount = useMemo(() => problems.filter((p) => p.severity === "error").length, [problems]);
+  const errorCount = useMemo(
+    () => problems.filter((p) => p.severity === "error").length,
+    [problems],
+  );
   const warningCount = useMemo(
     () => problems.filter((p) => p.severity === "warning").length,
     [problems],
@@ -84,7 +79,16 @@ export function WorkbenchProblemsProvider({ children }: { children: ReactNode })
       errorCount,
       warningCount,
     }),
-    [problems, linting, lintFiles, lintOpenFiles, clearProblems, problemsForFile, errorCount, warningCount],
+    [
+      problems,
+      linting,
+      lintFiles,
+      lintOpenFiles,
+      clearProblems,
+      problemsForFile,
+      errorCount,
+      warningCount,
+    ],
   );
 
   useEffect(() => {
@@ -92,15 +96,7 @@ export function WorkbenchProblemsProvider({ children }: { children: ReactNode })
     return () => registerWorkbenchLintHandler(null);
   }, [lintFiles]);
 
-  return <WorkbenchProblemsContext.Provider value={value}>{children}</WorkbenchProblemsContext.Provider>;
-}
-
-export function useWorkbenchProblems() {
-  const ctx = useContext(WorkbenchProblemsContext);
-  if (!ctx) throw new Error("useWorkbenchProblems must be used within WorkbenchProblemsProvider");
-  return ctx;
-}
-
-export function useWorkbenchProblemsOptional() {
-  return useContext(WorkbenchProblemsContext);
+  return (
+    <WorkbenchProblemsContext.Provider value={value}>{children}</WorkbenchProblemsContext.Provider>
+  );
 }

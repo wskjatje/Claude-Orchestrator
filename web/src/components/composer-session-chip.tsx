@@ -359,7 +359,9 @@ export function ComposerSessionChip({
             ) : agents.length ? (
               <p className="px-2 py-3 text-center text-[12px] text-muted-foreground">无匹配</p>
             ) : agentsLoading ? (
-              <p className="px-2 py-3 text-center text-[12px] text-muted-foreground">{CONTENT_LOADING}</p>
+              <p className="px-2 py-3 text-center text-[12px] text-muted-foreground">
+                {CONTENT_LOADING}
+              </p>
             ) : (
               <div className="px-2 py-3 text-center text-[12px] text-muted-foreground">
                 <p>未扫描到角色</p>
@@ -433,7 +435,9 @@ export function ComposerSessionChip({
                   );
                 })
               ) : skillsLoading ? (
-                <p className="px-2 py-3 text-center text-[12px] text-muted-foreground">{CONTENT_LOADING}</p>
+                <p className="px-2 py-3 text-center text-[12px] text-muted-foreground">
+                  {CONTENT_LOADING}
+                </p>
               ) : skills.length ? (
                 <p className="px-2 py-3 text-center text-[12px] text-muted-foreground">无匹配</p>
               ) : (

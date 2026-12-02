@@ -72,15 +72,9 @@ export default defineConfig({
       },
     ],
     define: {
-      "import.meta.env.VITE_WORKBENCH_HTTP_PORT": JSON.stringify(
-        String(workbenchHttpPort),
-      ),
-      "import.meta.env.VITE_WORKBENCH_UI_PORT": JSON.stringify(
-        String(workbenchUiPort),
-      ),
-      "import.meta.env.VITE_WORKBENCH_WS_PORT": JSON.stringify(
-        String(workbenchWsPort),
-      ),
+      "import.meta.env.VITE_WORKBENCH_HTTP_PORT": JSON.stringify(String(workbenchHttpPort)),
+      "import.meta.env.VITE_WORKBENCH_UI_PORT": JSON.stringify(String(workbenchUiPort)),
+      "import.meta.env.VITE_WORKBENCH_WS_PORT": JSON.stringify(String(workbenchWsPort)),
       "import.meta.env.VITE_BRIDGE_WS_URL": JSON.stringify(bridgeWsUrl),
       "import.meta.env.VITE_APP_VERSION": JSON.stringify(String(appVersion)),
     },

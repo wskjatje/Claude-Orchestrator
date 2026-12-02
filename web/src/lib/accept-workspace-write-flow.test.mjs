@@ -95,7 +95,9 @@ function collapseAccepted(fullText, writtenPath) {
 }
 
 function fingerprint(path, content) {
-  const p = String(path || "").replace(/\\/g, "/").trim();
+  const p = String(path || "")
+    .replace(/\\/g, "/")
+    .trim();
   const c = String(content || "");
   return `${p}::${c.length}::${c.slice(0, 96)}`;
 }
@@ -194,7 +196,9 @@ function parseOpenDiffHint(text) {
 
 describe("open ```diff progressive", () => {
   it("unclosed diff → hint", () => {
-    const hint = parseOpenDiffHint("思考\n```diff\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-a\n+b");
+    const hint = parseOpenDiffHint(
+      "思考\n```diff\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-a\n+b",
+    );
     assert.equal(hint?.path, "docs/a.md");
     assert.equal(hint?.summaryOnly, true);
   });

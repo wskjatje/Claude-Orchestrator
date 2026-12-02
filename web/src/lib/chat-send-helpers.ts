@@ -3,9 +3,7 @@ import { enrichAgentFailureHint } from "@/lib/agent-failure-hint";
 import { stripLargeAssistantArtifacts } from "@/lib/assistant-reply";
 import { trimTerminalDisplay } from "@/lib/chat-terminal-paste";
 import { formatDomElementContext, type PendingDomElement } from "@/lib/dom-element-meta";
-import {
-  chatSettingsPreservePayload,
-} from "@/lib/model-catalog";
+import { chatSettingsPreservePayload } from "@/lib/model-catalog";
 import { type PriorTurn, type UserImageAttachment } from "@/lib/ollama-messages";
 import { parseAgentCommand } from "@/lib/parse-agent-command";
 import type { AgentTurnMeta } from "@/lib/agent-turn-meta";
@@ -122,7 +120,10 @@ export function createHistoryRewrite(session: ChatSession, keepUntil: number) {
 
 export type ChatHistoryRewrite = ReturnType<typeof createHistoryRewrite>;
 
-export function needsCheckpointConfirm(sess: ChatSession | undefined, historyIndex: number): boolean {
+export function needsCheckpointConfirm(
+  sess: ChatSession | undefined,
+  historyIndex: number,
+): boolean {
   if (!sess) return false;
   return historyIndex < sess.history.length - 1;
 }
@@ -154,13 +155,13 @@ export function mergeSessionsPreferLongerHistory(
       merged.push(d);
       continue;
     }
-    const keepLocal = (l.historyRevision ?? 0) === (d.historyRevision ?? 0) && (
-      l.history.length > d.history.length ||
-      Boolean(sendingById[l.id]) ||
-      countUserMessages(l.history) > countUserMessages(d.history) ||
-      (l.history.length === d.history.length &&
-        lastUserMessageTs(l.history) >= lastUserMessageTs(d.history))
-    );
+    const keepLocal =
+      (l.historyRevision ?? 0) === (d.historyRevision ?? 0) &&
+      (l.history.length > d.history.length ||
+        Boolean(sendingById[l.id]) ||
+        countUserMessages(l.history) > countUserMessages(d.history) ||
+        (l.history.length === d.history.length &&
+          lastUserMessageTs(l.history) >= lastUserMessageTs(d.history)));
     merged.push(
       keepLocal
         ? {
@@ -184,6 +185,7 @@ export function mergeSessionsPreferLongerHistory(
 
 export type Msg = {
   role: "user" | "assistant";
+  ts?: number;
   name?: string;
   time?: string;
   /** 运行中起点，用于 Cursor 式实时耗时。 */
@@ -326,13 +328,10 @@ export function diskToDisplay(list: DiskMsg[], modelLabel: string): Msg[] {
         typeof m.requestErrorDetail === "string" && m.requestErrorDetail.trim()
           ? m.requestErrorDetail.trim()
           : undefined,
-      agentTurn: forceReadonly
-        ? stripAgentTurnForReadonlyDisplay(m.agentTurn)
-        : m.agentTurn,
+      agentTurn: forceReadonly ? stripAgentTurnForReadonlyDisplay(m.agentTurn) : m.agentTurn,
       suppressFileEdits: forceReadonly ? true : undefined,
       localChannel,
-      ...(m.toolsTrace &&
-      Array.isArray(m.toolsTrace.offered)
+      ...(m.toolsTrace && Array.isArray(m.toolsTrace.offered)
         ? {
             toolsTrace: {
               offered: m.toolsTrace.offered.map(String).filter(Boolean),
@@ -355,9 +354,8 @@ export async function buildPlainChatPrompt(
   api: ReturnType<typeof getDesktop> | null,
   opts?: { systemConstraint?: string },
 ): Promise<string> {
-  const { getWorkbenchInteractionMode, interactionModePromptBlock } = await import(
-    "@/lib/workbench-interaction-mode"
-  );
+  const { getWorkbenchInteractionMode, interactionModePromptBlock } =
+    await import("@/lib/workbench-interaction-mode");
   const { loadProjectRulesSnippet } = await import("@/lib/project-rules");
   const mode = getWorkbenchInteractionMode();
   const preamble: string[] = [];
@@ -371,9 +369,7 @@ export async function buildPlainChatPrompt(
   } else {
     preamble.push(interactionModePromptBlock(mode));
   }
-  const { buildDirectChatPolicyBlock } = await import(
-    "../../../shared/direct-chat-policy.mjs"
-  );
+  const { buildDirectChatPolicyBlock } = await import("../../../shared/direct-chat-policy.mjs");
   preamble.push(buildDirectChatPolicyBlock(userLine));
   preamble.push(
     "【注意】你是普通聊天助手，没有实时工具；但本轮用户消息可能已嵌入 @selection / @git / @codebase / @problems / @文件 的展开内容，请据此回答。不要输出 XML 工具调用标签，勿声称已自行读盘或写盘。",
@@ -465,14 +461,21 @@ export function softenHistoricLocalModelError(raw: string): string {
  * 将已归一化的 RPC 失败映射为聊天区文案。
  * 禁止把真桥接离线 / 未知网络错误软化成「生成已停止」（禁兜底）。
  */
-export function formatAssistantFailure(res: { aborted?: boolean; error?: string | null; errorType?: string }): string {
+export function formatAssistantFailure(res: {
+  aborted?: boolean;
+  error?: string | null;
+  errorType?: string;
+}): string {
   const err = String(res.error || "").trim();
-  if (res.errorType === "no-progress" || res.errorType === "mcp-outcome-unknown") return `执行已暂停 · ${err}`;
+  if (res.errorType === "no-progress" || res.errorType === "mcp-outcome-unknown")
+    return `执行已暂停 · ${err}`;
   if (
     res.errorType === "verification-unavailable" ||
     res.errorType === "model-timeout" ||
     res.errorType === "tool-turn-limit" ||
-    /verification-unavailable|测试环境的 Python 无法执行|请修复该虚拟环境|No module named pytest|尚未运行可用的验证命令/i.test(err)
+    /verification-unavailable|测试环境的 Python 无法执行|请修复该虚拟环境|No module named pytest|尚未运行可用的验证命令/i.test(
+      err,
+    )
   ) {
     return enrichAgentFailureHint(err, res.errorType);
   }
@@ -482,14 +485,14 @@ export function formatAssistantFailure(res: { aborted?: boolean; error?: string 
   if (/请求已中断/i.test(err)) {
     return err.startsWith("（") ? err : `（${err}）`;
   }
-  if (
-    res.aborted ||
-    err === "请求已取消" ||
-    /^(请求已取消|生成已停止|AbortError)$/i.test(err)
-  ) {
+  if (res.aborted || err === "请求已取消" || /^(请求已取消|生成已停止|AbortError)$/i.test(err)) {
     return "（生成已停止）";
   }
-  if (/Agent 工具环|工具环不可用|Host：|ensureCli|Ollama|不支持 tools|本地 MCP 编排|达到工具轮次上限|没有新的执行证据/i.test(err)) {
+  if (
+    /Agent 工具环|工具环不可用|Host：|ensureCli|Ollama|不支持 tools|本地 MCP 编排|达到工具轮次上限|没有新的执行证据/i.test(
+      err,
+    )
+  ) {
     return enrichAgentFailureHint(err, res.errorType);
   }
   return `请求失败：${err || "未知错误"}`;
@@ -525,8 +528,7 @@ export function pickLiveChatMessages(opts: {
   streamLive: boolean;
 }): Msg[] | null {
   const { sessionId, ctxActiveId, ctxMessages, perSession, streamLive } = opts;
-  const ctx =
-    sessionId && ctxActiveId === sessionId && ctxMessages.length > 0 ? ctxMessages : null;
+  const ctx = sessionId && ctxActiveId === sessionId && ctxMessages.length > 0 ? ctxMessages : null;
   const per = perSession?.length ? perSession : null;
   const perScore = assistantLiveScore(per);
   const ctxScore = assistantLiveScore(ctx);
@@ -537,10 +539,7 @@ export function pickLiveChatMessages(opts: {
 }
 
 /** activeRequestIdsRef: sessionId → requestId */
-export function isRequestIdInActiveMap(
-  map: Map<string, string>,
-  requestId: string,
-): boolean {
+export function isRequestIdInActiveMap(map: Map<string, string>, requestId: string): boolean {
   if (!requestId) return false;
   for (const rid of map.values()) {
     if (rid === requestId) return true;

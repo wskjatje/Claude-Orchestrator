@@ -12,7 +12,10 @@ function extractFrontmatterField(fm: string, field: string): string {
   const re = new RegExp(`^${field}:[ \\t]*(.*)$`, "m");
   const m = fm.match(re);
   if (!m) return "";
-  return m[1].trim().replace(/^["']|["']$/g, "").slice(0, 500);
+  return m[1]
+    .trim()
+    .replace(/^["']|["']$/g, "")
+    .slice(0, 500);
 }
 
 export function parseSkillMarkdown(content: string): ParsedSkillMarkdown {

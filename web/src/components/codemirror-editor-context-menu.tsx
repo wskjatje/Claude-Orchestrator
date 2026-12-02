@@ -91,14 +91,16 @@ export function CodemirrorEditorContextMenu({ state, getView, onClose }: Props) 
                   : "cursor-default hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
               )}
               onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  if (item.disabled || !item.action) return;
-                  onPick(item.action, snapshot);
-                }}
+              onClick={() => {
+                if (item.disabled || !item.action) return;
+                onPick(item.action, snapshot);
+              }}
             >
               <span className="flex-1">{item.label}</span>
               {item.shortcut ? (
-                <span className="text-[11px] tracking-wide text-muted-foreground">{item.shortcut}</span>
+                <span className="text-[11px] tracking-wide text-muted-foreground">
+                  {item.shortcut}
+                </span>
               ) : null}
             </button>
           );

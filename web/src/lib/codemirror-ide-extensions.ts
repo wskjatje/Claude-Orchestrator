@@ -1,16 +1,5 @@
-import {
-  EditorSelection,
-  StateEffect,
-  StateField,
-  type Extension,
-} from "@codemirror/state";
-import {
-  Decoration,
-  type DecorationSet,
-  EditorView,
-  hoverTooltip,
-  keymap,
-} from "@codemirror/view";
+import { EditorSelection, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView, hoverTooltip, keymap } from "@codemirror/view";
 import {
   analyzeSymbolAt,
   findDeclarationInText,
@@ -71,9 +60,7 @@ let gotoSeq = 0;
 function referenceDecorations(view: EditorView, word: string): DecorationSet {
   const text = view.state.doc.toString();
   const refs = findReferencesInText(text, word);
-  const marks = refs.map((r) =>
-    Decoration.mark({ class: "cm-ide-reference" }).range(r.from, r.to),
-  );
+  const marks = refs.map((r) => Decoration.mark({ class: "cm-ide-reference" }).range(r.from, r.to));
   return Decoration.set(marks, true);
 }
 
@@ -142,7 +129,11 @@ export async function goToDefinition(view: EditorView, pos: number, handlers?: E
   }
 }
 
-export async function findAllReferences(view: EditorView, pos: number, handlers?: EditorIdeHandlers) {
+export async function findAllReferences(
+  view: EditorView,
+  pos: number,
+  handlers?: EditorIdeHandlers,
+) {
   const h = handlers ?? getEditorIdeHandlers();
   const { line, column } = offsetToLineCol(view.state.doc, pos);
   const lspRefs = await fetchTsReferences({
@@ -176,7 +167,9 @@ export async function findAllReferences(view: EditorView, pos: number, handlers?
       h.onOpenFile(first.relPath);
     }
     // 暴露给 Peek 面板
-    setLastReferencesPeek(lspRefs.map((r) => ({ ...r, word: wordAtPos(view.state.doc, pos)?.word || "" })));
+    setLastReferencesPeek(
+      lspRefs.map((r) => ({ ...r, word: wordAtPos(view.state.doc, pos)?.word || "" })),
+    );
     return lspRefs.length;
   }
 
@@ -310,7 +303,7 @@ export type PeekRef = {
 };
 
 let lastPeek: PeekRef[] = [];
-let peekListeners = new Set<() => void>();
+const peekListeners = new Set<() => void>();
 
 export function setLastReferencesPeek(refs: PeekRef[]) {
   lastPeek = refs;
@@ -327,7 +320,7 @@ export function subscribeReferencesPeek(fn: () => void) {
 }
 
 let lastRenameCross: (PeekRef & { oldName: string; newName: string })[] = [];
-let renameListeners = new Set<() => void>();
+const renameListeners = new Set<() => void>();
 
 export function setLastRenameCrossFiles(items: (PeekRef & { oldName: string; newName: string })[]) {
   lastRenameCross = items;
@@ -350,7 +343,7 @@ export type PeekDefinition = PeekRef & {
 };
 
 let lastPeekDef: PeekDefinition | null = null;
-let peekDefListeners = new Set<() => void>();
+const peekDefListeners = new Set<() => void>();
 
 export function setLastPeekDefinition(def: PeekDefinition | null) {
   lastPeekDef = def;
@@ -382,11 +375,7 @@ function snippetAround(
 }
 
 /** Alt+F12：Peek Definition（浮层，不强制跳转） */
-export async function peekDefinition(
-  view: EditorView,
-  pos: number,
-  handlers?: EditorIdeHandlers,
-) {
+export async function peekDefinition(view: EditorView, pos: number, handlers?: EditorIdeHandlers) {
   const h = handlers ?? getEditorIdeHandlers();
   const word = wordAtPos(view.state.doc, pos)?.word || "";
   const { line, column } = offsetToLineCol(view.state.doc, pos);
@@ -511,7 +500,10 @@ export async function execClipboard(
   if (action === "paste" && readOnly) return;
   try {
     if (action === "copy" || action === "cut") {
-      const text = view.state.sliceDoc(view.state.selection.main.from, view.state.selection.main.to);
+      const text = view.state.sliceDoc(
+        view.state.selection.main.from,
+        view.state.selection.main.to,
+      );
       if (!text && action === "cut") return;
       await navigator.clipboard.writeText(text);
       if (action === "cut" && !readOnly) {
@@ -562,7 +554,9 @@ export function applyPendingGoto(view: EditorView, relPath: string): boolean {
     target = { from: pending.from, to: Math.min(pending.from + len, text.length) };
   } else if (pending.word) {
     target =
-      findDeclarationInText(text, pending.word) ?? findReferencesInText(text, pending.word)[0] ?? null;
+      findDeclarationInText(text, pending.word) ??
+      findReferencesInText(text, pending.word)[0] ??
+      null;
   } else {
     target = { from: 0, to: 1 };
   }
@@ -605,11 +599,7 @@ export function runPendingGotoWithRetry(view: EditorView, relPath: string): () =
   return cancel;
 }
 
-async function goToKind(
-  view: EditorView,
-  pos: number,
-  kind: "type" | "impl",
-) {
+async function goToKind(view: EditorView, pos: number, kind: "type" | "impl") {
   const h = getEditorIdeHandlers();
   const { line, column } = offsetToLineCol(view.state.doc, pos);
   const hit =
@@ -691,7 +681,9 @@ export async function formatDocumentAt(view: EditorView, readOnly?: boolean) {
   if (readOnly) return false;
   const h = getEditorIdeHandlers();
   if (!/\.(tsx?|jsx?|mjs|cjs)$/i.test(h.relPath)) {
-    void import("sonner").then(({ toast }) => toast.message("仅 TS/JS 支持 Language Service 格式化"));
+    void import("sonner").then(({ toast }) =>
+      toast.message("仅 TS/JS 支持 Language Service 格式化"),
+    );
     return false;
   }
   const api = (await import("@/lib/desktop-api")).getDesktop();
@@ -705,9 +697,7 @@ export async function formatDocumentAt(view: EditorView, readOnly?: boolean) {
       content: view.state.doc.toString(),
     });
     if (!r?.ok) {
-      void import("sonner").then(({ toast }) =>
-        toast.error(r?.error || "格式化失败"),
-      );
+      void import("sonner").then(({ toast }) => toast.error(r?.error || "格式化失败"));
       return false;
     }
     if (!r.changed || typeof r.content !== "string") {
@@ -886,12 +876,8 @@ const ideHover = hoverTooltip(
       fetchTsSignatureHelp({ relPath: h.relPath, line, column, content }),
     ]);
     if (lsp?.display || sig?.items?.length) {
-      const from = lsp
-        ? lineColumnToPos(view.state.doc, lsp.fromLine, lsp.fromCol)
-        : pos;
-      const to = lsp
-        ? lineColumnToPos(view.state.doc, lsp.toLine, lsp.toCol)
-        : pos + 1;
+      const from = lsp ? lineColumnToPos(view.state.doc, lsp.fromLine, lsp.fromCol) : pos;
+      const to = lsp ? lineColumnToPos(view.state.doc, lsp.toLine, lsp.toCol) : pos + 1;
       return {
         pos: from,
         end: Math.max(to, from + 1),

@@ -2,9 +2,14 @@ import { toast } from "sonner";
 import type { DesktopApi } from "@/types/desktop";
 
 /** 从快照统计 ok/total（与 use-mcp-health-summary 一致） */
-export function summarizeMcpHealthSnapshot(snapshot: {
-  servers?: Record<string, { status?: string }>;
-} | null | undefined): { okCount: number; total: number } {
+export function summarizeMcpHealthSnapshot(
+  snapshot:
+    | {
+        servers?: Record<string, { status?: string }>;
+      }
+    | null
+    | undefined,
+): { okCount: number; total: number } {
   const servers = snapshot?.servers;
   if (!servers || typeof servers !== "object") return { okCount: 0, total: 0 };
   const entries = Object.values(servers);

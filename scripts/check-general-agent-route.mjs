@@ -132,7 +132,7 @@ assert.match(
 )
 assert.match(
   sendSource,
-  /api\.hostAgentClassifyIntent\?\.\(\{/,
+  /api\s*\.\s*hostAgentClassifyIntent\?\.\(\{/,
   '自然语言应交给所选模型判断，只在结构化方案操作时跳过分类',
 )
 assert.match(

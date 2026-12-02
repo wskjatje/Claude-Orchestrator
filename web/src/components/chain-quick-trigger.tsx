@@ -1,10 +1,6 @@
 import { useState, useCallback } from "react";
 import { Loader2, Play, Sparkles, Workflow, ListTodo } from "lucide-react";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** 一条可快速触发的任务链选项 */
 export type QuickChainOption = {

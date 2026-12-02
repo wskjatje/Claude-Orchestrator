@@ -17,7 +17,9 @@ export function isProjectPreviewMessage(text: string): boolean {
   if (isRunProjectRequest(t)) return true;
   if (/^(?:\/preview|\/run(?:-project)?)\b/i.test(t)) return true;
   return (
-    /(?:预览|查看|看看|打开|怎么|如何).*(?:页面|效果|界面|login|登录|注册|项目|py|python|后端|api|接口)/i.test(t) ||
+    /(?:预览|查看|看看|打开|怎么|如何).*(?:页面|效果|界面|login|登录|注册|项目|py|python|后端|api|接口)/i.test(
+      t,
+    ) ||
     /(?:py|python|\.py|后端|api).*(?:预览|效果|运行|查看)/i.test(t) ||
     /(?:运行|启动|run|start|preview).*(?:项目|应用|dev|开发服务器|本地服务|后端|api)/i.test(t) ||
     /刚刚生成.*(?:预览|效果|运行)/i.test(t) ||
@@ -27,7 +29,10 @@ export function isProjectPreviewMessage(text: string): boolean {
 
 export function isPythonPreviewQuestion(text: string): boolean {
   const t = text.trim();
-  return /(?:py|python|\.py|后端|api|接口|flask|auth)/i.test(t) && /(?:预览|效果|运行|查看|怎么|如何)/i.test(t);
+  return (
+    /(?:py|python|\.py|后端|api|接口|flask|auth)/i.test(t) &&
+    /(?:预览|效果|运行|查看|怎么|如何)/i.test(t)
+  );
 }
 
 /** 从用户句子里提取预览 hint（如「登录页面」→「登录」） */
@@ -134,7 +139,7 @@ export async function performProjectPreview(
     preferPython,
     entryRel: opts?.entryRel,
   });
-  let displayText = formatPreviewAssistantReply(res);
+  const displayText = formatPreviewAssistantReply(res);
   if (res.ok && res.url) {
     // 服务端返回的已是可打开的入口地址（FastAPI 根路径 404 时会落到 /docs）。
     // 与 Cursor 一致：先尝试工作台内嵌浏览器，非工作台环境再退回系统浏览器。

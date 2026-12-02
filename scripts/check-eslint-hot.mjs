@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * CI 分包：热点 UI/门控文件 eslint。
- * 关闭 prettier/prettier（格式债另治），只拦语法/hooks 等真实问题。
+ * 热点文件额外将警告视为失败。格式由独立的 Prettier 检查维护。
  */
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
@@ -24,8 +24,6 @@ const r = spawnSync(
     'eslint',
     '--max-warnings',
     '0',
-    '--rule',
-    'prettier/prettier: off',
     '--rule',
     'react-refresh/only-export-components: off',
     ...files,

@@ -37,7 +37,9 @@ export function readWorkbenchTerminalFontSizePx(): number {
 /** 运行时读取 CSS token；document 存在但缺 token 时抛错（禁静默兜底） */
 export function readWorkbenchCodeFontSizePx(): number {
   if (typeof document === "undefined") return WORKBENCH_CODE_FONT_SIZE_PX;
-  const raw = getComputedStyle(document.documentElement).getPropertyValue("--font-size-code").trim();
+  const raw = getComputedStyle(document.documentElement)
+    .getPropertyValue("--font-size-code")
+    .trim();
   const n = Number.parseFloat(raw);
   if (!Number.isFinite(n) || n <= 0) {
     throw new Error("缺少 CSS token --font-size-code");

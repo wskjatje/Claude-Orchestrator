@@ -101,7 +101,7 @@ export function isHostMutationTool(name) {
 export function hostToolsForMode(mode, tools = TOOLS) {
   if (mode === 'ask') return tools.filter((tool) => !ASK_BLOCKED_TOOLS.has(tool?.function?.name))
   if (mode === 'plan' || mode === 'propose') {
-    return tools.filter((tool) => !['run_command', 'run_tests', 'run_project'].includes(tool?.function?.name))
+    return tools.filter((tool) => !['run_command', 'run_tests', 'run_project', 'move_file', 'delete_file'].includes(tool?.function?.name))
   }
   return tools.filter((tool) => tool?.function?.name !== 'propose_plan')
 }
@@ -950,7 +950,7 @@ function verificationFailureWorkspacePaths(output, root, limit = 3) {
     const tail = line.slice(index + marker.length)
     const match = tail.match(/^([^:\s)]+)/)
     const rel = String(match?.[1] || '').replace(/^[/\\]+/, '')
-    if (!rel || rel.includes('..') || found.includes(rel)) continue
+    if (!rel || rel.split(/[/\\]/).includes('..') || found.includes(rel)) continue
     const abs = resolveSafeHostPath(root, rel)
     if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue
     found.push(rel)
@@ -1340,7 +1340,7 @@ async function runToolOperation(name, args, ctx) {
   }
   if (name === 'read_file') {
     const requested = String(args?.path || '').replace(/\\/g, '/')
-    if (!requested || requested.includes('..')) return { ok: false, error: 'invalid path' }
+    if (!requested || requested.split(/[/\\]/).includes('..')) return { ok: false, error: 'invalid path' }
     const abs = resolveSafeHostPath(root, requested)
     if (!abs) return { ok: false, error: 'path escape or symlink outside workspace' }
     const rel = path.isAbsolute(requested)
@@ -1440,7 +1440,7 @@ async function runToolOperation(name, args, ctx) {
   }
   if (name === 'list_dir') {
     const rel = String(args?.path || '.').replace(/^[/\\]+/, '').replace(/\\/g, '/') || '.'
-    if (rel.includes('..')) return { ok: false, error: 'invalid path' }
+    if (rel.split(/[/\\]/).includes('..')) return { ok: false, error: 'invalid path' }
     const abs = resolveSafeHostPath(root, rel)
     if (!abs) return { ok: false, error: 'path escape or symlink outside workspace' }
     if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) {
@@ -1458,7 +1458,7 @@ async function runToolOperation(name, args, ctx) {
   if (name === 'glob') {
     const pattern = String(args?.pattern || '').trim().replace(/\\/g, '/')
     const rel = String(args?.path || '.').replace(/^[/\\]+/, '').replace(/\\/g, '/') || '.'
-    if (!pattern || pattern.includes('..') || rel.includes('..')) return { ok: false, error: 'invalid glob' }
+    if (!pattern || pattern.split(/[/\\]/).includes('..') || rel.split(/[/\\]/).includes('..')) return { ok: false, error: 'invalid glob' }
     const abs = resolveSafeHostPath(root, rel)
     if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) {
       return { ok: false, error: 'start directory not found or unsafe' }
@@ -1508,7 +1508,7 @@ async function runToolOperation(name, args, ctx) {
   }
   if (name === 'search_replace') {
     const rel = String(args?.path || '').replace(/^[/\\]+/, '').replace(/\\/g, '/')
-    if (!rel || rel.includes('..')) return { ok: false, error: 'invalid path' }
+    if (!rel || rel.split(/[/\\]/).includes('..')) return { ok: false, error: 'invalid path' }
     const abs = resolveSafeHostPath(root, rel)
     if (!abs) return { ok: false, error: 'path escape or symlink outside workspace' }
     if (!fs.existsSync(abs)) return { ok: false, error: 'not found; use write_file to create' }
@@ -1566,7 +1566,7 @@ async function runToolOperation(name, args, ctx) {
   if (name === 'write_file') {
     const rel = String(args?.path || '').replace(/^[/\\]+/, '').replace(/\\/g, '/')
     const content = String(args?.content ?? '')
-    if (!rel || rel.includes('..')) return { ok: false, error: 'invalid path' }
+    if (!rel || rel.split(/[/\\]/).includes('..')) return { ok: false, error: 'invalid path' }
     const abs = resolveSafeHostPath(root, rel)
     if (!abs) return { ok: false, error: 'path escape or symlink outside workspace' }
     if (fs.existsSync(abs)) {
@@ -1597,7 +1597,7 @@ async function runToolOperation(name, args, ctx) {
   }
   if (name === 'apply_patch') {
     const rel = String(args?.path || '').replace(/^[/\\]+/, '').replace(/\\/g, '/')
-    if (!rel || rel.includes('..')) return { ok: false, error: 'invalid path' }
+    if (!rel || rel.split(/[/\\]/).includes('..')) return { ok: false, error: 'invalid path' }
     const abs = resolveSafeHostPath(root, rel)
     if (!abs || !fs.existsSync(abs)) return { ok: false, error: 'not found' }
     const before = fs.readFileSync(abs, 'utf8')
@@ -1616,7 +1616,7 @@ async function runToolOperation(name, args, ctx) {
     const staged = new Map()
     for (const edit of edits) {
       const rel = String(edit?.path || '').replace(/^[/\\]+/, '').replace(/\\/g, '/')
-      if (!rel || rel.includes('..')) return { ok: false, error: `invalid path: ${rel || '(empty)'}` }
+      if (!rel || rel.split(/[/\\]/).includes('..')) return { ok: false, error: `invalid path: ${rel || '(empty)'}` }
       const abs = resolveSafeHostPath(root, rel)
       if (!abs || !fs.existsSync(abs)) return { ok: false, error: `not found: ${rel}` }
       let current = staged.has(rel) ? staged.get(rel) : fs.readFileSync(abs, 'utf8')
@@ -1688,11 +1688,11 @@ async function runToolOperation(name, args, ctx) {
   if (name === 'move_file' || name === 'delete_file') {
     if (mode === 'ask') return { ok: false, error: 'Ask 模式禁止修改文件' }
     if (mode === 'plan' || mode === 'propose') {
-      return { ok: false, deferred: true, error: `Plan 模式暂不执行 ${name}；请在方案中说明后由 Agent 执行。` }
+      return { ok: false, error: `Plan 只能审阅文本改动。请切换到 Agent 模式，或在资源管理器手动确认${name === 'delete_file' ? '删除' : '移动'}。` }
     }
     if (name === 'delete_file') {
       const rel = String(args?.path || '').replace(/^[/\\]+/, '').replace(/\\/g, '/')
-      const abs = rel && !rel.includes('..') ? resolveSafeHostPath(root, rel) : null
+      const abs = rel && !rel.split(/[/\\]/).includes('..') ? resolveSafeHostPath(root, rel) : null
       if (!abs || !fs.existsSync(abs)) return { ok: false, error: 'file not found or unsafe path' }
       if (!fs.statSync(abs).isFile()) return { ok: false, error: 'delete_file refuses directories' }
       const before = fs.readFileSync(abs, 'utf8')
@@ -1727,8 +1727,8 @@ async function runToolOperation(name, args, ctx) {
     } else {
       const from = String(args?.from || '').replace(/^[/\\]+/, '').replace(/\\/g, '/')
       const to = String(args?.to || '').replace(/^[/\\]+/, '').replace(/\\/g, '/')
-      const fromAbs = from && !from.includes('..') ? resolveSafeHostPath(root, from) : null
-      const toAbs = to && !to.includes('..') ? resolveSafeHostPath(root, to) : null
+      const fromAbs = from && !from.split(/[/\\]/).includes('..') ? resolveSafeHostPath(root, from) : null
+      const toAbs = to && !to.split(/[/\\]/).includes('..') ? resolveSafeHostPath(root, to) : null
       if (!fromAbs || !toAbs || !fs.existsSync(fromAbs)) return { ok: false, error: 'source not found or unsafe path' }
       if (!fs.statSync(fromAbs).isFile()) return { ok: false, error: 'move_file refuses directories' }
       if (fs.existsSync(toAbs)) return { ok: false, error: 'destination already exists' }
@@ -4210,8 +4210,11 @@ export async function runHostAgentLoop(opts) {
     )
     if (explicitCommandMatch) {
       const expectedCommand = explicitCommandMatch[1].trim()
+        .replace(/\s+(?:来|以)?(?:验证|核验|验收|检查)(?:一下)?(?:结果|改动|修改|成功)?$/u, '')
       const commandWasRun = toolTrace.some((item) =>
-        item?.tool === 'run_command' && String(item?.detail || '').includes(expectedCommand),
+        item?.ok === true &&
+        (item.tool === 'run_command' || item.tool === 'run_tests') &&
+        [item.detail, item.args?.command].some((command) => String(command || '').trim() === expectedCommand),
       )
       if (!commandWasRun) {
         return {

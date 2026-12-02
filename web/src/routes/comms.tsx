@@ -19,7 +19,7 @@ import {
 import { InfoHint } from "@/components/info-hint";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
-import { useDesktopActionGate, useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import { toast } from "sonner";
 import {
@@ -154,19 +154,23 @@ function parseStdioCommand(input: string): { command: string; args: string[] } |
   const trimmed = input.trim();
   if (!trimmed) return null;
   const parts =
-    trimmed.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)?.map((p) => p.replace(/^['"]|['"]$/g, "")) ?? [];
+    trimmed.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)?.map((p) => p.replace(/^['"]|['"]$/g, "")) ??
+    [];
   if (!parts.length) return null;
   return { command: parts[0], args: parts.slice(1) };
 }
 
 function applyHealthSnapshot(
   rows: McpRow[],
-  snapshot: {
-    servers?: Record<
-      string,
-      { status?: string; error?: string | null; last_health_at?: string | null }
-    >;
-  } | null | undefined,
+  snapshot:
+    | {
+        servers?: Record<
+          string,
+          { status?: string; error?: string | null; last_health_at?: string | null }
+        >;
+      }
+    | null
+    | undefined,
 ): McpRow[] {
   const servers = snapshot?.servers;
   if (!servers || typeof servers !== "object") return rows;
@@ -177,7 +181,7 @@ function applyHealthSnapshot(
       ...row,
       status: row.enabled ? String(hit.status || "unknown") : "disabled",
       last_health_at: hit.last_health_at ?? row.last_health_at,
-      healthError: row.enabled ? hit.error ?? null : null,
+      healthError: row.enabled ? (hit.error ?? null) : null,
     };
   });
 }
@@ -200,9 +204,7 @@ function mcpServersFromClaudeJson(data: unknown, homeDir = ""): McpRow[] {
       if (typeof v === "string") env[k] = v;
     }
     const command =
-      transport === "stdio"
-        ? resolveMcpCommandLine(name, commandBin, args, homeDir)
-        : url;
+      transport === "stdio" ? resolveMcpCommandLine(name, commandBin, args, homeDir) : url;
     return {
       id: `local-${name}`,
       name,
@@ -224,7 +226,7 @@ function rowToForm(row: McpRow): McpForm {
   return {
     name: row.name,
     transport: row.transport,
-    commandLine: row.transport === "stdio" ? row.command ?? "" : "",
+    commandLine: row.transport === "stdio" ? (row.command ?? "") : "",
     url: row.url ?? "",
     env: row.env ?? {},
   };
@@ -317,7 +319,10 @@ function McpPage() {
         const snap = await api.mcpGetHealthSnapshot();
         if (snap.ok) {
           nextRows = applyHealthSnapshot(nextRows, snap.snapshot);
-          nextRows = nextRows.map(row => ({ ...row, lastToolResult: snap.toolResults?.[row.name] }));
+          nextRows = nextRows.map((row) => ({
+            ...row,
+            lastToolResult: snap.toolResults?.[row.name],
+          }));
         }
       }
       setRows(nextRows);
@@ -387,9 +392,12 @@ function McpPage() {
   }, [gate.phase]);
 
   const enabledCount = useMemo(() => rows.filter((r) => r.enabled).length, [rows]);
-  const onlineCount = useMemo(() => rows.filter((r) => r.enabled && r.status === "ok").length, [rows]);
+  const onlineCount = useMemo(
+    () => rows.filter((r) => r.enabled && r.status === "ok").length,
+    [rows],
+  );
 
-  const runHealthCheck = async (row: McpRow) => {
+  const runHealthCheck = useCallback(async (row: McpRow) => {
     if (!row.enabled) {
       toast.info(`${row.name} 已停用，请先启用再检查`);
       return;
@@ -433,7 +441,7 @@ function McpPage() {
     } finally {
       setChecking(null);
     }
-  };
+  }, []);
 
   const runHealthCheckAll = useCallback(async () => {
     const api = getDesktop();
@@ -473,7 +481,11 @@ function McpPage() {
       setDrawerMode("view");
       setForm(EMPTY_FORM);
       // 添加后自动触发健康检查
-      const healthRow: McpRow = { id: `local-${addedName}`, name: addedName, enabled: true } as McpRow;
+      const healthRow: McpRow = {
+        id: `local-${addedName}`,
+        name: addedName,
+        enabled: true,
+      } as McpRow;
       await runHealthCheck(healthRow);
       return { ok: true as const, name: addedName };
     },
@@ -621,10 +633,16 @@ function McpPage() {
                 type="button"
                 disabled={!mcpGate.canAct || loading || refreshingAll}
                 title={!mcpGate.canAct ? mcpGate.blockHint : undefined}
-                onClick={() => { void load(); void runHealthCheckAll(); }}
+                onClick={() => {
+                  void load();
+                  void runHealthCheckAll();
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium transition hover:bg-secondary disabled:opacity-40"
               >
-                <RefreshCw className={cn("h-3.5 w-3.5", (loading || refreshingAll) && "animate-spin")} /> {refreshingAll ? "检查中…" : "刷新"}
+                <RefreshCw
+                  className={cn("h-3.5 w-3.5", (loading || refreshingAll) && "animate-spin")}
+                />{" "}
+                {refreshingAll ? "检查中…" : "刷新"}
               </button>
               <button
                 type="button"
@@ -650,7 +668,9 @@ function McpPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium transition hover:bg-secondary disabled:opacity-40"
                   data-testid="mcp-import-workspace"
                 >
-                  {importingWorkspace ? "导入中…" : `从工作区导入${workspaceMcp.count ? ` ${workspaceMcp.count}` : ""}`}
+                  {importingWorkspace
+                    ? "导入中…"
+                    : `从工作区导入${workspaceMcp.count ? ` ${workspaceMcp.count}` : ""}`}
                 </button>
               ) : null}
               {MCP_INFO_HINT ? <InfoHint side="left">{MCP_INFO_HINT}</InfoHint> : null}
@@ -672,7 +692,11 @@ function McpPage() {
           <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">
             <McpStatCard label="服务器" value={rows.length} />
             <McpStatCard label="已启用" value={enabledCount} valueClass="text-success" />
-            <McpStatCard label="在线" value={onlineCount} valueClass={onlineCount ? "text-success" : undefined} />
+            <McpStatCard
+              label="在线"
+              value={onlineCount}
+              valueClass={onlineCount ? "text-success" : undefined}
+            />
           </div>
 
           <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -728,9 +752,7 @@ function McpPage() {
                       className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-4 py-2 text-[12.5px] font-medium transition hover:bg-secondary disabled:opacity-40"
                       data-testid="mcp-import-workspace-empty"
                     >
-                      {importingWorkspace
-                        ? "导入中…"
-                        : `从工作区导入 ${workspaceMcp.count}`}
+                      {importingWorkspace ? "导入中…" : `从工作区导入 ${workspaceMcp.count}`}
                     </button>
                   ) : null}
                 </div>
@@ -748,69 +770,81 @@ function McpPage() {
                     : `mcp-enable-block-${s.id}`
                   : undefined;
                 return (
-                <div key={s.id} className="min-w-0">
-                <button
-                  type="button"
-                  aria-describedby={blockId}
-                  onClick={() => openView(s)}
-                  className={cn(
-                    "group w-full rounded-xl border bg-surface-elevated p-4 text-left shadow-xs transition hover:border-primary/30",
-                    s.enabled ? "border-border" : "border-border opacity-75",
-                    activeId === s.id && drawerOpen && "border-primary/40 ring-1 ring-primary/20",
-                  )}
-                >
-                  <div className="flex items-start gap-3">
-                    <div
+                  <div key={s.id} className="min-w-0">
+                    <button
+                      type="button"
+                      aria-describedby={blockId}
+                      onClick={() => openView(s)}
                       className={cn(
-                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                        s.enabled ? "bg-primary-soft text-primary" : "bg-secondary text-muted-foreground",
+                        "group w-full rounded-xl border bg-surface-elevated p-4 text-left shadow-xs transition hover:border-primary/30",
+                        s.enabled ? "border-border" : "border-border opacity-75",
+                        activeId === s.id &&
+                          drawerOpen &&
+                          "border-primary/40 ring-1 ring-primary/20",
                       )}
                     >
-                      <Server className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-[12.5px] font-semibold text-foreground">
-                          {mcpDisplayName(s.name)}
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={cn(
+                            "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                            s.enabled
+                              ? "bg-primary-soft text-primary"
+                              : "bg-secondary text-muted-foreground",
+                          )}
+                        >
+                          <Server className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-[12.5px] font-semibold text-foreground">
+                              {mcpDisplayName(s.name)}
+                            </span>
+                            <span className="font-mono text-[10px] text-muted-foreground">
+                              ({s.name})
+                            </span>
+                            <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                              {transportLabel(s.transport)}
+                            </span>
+                            {!s.enabled ? (
+                              <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                已停用
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-1 line-clamp-2 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
+                            {s.command ?? s.url ?? "—"}
+                          </p>
+                        </div>
+                        <span
+                          role="button"
+                          onClick={(e) => void toggleEnabled(s, e)}
+                          className={cn(
+                            "cursor-pointer rounded-md p-1.5 transition disabled:opacity-40",
+                            s.enabled
+                              ? "text-success hover:bg-success/10"
+                              : "text-muted-foreground hover:bg-secondary",
+                            toggling === s.id && "animate-pulse opacity-60",
+                          )}
+                          title={s.enabled ? "停用" : "启用"}
+                        >
+                          <Power className="h-3.5 w-3.5" />
                         </span>
-                        <span className="font-mono text-[10px] text-muted-foreground">({s.name})</span>
-                        <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                          {transportLabel(s.transport)}
-                        </span>
-                        {!s.enabled ? (
-                          <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                            已停用
-                          </span>
-                        ) : null}
                       </div>
-                      <p className="mt-1 line-clamp-2 font-mono text-[10.5px] leading-relaxed text-muted-foreground">
-                        {s.command ?? s.url ?? "—"}
+                      <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5">
+                        <StatusBadge status={s.status} />
+                        <span className="text-[11px] text-muted-foreground">点击查看详情</span>
+                      </div>
+                    </button>
+                    {blockMsg && !drawerShowsBlock ? (
+                      <p
+                        id={blockId}
+                        className="mt-1.5 text-[11px] leading-snug text-destructive"
+                        role="alert"
+                      >
+                        {blockMsg}
                       </p>
-                    </div>
-                    <span
-                      role="button"
-                      onClick={(e) => void toggleEnabled(s, e)}
-                      className={cn(
-                        "cursor-pointer rounded-md p-1.5 transition disabled:opacity-40",
-                        s.enabled ? "text-success hover:bg-success/10" : "text-muted-foreground hover:bg-secondary",
-                        toggling === s.id && "animate-pulse opacity-60",
-                      )}
-                      title={s.enabled ? "停用" : "启用"}
-                    >
-                      <Power className="h-3.5 w-3.5" />
-                    </span>
+                    ) : null}
                   </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5">
-                    <StatusBadge status={s.status} />
-                    <span className="text-[11px] text-muted-foreground">点击查看详情</span>
-                  </div>
-                </button>
-                {blockMsg && !drawerShowsBlock ? (
-                  <p id={blockId} className="mt-1.5 text-[11px] leading-snug text-destructive" role="alert">
-                    {blockMsg}
-                  </p>
-                ) : null}
-                </div>
                 );
               })}
             </div>
@@ -858,8 +892,12 @@ function McpStatCard({
 }) {
   return (
     <div className="rounded-xl border border-border bg-surface-elevated p-4 shadow-xs">
-      <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className={cn("mt-1 text-[22px] font-bold tracking-tight text-foreground", valueClass)}>{value}</div>
+      <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        {label}
+      </div>
+      <div className={cn("mt-1 text-[22px] font-bold tracking-tight text-foreground", valueClass)}>
+        {value}
+      </div>
     </div>
   );
 }
@@ -911,7 +949,11 @@ function McpDrawer({
 }) {
   const isForm = mode === "create" || mode === "edit";
   const title =
-    mode === "create" ? "添加 MCP 服务器" : mode === "edit" ? `编辑 · ${form.name || "—"}` : active?.name ?? "—";
+    mode === "create"
+      ? "添加 MCP 服务器"
+      : mode === "edit"
+        ? `编辑 · ${form.name || "—"}`
+        : (active?.name ?? "—");
   const subtitle =
     mode === "create"
       ? "填写后保存，会自动创建或更新本机配置文件"
@@ -935,7 +977,11 @@ function McpDrawer({
               <div className="truncate text-[11px] text-muted-foreground">{subtitle}</div>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="rounded p-1.5 text-muted-foreground hover:bg-secondary">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1.5 text-muted-foreground hover:bg-secondary"
+          >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -956,7 +1002,9 @@ function McpDrawer({
               <McpFormFields
                 form={form}
                 nameDisabled={mode === "edit"}
-                commandPlaceholder={resolvePresetCommandLineForForm(form.name.trim(), bundledLines) || ""}
+                commandPlaceholder={
+                  resolvePresetCommandLineForForm(form.name.trim(), bundledLines) || ""
+                }
                 onChange={onFormChange}
               />
             </>
@@ -964,11 +1012,17 @@ function McpDrawer({
             <>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
-                  <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">传输</div>
-                  <div className="mt-0.5 text-[13px] font-semibold">{transportLabel(active.transport)}</div>
+                  <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                    传输
+                  </div>
+                  <div className="mt-0.5 text-[13px] font-semibold">
+                    {transportLabel(active.transport)}
+                  </div>
                 </div>
                 <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
-                  <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">运行状态</div>
+                  <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                    运行状态
+                  </div>
                   <div className="mt-1">
                     <StatusBadge status={active.status} />
                   </div>
@@ -976,9 +1030,16 @@ function McpDrawer({
               </div>
 
               <div className="rounded-lg border border-border bg-surface px-3 py-2.5">
-                <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">启用状态</div>
+                <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+                  启用状态
+                </div>
                 <div className="mt-1 flex items-center justify-between gap-2">
-                  <span className={cn("text-[13px] font-semibold", active.enabled ? "text-success" : "text-muted-foreground")}>
+                  <span
+                    className={cn(
+                      "text-[13px] font-semibold",
+                      active.enabled ? "text-success" : "text-muted-foreground",
+                    )}
+                  >
                     {active.enabled ? "已启用" : "已停用"}
                   </span>
                   <button
@@ -1016,7 +1077,9 @@ function McpDrawer({
 
               {active.command ? (
                 <div>
-                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">启动命令</div>
+                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                    启动命令
+                  </div>
                   <pre className="overflow-x-auto rounded-lg border border-border bg-code-bg/70 p-3 font-mono text-[11px] leading-relaxed text-foreground">
                     {active.command}
                   </pre>
@@ -1025,7 +1088,9 @@ function McpDrawer({
 
               {active.url && active.transport !== "stdio" ? (
                 <div>
-                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">服务 URL</div>
+                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                    服务 URL
+                  </div>
                   <pre className="overflow-x-auto rounded-lg border border-border bg-code-bg/70 p-3 font-mono text-[11px] leading-relaxed text-foreground">
                     {active.url}
                   </pre>
@@ -1034,10 +1099,15 @@ function McpDrawer({
 
               {active.env && Object.keys(active.env).length > 0 ? (
                 <div>
-                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">环境变量</div>
+                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                    环境变量
+                  </div>
                   <div className="space-y-1">
                     {Object.entries(active.env).map(([k, v]) => (
-                      <div key={k} className="flex gap-2 rounded border border-border bg-code-bg/40 px-2.5 py-1.5 font-mono text-[11px]">
+                      <div
+                        key={k}
+                        className="flex gap-2 rounded border border-border bg-code-bg/40 px-2.5 py-1.5 font-mono text-[11px]"
+                      >
                         <span className="shrink-0 text-primary">{k}</span>
                         <span className="text-muted-foreground">=</span>
                         <span className="break-all text-foreground">{v}</span>
@@ -1052,7 +1122,11 @@ function McpDrawer({
 
         <div className="space-y-2 border-t border-border px-5 py-3">
           {enableBlockMessage && !isForm && active ? (
-            <p id={drawerEnableBlockId} className="text-[11px] leading-snug text-destructive" role="alert">
+            <p
+              id={drawerEnableBlockId}
+              className="text-[11px] leading-snug text-destructive"
+              role="alert"
+            >
               {enableBlockMessage}
             </p>
           ) : null}
@@ -1084,7 +1158,8 @@ function McpDrawer({
                   disabled={checking === active.id || !active.enabled}
                   className="btn-row disabled:opacity-40"
                 >
-                  <Activity className={cn("h-3 w-3", checking === active.id && "animate-pulse")} /> 健康检查
+                  <Activity className={cn("h-3 w-3", checking === active.id && "animate-pulse")} />{" "}
+                  健康检查
                 </button>
                 <button type="button" onClick={onEdit} className="btn-row">
                   <Pencil className="h-3 w-3" /> 编辑
@@ -1206,9 +1281,7 @@ function McpFormFields({
         <label className="mb-1 block text-[11px] font-medium text-muted-foreground">连接方式</label>
         <select
           value={form.transport}
-          onChange={(e) =>
-            onChange({ ...form, transport: e.target.value as Transport })
-          }
+          onChange={(e) => onChange({ ...form, transport: e.target.value as Transport })}
           className="h-9 w-full rounded-lg border border-border bg-surface px-3 outline-none focus:border-primary"
         >
           <option value="stdio">本地命令（推荐）</option>
@@ -1218,7 +1291,9 @@ function McpFormFields({
       </div>
       {form.transport === "stdio" ? (
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted-foreground">启动命令</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+            启动命令
+          </label>
           <textarea
             value={form.commandLine}
             onChange={(e) => onChange({ ...form, commandLine: e.target.value })}
@@ -1232,7 +1307,9 @@ function McpFormFields({
         </div>
       ) : (
         <div>
-          <label className="mb-1 block text-[11px] font-medium text-muted-foreground">服务 URL</label>
+          <label className="mb-1 block text-[11px] font-medium text-muted-foreground">
+            服务 URL
+          </label>
           <input
             value={form.url}
             onChange={(e) => onChange({ ...form, url: e.target.value })}

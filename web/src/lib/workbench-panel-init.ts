@@ -36,7 +36,9 @@ export function subscribeBottomPanelFocus(fn: (tab: string) => void) {
 }
 
 /** 打开底部面板并聚焦指定页签（output ≈ 控制台） */
-export function focusBottomPanel(tab: "problems" | "output" | "debug" | "terminal" | "ports" = "output") {
+export function focusBottomPanel(
+  tab: "problems" | "output" | "debug" | "terminal" | "ports" = "output",
+) {
   for (const fn of bottomPanelFocusListeners) {
     try {
       fn(tab);

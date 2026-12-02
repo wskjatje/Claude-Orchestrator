@@ -43,57 +43,53 @@ export function ChatStickyUserHeader({
         className="chat-sticky-user-header chat-sticky-user-header--editing"
         data-testid="chat-sticky-user-header"
       >
-        <ChatComposerShell
-          {...inlineComposer}
-          variant="inline"
-          editHistoryActive
-        />
+        <ChatComposerShell {...inlineComposer} variant="inline" editHistoryActive />
       </div>
     );
   }
 
   return (
     <ChatMessageContextMenu
-        role="user"
-        rowRef={rowRef}
-        content={message.content}
-        historyIndex={message.historyIndex}
-        hasDesktopApi={hasDesktopApi}
-        onEdit={
-          editable && message.historyIndex != null
-            ? () => onEditUserMessage!(message.historyIndex!)
-            : undefined
-        }
-        onResend={
-          canResend && message.historyIndex != null
-            ? () => onRequestResendUserMessage!(message.historyIndex!)
-            : undefined
-        }
+      role="user"
+      rowRef={rowRef}
+      content={message.content}
+      historyIndex={message.historyIndex}
+      hasDesktopApi={hasDesktopApi}
+      onEdit={
+        editable && message.historyIndex != null
+          ? () => onEditUserMessage!(message.historyIndex!)
+          : undefined
+      }
+      onResend={
+        canResend && message.historyIndex != null
+          ? () => onRequestResendUserMessage!(message.historyIndex!)
+          : undefined
+      }
+    >
+      <div
+        ref={headerRef}
+        className="chat-sticky-user-header group/bubble"
+        data-testid="chat-sticky-user-header"
       >
-        <div
-          ref={headerRef}
-          className="chat-sticky-user-header group/bubble"
-          data-testid="chat-sticky-user-header"
-        >
-          <div className="chat-bubble-user chat-sticky-user-header-bubble">
-            <ChatUserMessageBody
-              content={message.content}
-              attachments={message.attachments}
-              terminalSnippets={message.terminalSnippets}
-              editable={editable}
-              onEdit={
-                message.historyIndex != null && onEditUserMessage
-                  ? () => onEditUserMessage(message.historyIndex!)
-                  : undefined
-              }
-              onResend={
-                canResend && message.historyIndex != null
-                  ? () => onRequestResendUserMessage!(message.historyIndex!)
-                  : undefined
-              }
-            />
-          </div>
+        <div className="chat-bubble-user chat-sticky-user-header-bubble">
+          <ChatUserMessageBody
+            content={message.content}
+            attachments={message.attachments}
+            terminalSnippets={message.terminalSnippets}
+            editable={editable}
+            onEdit={
+              message.historyIndex != null && onEditUserMessage
+                ? () => onEditUserMessage(message.historyIndex!)
+                : undefined
+            }
+            onResend={
+              canResend && message.historyIndex != null
+                ? () => onRequestResendUserMessage!(message.historyIndex!)
+                : undefined
+            }
+          />
         </div>
-      </ChatMessageContextMenu>
+      </div>
+    </ChatMessageContextMenu>
   );
 }

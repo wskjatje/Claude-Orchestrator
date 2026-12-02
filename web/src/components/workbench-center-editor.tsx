@@ -1,3 +1,4 @@
+import { buildLineDiffPreview } from "@/lib/parse-chat-file-edits";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
@@ -25,11 +26,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
-import {
-  getPendingWritesState,
-  subscribePendingWrites,
-} from "@/lib/workbench-pending-writes";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
+import { getPendingWritesState, subscribePendingWrites } from "@/lib/workbench-pending-writes";
 import {
   getAgentWrittenReviewState,
   subscribeAgentWrittenReview,
@@ -42,16 +40,15 @@ import { WorkbenchReferencesPeek } from "@/components/workbench-references-peek"
 import { WorkbenchCallHierarchyPeek } from "@/components/workbench-call-hierarchy-peek";
 import { getDesktop } from "@/lib/desktop-api";
 import { wrapHtmlForWorkbenchPreview } from "@/lib/html-preview-theme";
-import { useTheme } from "@/hooks/use-theme";
+import { useTheme } from "@/hooks/theme";
 import { performProjectPreview } from "@/lib/project-preview";
 import { openExternalUrl } from "@/lib/open-external";
 import { toast } from "sonner";
 import { WorkbenchCodeEditor } from "@/components/workbench-code-editor";
 import { BinaryFileViewer } from "@/components/binary-file-viewer";
-import {
-  BrowserInspectorHost,
-} from "@/components/browser-tab-inspector";
-import { BrowserInspectorProvider, useBrowserInspector } from "@/contexts/browser-inspector-context";
+import { BrowserInspectorHost } from "@/components/browser-tab-inspector";
+import { BrowserInspectorProvider } from "@/contexts/browser-inspector-context";
+import { useBrowserInspector } from "@/contexts/browser-inspector";
 import { WorkbenchBrowserInspectorChrome } from "@/components/workbench-browser-inspector-chrome";
 import {
   browserUrlsEquivalent,
@@ -63,7 +60,10 @@ import {
   isStrayEmbeddedBrowserAppUrl,
   recoverUpstreamFromStrayAppPath,
 } from "@/lib/workbench-app-shell-guard";
-import { WORKBENCH_BROWSER_FRAME_NAV_MESSAGE, WORKBENCH_BROWSER_NAVIGATE_MESSAGE } from "@/lib/workbench-browser-messages";
+import {
+  WORKBENCH_BROWSER_FRAME_NAV_MESSAGE,
+  WORKBENCH_BROWSER_NAVIGATE_MESSAGE,
+} from "@/lib/workbench-browser-messages";
 import { EmbeddedBrowserPane } from "@/components/embedded-browser-pane";
 import { getEmbeddedBrowserNative, useInPaneIframeBrowser } from "@/lib/embedded-browser-native";
 import { getIframeDocument } from "@/lib/browser-dom-inspector";
@@ -75,13 +75,9 @@ import {
   setEmbeddedBrowserLayout,
 } from "@/lib/embedded-browser-session";
 import { useEmbeddedBrowserReady } from "@/hooks/use-embedded-browser-ready";
-import { useWorkbenchComposerBridgeOptional } from "@/contexts/workbench-composer-bridge-context";
+import { useWorkbenchComposerBridgeOptional } from "@/contexts/use-workbench-composer-bridge";
 import { fileIconClass, fileIconFor } from "@/lib/file-tree-icons";
-import {
-  isBrowserTab,
-  isFileTab,
-  type WorkbenchEditorTab,
-} from "@/types/workbench-editor";
+import { isBrowserTab, isFileTab, type WorkbenchEditorTab } from "@/types/workbench-editor";
 
 /** 对齐 Cursor 浏览器的缩放预设（50%–150%），默认 100% */
 const BROWSER_ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5] as const;
@@ -121,11 +117,7 @@ function EmptyEditorState({ onOpenBrowser }: { onOpenBrowser: () => void }) {
   );
 }
 
-function EditorWithTabs({
-  ws,
-}: {
-  ws: ReturnType<typeof useWorkbenchWorkspace>;
-}) {
+function EditorWithTabs({ ws }: { ws: ReturnType<typeof useWorkbenchWorkspace> }) {
   const pending = useSyncExternalStore(
     subscribePendingWrites,
     getPendingWritesState,
@@ -170,7 +162,7 @@ function EditorWithTabs({
   useEffect(() => {
     if (!applied.open || !appliedCount || pendingCount > 0) return;
     setReviewOpen(false);
-  }, [applied.open, applied.paths.join("\0"), appliedCount, pendingCount]);
+  }, [applied.open, appliedCount, pendingCount]);
 
   useEffect(() => {
     if (!splitOpen) return;
@@ -180,7 +172,9 @@ function EditorWithTabs({
       return;
     }
     if (splitTabId && !fileTabs.some((t) => t.id === splitTabId)) {
-      setSplitTabId(fileTabs.find((t) => t.id !== ws.activeEditorTabId)?.id ?? fileTabs[0]?.id ?? null);
+      setSplitTabId(
+        fileTabs.find((t) => t.id !== ws.activeEditorTabId)?.id ?? fileTabs[0]?.id ?? null,
+      );
     }
   }, [splitOpen, fileTabs, splitTabId, ws.activeEditorTabId]);
 
@@ -188,11 +182,7 @@ function EditorWithTabs({
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden border-r border-border bg-code-bg/30">
       <EditorTabBar
         tabs={ws.editorTabs}
-        activeId={
-          showPendingReview || showAppliedReview
-            ? "__diff_review__"
-            : ws.activeEditorTabId
-        }
+        activeId={showPendingReview || showAppliedReview ? "__diff_review__" : ws.activeEditorTabId}
         onSelect={(id) => {
           if (id === "__diff_review__") {
             if (pendingCount > 0) setReviewOpen(true);
@@ -255,7 +245,11 @@ function EditorWithTabs({
               </div>
             </ResizablePanel>
             <ResizableHandle />
-            <ResizablePanel defaultSize={50} minSize={25} className="min-h-0 border-l border-border">
+            <ResizablePanel
+              defaultSize={50}
+              minSize={25}
+              className="min-h-0 border-l border-border"
+            >
               <div className="flex h-full min-h-0 flex-col overflow-hidden">
                 <div className="flex shrink-0 items-center gap-1 border-b border-border/60 px-2 py-1 text-[11px]">
                   <select
@@ -358,7 +352,9 @@ function EditorTabBar({
           <div
             className={cn(
               "group flex max-w-[200px] shrink-0 items-center border-r border-border/60",
-              reviewOpen ? "bg-code-bg text-foreground" : "bg-surface-elevated/40 text-muted-foreground hover:bg-secondary/50",
+              reviewOpen
+                ? "bg-code-bg text-foreground"
+                : "bg-surface-elevated/40 text-muted-foreground hover:bg-secondary/50",
             )}
           >
             <button
@@ -368,7 +364,9 @@ function EditorTabBar({
                 "flex min-w-0 flex-1 items-center gap-1.5 px-3 py-[7px] text-left text-[12px] transition",
                 reviewOpen && "border-t-2 border-t-primary pt-[5px]",
               )}
-              title={reviewLabel === "已写入" ? "Agent 已写入 Diff Review" : "待确认写入 Diff Review"}
+              title={
+                reviewLabel === "已写入" ? "Agent 已写入 Diff Review" : "待确认写入 Diff Review"
+              }
             >
               <Files className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
               <span className="truncate">{reviewLabel}</span>
@@ -380,20 +378,20 @@ function EditorTabBar({
         ) : null}
         {tabs.map((tab) => {
           const active = tab.id === activeId;
-          const fileName = isFileTab(tab)
-            ? (tab.relPath.split("/").pop() ?? tab.label)
-            : undefined;
-          const fileExt = fileName?.includes(".")
-            ? fileName.split(".").pop()
-            : undefined;
+          const fileName = isFileTab(tab) ? (tab.relPath.split("/").pop() ?? tab.label) : undefined;
+          const fileExt = fileName?.includes(".") ? fileName.split(".").pop() : undefined;
           const Icon = isBrowserTab(tab) ? Globe : fileIconFor(fileExt, fileName);
-          const iconCls = isFileTab(tab) ? fileIconClass(fileExt, fileName) : "text-muted-foreground/80";
+          const iconCls = isFileTab(tab)
+            ? fileIconClass(fileExt, fileName)
+            : "text-muted-foreground/80";
           return (
             <div
               key={tab.id}
               className={cn(
                 "group flex max-w-[220px] shrink-0 items-center border-r border-border/60",
-                active ? "bg-code-bg text-foreground" : "bg-surface-elevated/40 text-muted-foreground hover:bg-secondary/50",
+                active
+                  ? "bg-code-bg text-foreground"
+                  : "bg-surface-elevated/40 text-muted-foreground hover:bg-secondary/50",
               )}
             >
               <button
@@ -415,7 +413,9 @@ function EditorTabBar({
                   {tab.label}
                 </span>
                 {isFileTab(tab) && tab.dirty ? (
-                  <span className="text-[9px] text-primary" title="未保存">●</span>
+                  <span className="text-[9px] text-primary" title="未保存">
+                    ●
+                  </span>
                 ) : null}
                 {isFileTab(tab) && tab.loading ? (
                   <RefreshCw className="h-2.5 w-2.5 shrink-0 animate-spin opacity-60" />
@@ -494,14 +494,37 @@ function EditorTabBar({
   );
 }
 
-function FileTabContent({
-  tab,
-}: {
-  tab: Extract<WorkbenchEditorTab, { kind: "file" }>;
-}) {
+function FileTabContent({ tab }: { tab: Extract<WorkbenchEditorTab, { kind: "file" }> }) {
   const ws = useWorkbenchWorkspace();
   const { resolved: themeResolved } = useTheme();
   const [previewing, setPreviewing] = useState(false);
+  const [diskComparison, setDiskComparison] = useState<{ tabId: string; text: string } | null>(
+    null,
+  );
+  const comparison =
+    diskComparison?.tabId === tab.id && tab.saveError
+      ? buildLineDiffPreview(diskComparison.text, tab.content)
+      : null;
+  const compareWithDisk = async () => {
+    try {
+      const result = await getDesktop()?.readWorkspaceTextFile?.(tab.relPath, tab.workspaceRoot);
+      if (!result?.ok || typeof result.text !== "string" || result.truncated) {
+        toast.error(result?.error || "无法读取完整磁盘内容");
+        return;
+      }
+      setDiskComparison({ tabId: tab.id, text: result.text });
+    } catch {
+      toast.error("无法读取磁盘内容");
+    }
+  };
+  const downloadDraft = () => {
+    const url = URL.createObjectURL(new Blob([tab.content], { type: "application/octet-stream" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = tab.label;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const isHtml = /\.html?$/i.test(tab.relPath);
 
   const previewHtmlInline = useCallback(() => {
@@ -556,8 +579,48 @@ function FileTabContent({
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="workbench-editor-pane flex min-h-0 flex-1 flex-col overflow-hidden">
-        {tab.loading ? (
-          <p className="p-3 text-[12px] text-muted-foreground">读取中…</p>
+        {tab.loading ? <p className="p-3 text-[12px] text-muted-foreground">读取中…</p> : null}
+        {tab.saveError ? (
+          <div className="border-b p-2 text-xs">
+            <p role="status" className="text-destructive">
+              {tab.saveError}
+            </p>
+            <div className="mt-1 flex flex-wrap gap-3">
+              {tab.missing ? null : (
+                <>
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => void compareWithDisk()}
+                  >
+                    与磁盘比较
+                  </button>
+                  <button
+                    type="button"
+                    className="underline"
+                    onClick={() => void ws.reloadFileTab(tab.id)}
+                  >
+                    重新读取
+                  </button>
+                </>
+              )}
+              <button type="button" className="underline" onClick={downloadDraft}>
+                下载草稿
+              </button>
+            </div>
+            {comparison ? (
+              <pre
+                aria-label="磁盘与草稿差异"
+                className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap"
+              >
+                {comparison.previewLines.map((line, index) => (
+                  <div key={index}>
+                    {line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "} {line.text}
+                  </div>
+                ))}
+              </pre>
+            ) : null}
+          </div>
         ) : null}
         {tab.error ? <p className="p-3 text-[12px] text-destructive">{tab.error}</p> : null}
         {!tab.loading && !tab.error ? (
@@ -585,6 +648,9 @@ function FileTabContent({
                 toolbarExtras={htmlToolbarExtras}
                 onChange={(c) => ws.updateFileTabContent(tab.id, c)}
                 onSave={() => void ws.saveFileTab(tab.id)}
+                onSaveProposal={(content, expectedDraft) =>
+                  ws.saveFileTab(tab.id, { content, expectedDraft })
+                }
               />
             </>
           )
@@ -705,8 +771,7 @@ function BrowserTabContent({
 
   const handleIframeLoad = useCallback(() => {
     const iframe = iframeRef.current;
-    const logicalBase =
-      pageUrlRef.current !== "about:blank" ? pageUrlRef.current : tab.url;
+    const logicalBase = pageUrlRef.current !== "about:blank" ? pageUrlRef.current : tab.url;
     if (iframe && logicalBase && logicalBase !== "about:blank") {
       try {
         const win = iframe.contentWindow;
@@ -1040,8 +1105,7 @@ function BrowserTabContent({
   const navBack = browserReady ? canGoBack : false;
   const navForward = browserReady ? canGoForward : false;
   // native WebContentsView 不受 CSS invisible 影响：非活动页签必须关掉 visible，否则盖住其它页签点击
-  const overlayVisible =
-    active && !addressFocused && !showBlank && frameState !== "error";
+  const overlayVisible = active && !addressFocused && !showBlank && frameState !== "error";
 
   // 对齐 Cursor：切走立刻隐藏 native view；切回等两帧布局后再 focus，避免旧 view 挡页签
   useEffect(() => {
@@ -1161,8 +1225,8 @@ function BrowserTabContent({
           onSubmit={(e) => {
             e.preventDefault();
             const next =
-              (e.currentTarget.elements.namedItem("browser-address") as HTMLInputElement | null)?.value ??
-              address;
+              (e.currentTarget.elements.namedItem("browser-address") as HTMLInputElement | null)
+                ?.value ?? address;
             go(next);
           }}
         >
@@ -1316,4 +1380,3 @@ function fileHostLabel(url: string): string {
     return "预览";
   }
 }
-

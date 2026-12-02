@@ -336,7 +336,9 @@ export async function fetchTsCallHierarchy(opts: {
 export async function fetchExternalLspDocumentSymbols(opts: {
   relPath: string;
   content?: string;
-}): Promise<{ name: string; kind: string; line: number; column?: number; depth?: number }[] | null> {
+}): Promise<
+  { name: string; kind: string; line: number; column?: number; depth?: number }[] | null
+> {
   if (!isExternalLspLike(opts.relPath)) return null;
   const api = getDesktop();
   if (!api?.workspaceExternalLspDocumentSymbols) return null;

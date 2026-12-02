@@ -27,9 +27,7 @@ export function isBrowserProxyShellPath(pathname: string): boolean {
 export function isWorkbenchAppShellPathname(pathname: string): boolean {
   const p = String(pathname || "").trim() || "/";
   if (p === "/") return true;
-  return WORKBENCH_APP_ROUTE_PREFIXES.some(
-    (prefix) => p === prefix || p.startsWith(`${prefix}/`),
-  );
+  return WORKBENCH_APP_ROUTE_PREFIXES.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
 }
 
 /** 代理 iframe 误导航到 Shell 同源、非工作台路由、非代理路径 */

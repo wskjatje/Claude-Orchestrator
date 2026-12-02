@@ -26,13 +26,10 @@ import {
   REPORTS_API_OFFLINE,
   REPORTS_INFO_HINT,
 } from "@/lib/ui-copy";
-import { useDesktopActionGate, useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopActionGate, useDesktopGate } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import { resolveAgentDisplayName } from "@/lib/agent-display-name";
-import {
-  mergeAgentRowsWithRegistry,
-  resolveRegistryEntry,
-} from "@/lib/agent-exec-registry-match";
+import { mergeAgentRowsWithRegistry, resolveRegistryEntry } from "@/lib/agent-exec-registry-match";
 import type { AgentExecRegistryEntry } from "@/types/desktop";
 
 export const Route = createFileRoute("/reports")({
@@ -82,7 +79,9 @@ function formatUsageDateLabel(iso: string | null | undefined): string | null {
 function agentCardUsageDate(meta: AgentExecRegistryEntry | undefined): string {
   if (!meta) return "未使用";
   if (meta.status === "working") {
-    return formatUsageDateLabel(meta.startedAt) ?? formatUsageDateLabel(meta.lastExecAt) ?? "未使用";
+    return (
+      formatUsageDateLabel(meta.startedAt) ?? formatUsageDateLabel(meta.lastExecAt) ?? "未使用"
+    );
   }
   return formatUsageDateLabel(meta.lastExecAt) ?? "未使用";
 }
@@ -241,7 +240,8 @@ function AgentDailyReportsPage() {
     const api = getDesktop();
     if (!api?.onAgentExecChanged) return;
     return api.onAgentExecChanged((detail) => {
-      const d = detail && typeof detail === "object" && "date" in detail ? String(detail.date) : date;
+      const d =
+        detail && typeof detail === "object" && "date" in detail ? String(detail.date) : date;
       if (d === date) void loadAgentRegistry(date);
     });
   }, [listApiReady, date, loadAgentRegistry]);
@@ -260,10 +260,7 @@ function AgentDailyReportsPage() {
     void loadProjectReport(date);
   }, [date, viewTab, loadProjectReport, reportApiReady]);
 
-  const listRows = useMemo(
-    () => mergeAgentRowsWithRegistry(rows, registry),
-    [rows, registry],
-  );
+  const listRows = useMemo(() => mergeAgentRowsWithRegistry(rows, registry), [rows, registry]);
 
   const filtered = useMemo(() => {
     const qq = q.trim().toLowerCase();
@@ -397,270 +394,278 @@ function AgentDailyReportsPage() {
   return (
     <AppShell>
       <PageHeader
-          title="智能体执行日报"
-          description={PAGE_DESC.reports}
-          actions={
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setViewTab("agent")}
-                  className={cn(
-                    "rounded-md px-2.5 py-1 text-[12px] font-medium",
-                    viewTab === "agent" ? "bg-primary-soft text-primary" : "text-muted-foreground",
-                  )}
-                >
-                  按智能体
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewTab("project")}
-                  className={cn(
-                    "rounded-md px-2.5 py-1 text-[12px] font-medium",
-                    viewTab === "project" ? "bg-primary-soft text-primary" : "text-muted-foreground",
-                  )}
-                >
-                  项目汇总
-                </button>
-              </div>
-              <div className="flex items-center gap-1 rounded-lg border border-border bg-surface px-1">
-                <button
-                  type="button"
-                  className="rounded p-1 text-muted-foreground hover:text-foreground"
-                  onClick={() => setDate((d) => shiftDate(d, -1))}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <input
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value || todayIso())}
-                  className="h-8 border-0 bg-transparent px-1 font-mono text-[12px] outline-none"
-                />
-                <button
-                  type="button"
-                  className="rounded p-1 text-muted-foreground hover:text-foreground"
-                  onClick={() => setDate((d) => shiftDate(d, 1))}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+        title="智能体执行日报"
+        description={PAGE_DESC.reports}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5">
               <button
                 type="button"
-                disabled={listLoading || !listGate.canAct}
-                title={!listGate.canAct ? listGate.blockHint : undefined}
-                onClick={() => {
-                  void reloadAgentIndex();
-                  void loadAgentRegistry(date);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium hover:bg-secondary disabled:opacity-40"
+                onClick={() => setViewTab("agent")}
+                className={cn(
+                  "rounded-md px-2.5 py-1 text-[12px] font-medium",
+                  viewTab === "agent" ? "bg-primary-soft text-primary" : "text-muted-foreground",
+                )}
               >
-                <RefreshCw className={cn("h-3.5 w-3.5", listLoading && "animate-spin")} />
-                刷新
+                按智能体
               </button>
-              <InfoHint side="left">{REPORTS_INFO_HINT}</InfoHint>
+              <button
+                type="button"
+                onClick={() => setViewTab("project")}
+                className={cn(
+                  "rounded-md px-2.5 py-1 text-[12px] font-medium",
+                  viewTab === "project" ? "bg-primary-soft text-primary" : "text-muted-foreground",
+                )}
+              >
+                项目汇总
+              </button>
             </div>
-          }
-        />
-
-        <DesktopGateBanner offlineCopy={BRIDGE_OFFLINE_BANNER} />
-        {(hint || listErr || loadErr) && (
-          <div className="shrink-0 border-b border-border bg-primary-soft/25 px-4 py-2 text-[12px] sm:px-6">
-            {listErr && <span className="text-destructive">{listErr} </span>}
-            {loadErr && <span className="text-destructive">{loadErr} </span>}
-            {hint && <span className="text-foreground">{hint}</span>}
+            <div className="flex items-center gap-1 rounded-lg border border-border bg-surface px-1">
+              <button
+                type="button"
+                className="rounded p-1 text-muted-foreground hover:text-foreground"
+                onClick={() => setDate((d) => shiftDate(d, -1))}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value || todayIso())}
+                className="h-8 border-0 bg-transparent px-1 font-mono text-[12px] outline-none"
+              />
+              <button
+                type="button"
+                className="rounded p-1 text-muted-foreground hover:text-foreground"
+                onClick={() => setDate((d) => shiftDate(d, 1))}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+            <button
+              type="button"
+              disabled={listLoading || !listGate.canAct}
+              title={!listGate.canAct ? listGate.blockHint : undefined}
+              onClick={() => {
+                void reloadAgentIndex();
+                void loadAgentRegistry(date);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium hover:bg-secondary disabled:opacity-40"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", listLoading && "animate-spin")} />
+              刷新
+            </button>
+            <InfoHint side="left">{REPORTS_INFO_HINT}</InfoHint>
           </div>
-        )}
+        }
+      />
 
-        <div className="px-4 py-5 sm:px-6 lg:px-7">
-          {viewTab === "agent" ? (
-            <>
-              <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-                <StatCard label="全部智能体" value={rows.length} />
-                <StatCard label="今日已执行" value={executedTodayCount} valueClass="text-success" />
-                <StatCard
-                  label="工作中"
-                  value={workingCount}
-                  valueClass={workingCount ? "text-success" : undefined}
+      <DesktopGateBanner offlineCopy={BRIDGE_OFFLINE_BANNER} />
+      {(hint || listErr || loadErr) && (
+        <div className="shrink-0 border-b border-border bg-primary-soft/25 px-4 py-2 text-[12px] sm:px-6">
+          {listErr && <span className="text-destructive">{listErr} </span>}
+          {loadErr && <span className="text-destructive">{loadErr} </span>}
+          {hint && <span className="text-foreground">{hint}</span>}
+        </div>
+      )}
+
+      <div className="px-4 py-5 sm:px-6 lg:px-7">
+        {viewTab === "agent" ? (
+          <>
+            <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+              <StatCard label="全部智能体" value={rows.length} />
+              <StatCard label="今日已执行" value={executedTodayCount} valueClass="text-success" />
+              <StatCard
+                label="工作中"
+                value={workingCount}
+                valueClass={workingCount ? "text-success" : undefined}
+              />
+              <StatCard label="列表显示" value={filtered.length} />
+            </div>
+
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <div className="relative min-w-[220px] max-w-md flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="搜索 Agent 名称或描述…"
+                  className="h-8 w-full rounded-lg border border-border bg-surface pl-9 pr-3 text-[12.5px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
-                <StatCard label="列表显示" value={filtered.length} />
               </div>
+              <div className="inline-flex flex-wrap gap-1 rounded-lg bg-secondary p-0.5">
+                {STATUS_FILTERS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setStatusFilter(f)}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition",
+                      statusFilter === f
+                        ? "bg-surface text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+              <span className="ml-auto font-mono text-[11.5px] text-muted-foreground">{date}</span>
+            </div>
 
-              <div className="mb-4 flex flex-wrap items-center gap-2">
-                <div className="relative min-w-[220px] max-w-md flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder="搜索 Agent 名称或描述…"
-                    className="h-8 w-full rounded-lg border border-border bg-surface pl-9 pr-3 text-[12.5px] outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
-                <div className="inline-flex flex-wrap gap-1 rounded-lg bg-secondary p-0.5">
-                  {STATUS_FILTERS.map((f) => (
+            {filtered.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border py-16 text-center">
+                <Bot className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
+                {gate.phase === "hydrating" || listLoading ? (
+                  <p className="text-[13px] font-medium text-foreground">{DESKTOP_HYDRATING}</p>
+                ) : gate.phase === "offline" ? (
+                  <p className="text-[13px] font-medium text-foreground">{EMPTY_STATE_OFFLINE}</p>
+                ) : listRows.length === 0 && !q.trim() && statusFilter === "全部" ? (
+                  <>
+                    <p className="text-[13px] font-medium text-foreground">本机暂无智能体</p>
+                    <p className="mt-1 text-[12px] text-muted-foreground">
+                      从 Agent 目录同步后显示
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[13px] font-medium text-foreground">无匹配的智能体</p>
+                    <p className="mt-1 text-[12px] text-muted-foreground">调整搜索或筛选条件</p>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                {filtered.map((r) => {
+                  const meta = resolveRegistryEntry(registry, r.stem);
+                  const isWorking = meta?.status === "working";
+                  const hasRun = Boolean(meta && (meta.execCount > 0 || isWorking));
+                  const isActive = r.stem === activeStem && drawerOpen;
+                  const statusLabel = isWorking ? "工作中" : hasRun ? "空闲" : "未执行";
+                  const registryOnly = Boolean(r.registryOnly);
+                  return (
                     <button
-                      key={f}
+                      key={r.id}
                       type="button"
-                      onClick={() => setStatusFilter(f)}
+                      onClick={() => openAgentDrawer(r.stem)}
                       className={cn(
-                        "rounded-md px-2.5 py-1 text-[11.5px] font-medium transition",
-                        statusFilter === f
-                          ? "bg-surface text-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground",
+                        "group rounded-xl border bg-surface-elevated p-4 text-left shadow-xs transition",
+                        isActive
+                          ? "border-primary/50 ring-2 ring-primary/15"
+                          : "border-border hover:border-primary/30",
                       )}
                     >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-                <span className="ml-auto font-mono text-[11.5px] text-muted-foreground">{date}</span>
-              </div>
-
-              {filtered.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-border py-16 text-center">
-                  <Bot className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-                  {gate.phase === "hydrating" || listLoading ? (
-                    <p className="text-[13px] font-medium text-foreground">{DESKTOP_HYDRATING}</p>
-                  ) : gate.phase === "offline" ? (
-                    <p className="text-[13px] font-medium text-foreground">{EMPTY_STATE_OFFLINE}</p>
-                  ) : listRows.length === 0 && !q.trim() && statusFilter === "全部" ? (
-                    <>
-                      <p className="text-[13px] font-medium text-foreground">本机暂无智能体</p>
-                      <p className="mt-1 text-[12px] text-muted-foreground">从 Agent 目录同步后显示</p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-[13px] font-medium text-foreground">无匹配的智能体</p>
-                      <p className="mt-1 text-[12px] text-muted-foreground">调整搜索或筛选条件</p>
-                    </>
-                  )}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-                  {filtered.map((r) => {
-                    const meta = resolveRegistryEntry(registry, r.stem);
-                    const isWorking = meta?.status === "working";
-                    const hasRun = Boolean(meta && (meta.execCount > 0 || isWorking));
-                    const isActive = r.stem === activeStem && drawerOpen;
-                    const statusLabel = isWorking ? "工作中" : hasRun ? "空闲" : "未执行";
-                    const registryOnly = Boolean(r.registryOnly);
-                    return (
-                      <button
-                        key={r.id}
-                        type="button"
-                        onClick={() => openAgentDrawer(r.stem)}
-                        className={cn(
-                          "group rounded-xl border bg-surface-elevated p-4 text-left shadow-xs transition",
-                          isActive
-                            ? "border-primary/50 ring-2 ring-primary/15"
-                            : "border-border hover:border-primary/30",
-                        )}
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
-                            <Bot className="h-4 w-4" />
-                            {isWorking ? (
-                              <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-surface-elevated animate-pulse" />
-                            ) : null}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              {hasRun && meta ? (
-                                <span className="shrink-0 font-mono text-[10px] text-muted-foreground">#{meta.order}</span>
-                              ) : null}
-                              <span className="truncate text-[12.5px] font-semibold text-foreground">{r.displayName}</span>
-                              <span className="shrink-0 truncate font-mono text-[10px] text-muted-foreground/80 max-w-[7rem]">
-                                {r.stem}
+                      <div className="flex items-start gap-3">
+                        <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                          <Bot className="h-4 w-4" />
+                          {isWorking ? (
+                            <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-success ring-2 ring-surface-elevated animate-pulse" />
+                          ) : null}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {hasRun && meta ? (
+                              <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                                #{meta.order}
                               </span>
-                            </div>
-                            <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
-                              {r.description}
-                            </p>
+                            ) : null}
+                            <span className="truncate text-[12.5px] font-semibold text-foreground">
+                              {r.displayName}
+                            </span>
+                            <span className="shrink-0 truncate font-mono text-[10px] text-muted-foreground/80 max-w-[7rem]">
+                              {r.stem}
+                            </span>
                           </div>
+                          <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted-foreground">
+                            {r.description}
+                          </p>
                         </div>
-                        <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5 text-[11px]">
-                          <span className="text-muted-foreground">{agentCardUsageDate(meta)}</span>
-                          <span
-                            className={cn(
-                              "font-medium",
-                              isWorking
-                                ? "text-success"
-                                : hasRun
-                                  ? "text-muted-foreground"
-                                  : "text-muted-foreground/60",
-                            )}
-                          >
-                            {statusLabel}
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-border bg-surface-elevated shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5 sm:px-5">
-                <span className="inline-flex items-center gap-2 text-[12px] font-medium">
-                  <FileText className="h-4 w-4 text-muted-foreground" />
-                  项目汇总 · {date}-mcp-agent.md
-                  {projectMissing ? (
-                    <span className="font-normal text-muted-foreground">（暂无，定时任务 reportAppend 会写入）</span>
-                  ) : null}
-                </span>
-                <div className="flex gap-2">
-                  {projectDraft !== null ? (
-                    <button
-                      type="button"
-                      onClick={() => void saveProject()}
-                      className="btn-gradient-primary inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold"
-                    >
-                      <Save className="h-3.5 w-3.5" /> 保存
+                      </div>
+                      <div className="mt-3 flex items-center justify-between border-t border-border pt-2.5 text-[11px]">
+                        <span className="text-muted-foreground">{agentCardUsageDate(meta)}</span>
+                        <span
+                          className={cn(
+                            "font-medium",
+                            isWorking
+                              ? "text-success"
+                              : hasRun
+                                ? "text-muted-foreground"
+                                : "text-muted-foreground/60",
+                          )}
+                        >
+                          {statusLabel}
+                        </span>
+                      </div>
                     </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setProjectDraft(projectContent || `# 项目日报 · ${date}\n`)}
-                      className="rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-secondary"
-                    >
-                      编辑
-                    </button>
-                  )}
-                </div>
+                  );
+                })}
               </div>
-              <textarea
-                value={projectDraft ?? projectContent}
-                readOnly={projectDraft === null}
-                onChange={(e) => projectDraft !== null && setProjectDraft(e.target.value)}
-                className="min-h-0 flex-1 resize-none border-0 bg-code-bg/30 px-4 py-4 font-mono text-[12px] leading-relaxed outline-none sm:px-6"
-                placeholder="（暂无项目汇总）"
-              />
+            )}
+          </>
+        ) : (
+          <div className="flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-border bg-surface-elevated shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5 sm:px-5">
+              <span className="inline-flex items-center gap-2 text-[12px] font-medium">
+                <FileText className="h-4 w-4 text-muted-foreground" />
+                项目汇总 · {date}-mcp-agent.md
+                {projectMissing ? (
+                  <span className="font-normal text-muted-foreground">
+                    （暂无，定时任务 reportAppend 会写入）
+                  </span>
+                ) : null}
+              </span>
+              <div className="flex gap-2">
+                {projectDraft !== null ? (
+                  <button
+                    type="button"
+                    onClick={() => void saveProject()}
+                    className="btn-gradient-primary inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold"
+                  >
+                    <Save className="h-3.5 w-3.5" /> 保存
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setProjectDraft(projectContent || `# 项目日报 · ${date}\n`)}
+                    className="rounded-lg border border-border px-2.5 py-1.5 text-[12px] hover:bg-secondary"
+                  >
+                    编辑
+                  </button>
+                )}
+              </div>
             </div>
-          )}
-        </div>
+            <textarea
+              value={projectDraft ?? projectContent}
+              readOnly={projectDraft === null}
+              onChange={(e) => projectDraft !== null && setProjectDraft(e.target.value)}
+              className="min-h-0 flex-1 resize-none border-0 bg-code-bg/30 px-4 py-4 font-mono text-[12px] leading-relaxed outline-none sm:px-6"
+              placeholder="（暂无项目汇总）"
+            />
+          </div>
+        )}
+      </div>
 
-        {viewTab === "agent" && drawerOpen && activeStem ? (
-          <AgentReportDrawer
-            activeRow={activeRow}
-            activeStem={activeStem}
-            date={date}
-            missing={missing}
-            loading={loading}
-            editing={editing}
-            isDirty={isDirty}
-            busy={busy}
-            canMutate={reportGate.canAct}
-            mutateBlockHint={reportGate.blockHint}
-            onClose={closeDrawer}
-            onDraftChange={setDraft}
-            onSave={() => void saveAgent()}
-            onBuildFromEvents={() => void buildFromEvents()}
-            onGenerate={() => void generateReport()}
-            onCopy={() => void copyText(editing)}
-            onEdit={() => setDraft(editing || `# ${activeStem} · ${date}\n`)}
-          />
-        ) : null}
+      {viewTab === "agent" && drawerOpen && activeStem ? (
+        <AgentReportDrawer
+          activeRow={activeRow}
+          activeStem={activeStem}
+          date={date}
+          missing={missing}
+          loading={loading}
+          editing={editing}
+          isDirty={isDirty}
+          busy={busy}
+          canMutate={reportGate.canAct}
+          mutateBlockHint={reportGate.blockHint}
+          onClose={closeDrawer}
+          onDraftChange={setDraft}
+          onSave={() => void saveAgent()}
+          onBuildFromEvents={() => void buildFromEvents()}
+          onGenerate={() => void generateReport()}
+          onCopy={() => void copyText(editing)}
+          onEdit={() => setDraft(editing || `# ${activeStem} · ${date}\n`)}
+        />
+      ) : null}
     </AppShell>
   );
 }
@@ -808,11 +813,23 @@ function AgentReportDrawer({
   );
 }
 
-function StatCard({ label, value, valueClass }: { label: string; value: number | string; valueClass?: string }) {
+function StatCard({
+  label,
+  value,
+  valueClass,
+}: {
+  label: string;
+  value: number | string;
+  valueClass?: string;
+}) {
   return (
     <div className="rounded-xl border border-border bg-surface-elevated p-4 shadow-xs">
-      <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className={cn("mt-1 text-[22px] font-bold tracking-tight text-foreground", valueClass)}>{value}</div>
+      <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        {label}
+      </div>
+      <div className={cn("mt-1 text-[22px] font-bold tracking-tight text-foreground", valueClass)}>
+        {value}
+      </div>
     </div>
   );
 }

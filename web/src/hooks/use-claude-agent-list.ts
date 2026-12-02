@@ -12,6 +12,16 @@ export type ClaudeAgentRow = {
   heading?: string;
   source: "root" | "sanshengliubu";
   skills?: string[];
+  /** 服务端解析后的有效 Skill（frontmatter 优先，否则预设兜底） */
+  resolvedSkills?: string[];
+  /** frontmatter / 预设 tools */
+  tools?: string[];
+  /** 解析来源：frontmatter | preset | stem */
+  skillSource?: string;
+  /** frontmatter `mcps:` 推荐 MCP 服务名 */
+  mcps?: string[];
+  /** frontmatter：缺省 true；停用的 Agent 不参与自动分发候选 */
+  enabled?: boolean;
 };
 
 export function useClaudeAgentList() {
@@ -53,6 +63,15 @@ export function useClaudeAgentList() {
           heading: row.heading,
           source: row.source,
           skills: row.skills?.length ? [...row.skills] : undefined,
+          resolvedSkills: row.resolvedSkills?.length
+            ? [...row.resolvedSkills]
+            : row.skills?.length
+              ? [...row.skills]
+              : undefined,
+          tools: row.tools?.length ? [...row.tools] : undefined,
+          skillSource: row.skillSource,
+          mcps: row.mcps?.length ? [...row.mcps] : undefined,
+          enabled: row.enabled !== false,
         };
       }),
     );

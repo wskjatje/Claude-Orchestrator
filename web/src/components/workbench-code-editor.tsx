@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { CodemirrorWorkbench } from "@/components/codemirror-workbench";
@@ -6,17 +13,15 @@ import { highlightDiffLine } from "@/components/chat-diff-highlight";
 import { WorkbenchEditorToolbar, type EditorViewMode } from "@/components/workbench-editor-toolbar";
 import { WorkbenchMarkdownPreview } from "@/components/workbench-markdown-preview";
 import { WorkbenchSvgPreview } from "@/components/workbench-svg-preview";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { getDesktop } from "@/lib/desktop-api";
 import { inlinePreviewKind } from "@/lib/editor-file-kind";
 import { buildLineDiffPreview } from "@/lib/parse-chat-file-edits";
-import {
-  getPendingWritesState,
-  subscribePendingWrites,
-} from "@/lib/workbench-pending-writes";
+import { getPendingWritesState, subscribePendingWrites } from "@/lib/workbench-pending-writes";
 import { cn } from "@/lib/utils";
 
 type Props = {
+  onSaveProposal?: (content: string, expectedDraft: string) => Promise<boolean>;
   content: string;
   relPath: string;
   readOnly?: boolean;
@@ -28,6 +33,7 @@ type Props = {
 };
 
 export function WorkbenchCodeEditor({
+  onSaveProposal,
   content,
   relPath,
   readOnly,
@@ -56,12 +62,23 @@ export function WorkbenchCodeEditor({
         ? pendingForFile.diffBody
         : pendingForFile.content;
     if (pendingForFile.source === "diff" && pendingForFile.diffBody) {
-      return pendingForFile.diffBody.split("\n").slice(0, 120).map((text) => {
-        const prefix = text[0] === "+" || text[0] === "-" || text[0] === " " ? text[0] : " ";
-        const kind =
-          prefix === "+" ? ("add" as const) : prefix === "-" ? ("del" as const) : ("ctx" as const);
-        return { kind, text: text.slice(prefix === " " || prefix === "+" || prefix === "-" ? 1 : 0), prefix: prefix as "+" | "-" | " " };
-      });
+      return pendingForFile.diffBody
+        .split("\n")
+        .slice(0, 120)
+        .map((text) => {
+          const prefix = text[0] === "+" || text[0] === "-" || text[0] === " " ? text[0] : " ";
+          const kind =
+            prefix === "+"
+              ? ("add" as const)
+              : prefix === "-"
+                ? ("del" as const)
+                : ("ctx" as const);
+          return {
+            kind,
+            text: text.slice(prefix === " " || prefix === "+" || prefix === "-" ? 1 : 0),
+            prefix: prefix as "+" | "-" | " ",
+          };
+        });
     }
     const { previewLines } = buildLineDiffPreview(content, proposed, 80, { allowFullAdd: true });
     return previewLines.filter((l) => l.kind !== "fold").slice(0, 80);
@@ -165,7 +182,8 @@ export function WorkbenchCodeEditor({
                   key={i}
                   className={cn(
                     "whitespace-pre-wrap break-all",
-                    line.kind === "add" && "bg-emerald-500/12 text-emerald-800 dark:text-emerald-200",
+                    line.kind === "add" &&
+                      "bg-emerald-500/12 text-emerald-800 dark:text-emerald-200",
                     line.kind === "del" && "bg-rose-500/12 text-rose-800 dark:text-rose-200",
                     line.kind === "ctx" && "text-muted-foreground",
                   )}
@@ -187,6 +205,7 @@ export function WorkbenchCodeEditor({
       ) : (
         <CodemirrorWorkbench
           value={content}
+          onSaveProposal={onSaveProposal}
           relPath={relPath}
           readOnly={readOnly}
           onChange={onChange}

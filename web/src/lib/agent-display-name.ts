@@ -27,7 +27,7 @@ function cleanHeadingLabel(heading: string): string {
 export function shortChineseLabelFromDescription(desc: string | undefined | null): string {
   const t = (desc ?? "").trim();
   if (!hasCjkText(t)) return "";
-  const first = t.split(/[，。；;、|·—–\-]|(?:\s*——\s*)|(?:\s+—\s+)/)[0]?.trim() ?? "";
+  const first = t.split(/[，。；;、|·—–-]|(?:\s*——\s*)|(?:\s+—\s+)/)[0]?.trim() ?? "";
   return first.slice(0, 28);
 }
 

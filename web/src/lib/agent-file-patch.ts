@@ -47,31 +47,18 @@ export function mergeAgentFilePatches(
       byPath.set(path, {
         path,
         checkpointBefore:
-          raw.checkpointBefore !== undefined
-            ? raw.checkpointBefore
-            : prev?.checkpointBefore,
-        before:
-          raw.before !== undefined
-            ? capAgentPatchText(raw.before)
-            : prev?.before,
-        after:
-          raw.after !== undefined ? capAgentPatchText(raw.after) : prev?.after,
-        isNewFile:
-          typeof raw.isNewFile === "boolean"
-            ? raw.isNewFile
-            : prev?.isNewFile,
+          raw.checkpointBefore !== undefined ? raw.checkpointBefore : prev?.checkpointBefore,
+        before: raw.before !== undefined ? capAgentPatchText(raw.before) : prev?.before,
+        after: raw.after !== undefined ? capAgentPatchText(raw.after) : prev?.after,
+        isNewFile: typeof raw.isNewFile === "boolean" ? raw.isNewFile : prev?.isNewFile,
         operation: raw.operation ?? prev?.operation,
         undoPaths: Array.isArray(raw.undoPaths)
           ? [...new Set(raw.undoPaths.map(normAgentPatchPath).filter(Boolean))]
           : prev?.undoPaths,
         beforeTruncated:
-          typeof raw.beforeTruncated === "boolean"
-            ? raw.beforeTruncated
-            : prev?.beforeTruncated,
+          typeof raw.beforeTruncated === "boolean" ? raw.beforeTruncated : prev?.beforeTruncated,
         afterTruncated:
-          typeof raw.afterTruncated === "boolean"
-            ? raw.afterTruncated
-            : prev?.afterTruncated,
+          typeof raw.afterTruncated === "boolean" ? raw.afterTruncated : prev?.afterTruncated,
       });
     }
   }
@@ -79,32 +66,36 @@ export function mergeAgentFilePatches(
 }
 
 /** 从写盘 API patches 归一化 */
-export function normalizeWritePatches(
-  patches: unknown,
-): AgentFilePatch[] {
+export function normalizeWritePatches(patches: unknown): AgentFilePatch[] {
   if (!Array.isArray(patches)) return [];
   return patches.flatMap((p) => {
-      const o = p && typeof p === "object" ? (p as Record<string, unknown>) : {};
-      const path = normAgentPatchPath(String(o.path || ""));
-      if (!path) return [];
-      return [{
+    const o = p && typeof p === "object" ? (p as Record<string, unknown>) : {};
+    const path = normAgentPatchPath(String(o.path || ""));
+    if (!path) return [];
+    return [
+      {
         path,
         before: typeof o.before === "string" ? o.before : undefined,
         after: typeof o.after === "string" ? o.after : undefined,
-        checkpointBefore:
-          typeof o.checkpointBefore === "string" ? o.checkpointBefore : undefined,
-        beforeTruncated:
-          typeof o.beforeTruncated === "boolean" ? o.beforeTruncated : undefined,
-        afterTruncated:
-          typeof o.afterTruncated === "boolean" ? o.afterTruncated : undefined,
+        checkpointBefore: typeof o.checkpointBefore === "string" ? o.checkpointBefore : undefined,
+        beforeTruncated: typeof o.beforeTruncated === "boolean" ? o.beforeTruncated : undefined,
+        afterTruncated: typeof o.afterTruncated === "boolean" ? o.afterTruncated : undefined,
         isNewFile: typeof o.isNewFile === "boolean" ? o.isNewFile : undefined,
         operation:
-          o.operation === "create" || o.operation === "edit" || o.operation === "delete" || o.operation === "move"
+          o.operation === "create" ||
+          o.operation === "edit" ||
+          o.operation === "delete" ||
+          o.operation === "move"
             ? o.operation
             : undefined,
         undoPaths: Array.isArray(o.undoPaths)
-          ? [...new Set(o.undoPaths.map((item) => normAgentPatchPath(String(item || ""))).filter(Boolean))]
+          ? [
+              ...new Set(
+                o.undoPaths.map((item) => normAgentPatchPath(String(item || ""))).filter(Boolean),
+              ),
+            ]
           : undefined,
-      }];
-    });
+      },
+    ];
+  });
 }

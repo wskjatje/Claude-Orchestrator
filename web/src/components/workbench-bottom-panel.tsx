@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { registerWorkbenchTerminalFocusTab } from "@/lib/workbench-terminal-run-bridge";
 import { subscribeProblemsPanelFocus, subscribeBottomPanelFocus } from "@/lib/workbench-panel-init";
 import { matchProblemFilter } from "@/lib/workbench-problems-filter";
@@ -46,12 +54,9 @@ import {
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
-import {
-  requestPrefillComposer,
-  requestWorkbenchLayoutToggle,
-} from "@/lib/workbench-side-tab";
-import { useWorkbenchProblems } from "@/contexts/workbench-problems-context";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { requestPrefillComposer, requestWorkbenchLayoutToggle } from "@/lib/workbench-side-tab";
+import { useWorkbenchProblems } from "@/contexts/use-workbench-problems";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import type { WorkbenchProblem } from "@/types/workbench-problems";
 import {
   DropdownMenu,
@@ -63,7 +68,10 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TerminalSessionsView, type TerminalSessionsHeaderState } from "@/components/terminal-sessions-view";
+import {
+  TerminalSessionsView,
+  type TerminalSessionsHeaderState,
+} from "@/components/terminal-sessions-view";
 import { TerminalSessionPicker } from "@/components/terminal-session-picker";
 import {
   getDefaultTerminalShell,
@@ -117,7 +125,8 @@ export function WorkbenchBottomPanel({ onClose }: { onClose: () => void }) {
     ptyMode: null,
   });
   const [problemsFilter, setProblemsFilter] = useState("");
-  const [problemsSeverity, setProblemsSeverity] = useState<ProblemsSeverityFilter>(DEFAULT_SEVERITY_FILTER);
+  const [problemsSeverity, setProblemsSeverity] =
+    useState<ProblemsSeverityFilter>(DEFAULT_SEVERITY_FILTER);
   const [outputFilter, setOutputFilter] = useState("");
   const [outputChannel, setOutputChannel] = useState<OutputChannelId>("workbench");
   const [debugFilter, setDebugFilter] = useState("");
@@ -126,7 +135,11 @@ export function WorkbenchBottomPanel({ onClose }: { onClose: () => void }) {
   const outputEndRef = useRef<HTMLDivElement | null>(null);
   const prevErrorCountRef = useRef(0);
 
-  const outputSnapshot = useSyncExternalStore(subscribeOutputLog, getOutputSnapshot, getOutputSnapshot);
+  const outputSnapshot = useSyncExternalStore(
+    subscribeOutputLog,
+    getOutputSnapshot,
+    getOutputSnapshot,
+  );
   const debugEntries = useSyncExternalStore(subscribeDebugLog, getDebugEntries, getDebugEntries);
   const forwardedPorts = useSyncExternalStore(subscribePorts, getForwardedPorts, getForwardedPorts);
 
@@ -153,7 +166,13 @@ export function WorkbenchBottomPanel({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     return subscribeBottomPanelFocus((tab) => {
-      if (tab === "problems" || tab === "output" || tab === "debug" || tab === "terminal" || tab === "ports") {
+      if (
+        tab === "problems" ||
+        tab === "output" ||
+        tab === "debug" ||
+        tab === "terminal" ||
+        tab === "ports"
+      ) {
         setActiveTab(tab);
       }
     });
@@ -448,14 +467,20 @@ function PanelHeader({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem
                   onClick={() =>
-                    onProblemsSeverityChange({ ...problemsSeverity, errors: !problemsSeverity.errors })
+                    onProblemsSeverityChange({
+                      ...problemsSeverity,
+                      errors: !problemsSeverity.errors,
+                    })
                   }
                 >
                   {problemsSeverity.errors ? "✓ " : ""}显示错误
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() =>
-                    onProblemsSeverityChange({ ...problemsSeverity, warnings: !problemsSeverity.warnings })
+                    onProblemsSeverityChange({
+                      ...problemsSeverity,
+                      warnings: !problemsSeverity.warnings,
+                    })
                   }
                 >
                   {problemsSeverity.warnings ? "✓ " : ""}显示警告
@@ -485,10 +510,7 @@ function PanelHeader({
             >
               <AtSign className="h-3.5 w-3.5" />
             </HeaderIcon>
-            <HeaderIcon
-              title="换行显示"
-              onClick={() => toast.message("问题列表已启用自动换行")}
-            >
+            <HeaderIcon title="换行显示" onClick={() => toast.message("问题列表已启用自动换行")}>
               <WrapText className="h-3.5 w-3.5" />
             </HeaderIcon>
           </>
@@ -572,7 +594,9 @@ function PanelHeader({
                       : "管道模式（非完整 PTY）。点击查看修复提示"
                 }
                 aria-label={
-                  terminalPtyMode === "pipe" ? "管道模式，查看 node-pty 修复提示" : `终端模式 ${terminalPtyMode}`
+                  terminalPtyMode === "pipe"
+                    ? "管道模式，查看 node-pty 修复提示"
+                    : `终端模式 ${terminalPtyMode}`
                 }
                 onClick={() => {
                   if (terminalPtyMode !== "pipe") return;
@@ -628,7 +652,10 @@ function PanelHeader({
                   </DropdownMenuItem>
                 ) : null}
                 {terminalHint ? (
-                  <DropdownMenuItem disabled className="max-w-[16rem] text-[12px] text-amber-700 dark:text-amber-300">
+                  <DropdownMenuItem
+                    disabled
+                    className="max-w-[16rem] text-[12px] text-amber-700 dark:text-amber-300"
+                  >
                     {terminalHint}
                   </DropdownMenuItem>
                 ) : null}
@@ -703,15 +730,11 @@ function NewTerminalSplitButton({
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>拆分终端</DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
-              <DropdownMenuItem onClick={() => (onSplit ?? onNew)()}>
-                向右拆分
-              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => (onSplit ?? onNew)()}>向右拆分</DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onClick={() => toast.message("请在设置页配置本机连接与工作目录")}
-          >
+          <DropdownMenuItem onClick={() => toast.message("请在设置页配置本机连接与工作目录")}>
             配置终端设置…
           </DropdownMenuItem>
           <DropdownMenuSub>
@@ -887,7 +910,10 @@ function ProblemsView({
                   <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-label="警告" />
                 )}
               </td>
-              <td className="truncate px-1 py-1 align-top font-mono text-[11.5px] text-foreground/90" title={p.relPath}>
+              <td
+                className="truncate px-1 py-1 align-top font-mono text-[11.5px] text-foreground/90"
+                title={p.relPath}
+              >
                 {p.relPath}
               </td>
               <td className="whitespace-nowrap px-1 py-1 align-top font-mono text-[11px] text-muted-foreground tabular-nums">
@@ -896,7 +922,9 @@ function ProblemsView({
               <td className="px-2 py-1 align-top text-foreground/90">
                 <span className="line-clamp-2">{p.message}</span>
                 {p.rule ? (
-                  <span className="ml-1 font-mono text-[11px] text-muted-foreground/80">({p.rule})</span>
+                  <span className="ml-1 font-mono text-[11px] text-muted-foreground/80">
+                    ({p.rule})
+                  </span>
                 ) : null}
               </td>
             </tr>
@@ -916,7 +944,9 @@ function OutputView({
   lines: readonly string[];
   endRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const visible = lines.filter((l) => !filter.trim() || l.toLowerCase().includes(filter.toLowerCase()));
+  const visible = lines.filter(
+    (l) => !filter.trim() || l.toLowerCase().includes(filter.toLowerCase()),
+  );
   if (!visible.length) {
     return (
       <div className="h-full overflow-auto p-1 font-mono text-[12px] text-muted-foreground">
@@ -1027,9 +1057,7 @@ function PortsView({ ports }: { ports: readonly ForwardedPort[] }) {
   if (!ports.length) {
     return (
       <div className="flex h-full flex-col items-start gap-4 p-4">
-        <p className="max-w-lg text-[13px] leading-relaxed text-muted-foreground">
-          暂无端口
-        </p>
+        <p className="max-w-lg text-[13px] leading-relaxed text-muted-foreground">暂无端口</p>
         <button
           type="button"
           onClick={addPort}

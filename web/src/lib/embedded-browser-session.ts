@@ -121,7 +121,9 @@ export async function setEmbeddedBrowserLayout(
   await api.setLayout(id, layout);
 }
 
-export async function reloadEmbeddedBrowserTab(tabId: string): Promise<{ ok: boolean; error?: string }> {
+export async function reloadEmbeddedBrowserTab(
+  tabId: string,
+): Promise<{ ok: boolean; error?: string }> {
   const id = String(tabId || "").trim();
   const api = getEmbeddedBrowserNative();
   if (!api) return { ok: false, error: "embedded browser unavailable" };

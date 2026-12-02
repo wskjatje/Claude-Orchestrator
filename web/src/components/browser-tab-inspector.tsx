@@ -14,8 +14,8 @@ import {
   type DomConsoleEntry,
   type DomTreeNode,
 } from "@/lib/browser-dom-inspector";
-import { useWorkbenchComposerBridgeOptional } from "@/contexts/workbench-composer-bridge-context";
-import { useBrowserInspector } from "@/contexts/browser-inspector-context";
+import { useWorkbenchComposerBridgeOptional } from "@/contexts/use-workbench-composer-bridge";
+import { useBrowserInspector } from "@/contexts/browser-inspector";
 
 type InspectorToolsProps = {
   inspectable: boolean;
@@ -44,7 +44,10 @@ export function BrowserInspectorToolbarButtons({
         onClick={onTogglePicker}
         title={inspectable ? "选择页面元素并添加到对话" : "页面加载完成后可用"}
         aria-pressed={pickerActive}
-        className={cn("workbench-icon-btn workbench-icon-btn--sm", pickerActive && "workbench-icon-btn--active")}
+        className={cn(
+          "workbench-icon-btn workbench-icon-btn--sm",
+          pickerActive && "workbench-icon-btn--active",
+        )}
       >
         <MousePointer2 className="h-3.5 w-3.5" />
       </button>
@@ -54,7 +57,10 @@ export function BrowserInspectorToolbarButtons({
         onClick={onToggleDevtools}
         title={inspectable ? "开发者工具" : "页面加载完成后可用"}
         aria-pressed={devtoolsOpen}
-        className={cn("workbench-icon-btn workbench-icon-btn--sm", devtoolsOpen && "workbench-icon-btn--active")}
+        className={cn(
+          "workbench-icon-btn workbench-icon-btn--sm",
+          devtoolsOpen && "workbench-icon-btn--active",
+        )}
       >
         <TerminalSquare className="h-3.5 w-3.5" />
       </button>
@@ -64,7 +70,10 @@ export function BrowserInspectorToolbarButtons({
         onClick={onToggleComponents}
         title={inspectable ? "组件检查器" : "页面加载完成后可用"}
         aria-pressed={componentsOpen}
-        className={cn("workbench-icon-btn workbench-icon-btn--sm", componentsOpen && "workbench-icon-btn--active")}
+        className={cn(
+          "workbench-icon-btn workbench-icon-btn--sm",
+          componentsOpen && "workbench-icon-btn--active",
+        )}
       >
         <PanelRight className="h-3.5 w-3.5" />
       </button>
@@ -141,11 +150,11 @@ export function BrowserInspectorHost({ iframe, native = false }: BrowserInspecto
     });
   }, [iframeRef, iframeKey, inspectable, devtoolsOpen]);
 
-  const selectedElement = useMemo(() => {
-    const doc = getIframeDocument(iframeRef.current);
-    if (!doc || !selectedSelector) return null;
-    return findElementBySelector(doc, selectedSelector);
-  }, [iframeRef, selectedSelector, domTree, iframeKey]);
+  const iframeDocument = getIframeDocument(iframeRef.current);
+  const selectedElement =
+    iframeDocument && selectedSelector
+      ? findElementBySelector(iframeDocument, selectedSelector)
+      : null;
 
   const selectedMetrics = useMemo(() => {
     if (!selectedElement) return null;
@@ -255,7 +264,9 @@ export function BrowserInspectorHost({ iframe, native = false }: BrowserInspecto
           selectedSelector={selectedSelector}
           onSelect={setSelectedSelector}
           metrics={selectedMetrics}
-          selectedLabel={selectedElement ? describeDomElement(selectedElement, pageUrl).label : null}
+          selectedLabel={
+            selectedElement ? describeDomElement(selectedElement, pageUrl).label : null
+          }
           onAddToChat={() => {
             if (!selectedElement) return;
             addElementToChat(describeDomElement(selectedElement, pageUrl));
@@ -337,7 +348,9 @@ function BrowserDevToolsPanel({
             onClick={() => onTabChange(t)}
             className={cn(
               "rounded px-2 py-0.5 text-[11px] capitalize",
-              tab === t ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+              tab === t
+                ? "bg-secondary text-foreground"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {t === "elements" ? "Elements" : "Console"}
@@ -355,11 +368,18 @@ function BrowserDevToolsPanel({
         {tab === "elements" ? (
           <div className="grid h-full min-h-0 grid-cols-2 gap-2">
             <div className="min-h-0 overflow-auto rounded border border-border/60 bg-surface/40 p-1">
-              <DomTreeList nodes={tree} depth={0} selectedSelector={selectedSelector} onSelect={onSelect} />
+              <DomTreeList
+                nodes={tree}
+                depth={0}
+                selectedSelector={selectedSelector}
+                onSelect={onSelect}
+              />
             </div>
             <div className="min-h-0 overflow-auto rounded border border-border/60 bg-surface/40 p-2 font-mono text-[11px] text-muted-foreground">
               {selectedElement ? (
-                <pre className="whitespace-pre-wrap break-all">{selectedElement.outerHTML.slice(0, 2000)}</pre>
+                <pre className="whitespace-pre-wrap break-all">
+                  {selectedElement.outerHTML.slice(0, 2000)}
+                </pre>
               ) : (
                 <span>选择左侧节点查看 HTML</span>
               )}
@@ -412,12 +432,19 @@ function BrowserComponentsPanel({
         <span className="text-[12px] font-semibold">Components</span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-2">
-        <DomTreeList nodes={tree} depth={0} selectedSelector={selectedSelector} onSelect={onSelect} />
+        <DomTreeList
+          nodes={tree}
+          depth={0}
+          selectedSelector={selectedSelector}
+          onSelect={onSelect}
+        />
       </div>
       <div className="shrink-0 border-t border-border/70 p-3">
         <div className="mb-2 text-[11px] font-medium text-foreground">Design</div>
         {selectedLabel ? (
-          <p className="mb-2 truncate font-mono text-[11px] text-muted-foreground">{selectedLabel}</p>
+          <p className="mb-2 truncate font-mono text-[11px] text-muted-foreground">
+            {selectedLabel}
+          </p>
         ) : (
           <p className="mb-2 text-[11px] text-muted-foreground">选择组件查看尺寸</p>
         )}
@@ -433,7 +460,8 @@ function BrowserComponentsPanel({
             <dd className="text-foreground">{metrics.height} px</dd>
             <dt>Padding</dt>
             <dd className="text-foreground">
-              {metrics.paddingTop}/{metrics.paddingRight}/{metrics.paddingBottom}/{metrics.paddingLeft}
+              {metrics.paddingTop}/{metrics.paddingRight}/{metrics.paddingBottom}/
+              {metrics.paddingLeft}
             </dd>
           </dl>
         ) : null}

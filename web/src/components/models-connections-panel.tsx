@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Circle, Cloud, Cpu, Pencil, Plus, RefreshCw, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useDesktopActionGate, useDesktopReady, useHasDesktop } from "@/hooks/use-desktop-ready";
+import { useDesktopActionGate, useDesktopReady, useHasDesktop } from "@/hooks/desktop-ready";
 import { getDesktop } from "@/lib/desktop-api";
 import {
   AUTO_MODEL_ID,
@@ -243,30 +243,25 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
     setProviderCustomOpen(false);
   }, []);
 
-  const refreshPendingLocalNotInCatalog = useCallback(
-    async (base: string, catalog: string[]) => {
-      const api = getDesktop();
-      if (!api?.listOllamaModels) {
+  const refreshPendingLocalNotInCatalog = useCallback(async (base: string, catalog: string[]) => {
+    const api = getDesktop();
+    if (!api?.listOllamaModels) {
+      setPendingLocalNotInCatalog(0);
+      return;
+    }
+    try {
+      const r = await api.listOllamaModels(base.trim() || "http://127.0.0.1:11434");
+      if (!r.ok || !Array.isArray(r.models)) {
         setPendingLocalNotInCatalog(0);
         return;
       }
-      try {
-        const r = await api.listOllamaModels(base.trim() || "http://127.0.0.1:11434");
-        if (!r.ok || !Array.isArray(r.models)) {
-          setPendingLocalNotInCatalog(0);
-          return;
-        }
-        const cat = new Set(catalog);
-        const n = r.models.filter(
-          (m) => m && !isEmbeddingModelId(m) && !cat.has(m),
-        ).length;
-        setPendingLocalNotInCatalog(n);
-      } catch {
-        setPendingLocalNotInCatalog(0);
-      }
-    },
-    [],
-  );
+      const cat = new Set(catalog);
+      const n = r.models.filter((m) => m && !isEmbeddingModelId(m) && !cat.has(m)).length;
+      setPendingLocalNotInCatalog(n);
+    } catch {
+      setPendingLocalNotInCatalog(0);
+    }
+  }, []);
 
   const loadLocalSettings = useCallback(async () => {
     const api = getDesktop();
@@ -277,7 +272,9 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
     setCurrentModelId(s.model?.trim() || "");
     setChatEnabledCloudProviders([...(s.chatEnabledCloudProviders ?? [])]);
     setChatEnabledLocalModels([...(s.chatEnabledLocalModels ?? [])]);
-    setModelRouteLock(s.modelRouteLock === "local" || s.modelRouteLock === "cloud" ? s.modelRouteLock : "auto");
+    setModelRouteLock(
+      s.modelRouteLock === "local" || s.modelRouteLock === "cloud" ? s.modelRouteLock : "auto",
+    );
     setAgentTurnTokenLimit(String(Math.max(0, Number(s.agentTurnTokenLimit) || 0)));
     setAgentTurnCostLimitUsd(String(Math.max(0, Number(s.agentTurnCostLimitUsd) || 0)));
     let catalog = [...(s.localModelCatalog ?? [])];
@@ -897,11 +894,8 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
             : nextEnabled[0] || "";
         const mid = String(s.model || "").trim();
         const wasLocalPick =
-          !!mid &&
-          mid !== "auto" &&
-          (prevCatalog.includes(mid) || prevEnabled.includes(mid));
-        const nextModel =
-          wasLocalPick && !installed.has(mid) ? "auto" : mid || "auto";
+          !!mid && mid !== "auto" && (prevCatalog.includes(mid) || prevEnabled.includes(mid));
+        const nextModel = wasLocalPick && !installed.has(mid) ? "auto" : mid || "auto";
         if (
           nextEnabled.length !== prevEnabled.length ||
           nextCatalog.length !== prevCatalog.length ||
@@ -1073,9 +1067,7 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
       const s = await api.getChatSettings();
       const prev = s.localModelCatalog ?? [];
       const cat = new Set(prev);
-      const toAdd = r.models.filter(
-        (m) => m && !isEmbeddingModelId(m) && !cat.has(m),
-      );
+      const toAdd = r.models.filter((m) => m && !isEmbeddingModelId(m) && !cat.has(m));
       if (!toAdd.length) {
         setPendingLocalNotInCatalog(0);
         toast.message("没有未加入编目的本机模型");
@@ -1083,9 +1075,7 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
       }
       const catalog = [...new Set([...prev, ...toAdd])];
       // 用户点「加入未编目」= 编目并启用进选择器；不静默改当前 model
-      const nextEnabled = [
-        ...new Set([...(s.chatEnabledLocalModels ?? []), ...toAdd]),
-      ];
+      const nextEnabled = [...new Set([...(s.chatEnabledLocalModels ?? []), ...toAdd])];
       await api.saveChatSettings({
         ...chatSettingsPreservePayload(s),
         ollamaBase: base,
@@ -1400,12 +1390,17 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
         </button>
       </div>
 
-      <section className="grid gap-3 rounded-xl border border-border bg-muted/10 p-3 sm:grid-cols-[1.2fr_1fr_1fr_auto] sm:items-end" data-testid="agent-model-guardrails">
+      <section
+        className="grid gap-3 rounded-xl border border-border bg-muted/10 p-3 sm:grid-cols-[1.2fr_1fr_1fr_auto] sm:items-end"
+        data-testid="agent-model-guardrails"
+      >
         <label className="grid gap-1 text-[11px] text-muted-foreground">
           Auto 通道路由
           <select
             value={modelRouteLock}
-            onChange={(event) => setModelRouteLock(event.target.value as "auto" | "local" | "cloud")}
+            onChange={(event) =>
+              setModelRouteLock(event.target.value as "auto" | "local" | "cloud")
+            }
             className="h-8 rounded-md border border-border bg-surface px-2 text-[12px] text-foreground"
           >
             <option value="auto">按任务自动选择</option>
@@ -1576,56 +1571,58 @@ export function ModelsConnectionsPanel({ onSettingsUpdated }: Props) {
                 </td>
               </tr>
             ))}
-            {localModelCatalog.filter((model) => !isEmbeddingModelId(model)).map((model) => (
-              <tr key={model} className="border-t border-border/60 bg-secondary/5">
-                <td className="px-2 py-2.5 align-top">
-                  <input
-                    type="checkbox"
-                    checked={selectedRows.has(rowKeyLocal(model))}
-                    disabled={actionsLocked}
-                    onChange={() => toggleRowSelection(rowKeyLocal(model))}
-                    className="h-3.5 w-3.5 rounded border-border"
-                    aria-label={`选择 ${model}`}
-                  />
-                </td>
-                <td className="col-type px-3 py-2.5 align-top">
-                  <span className="inline-flex rounded-md bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold text-success">
-                    本地
-                  </span>
-                </td>
-                <td className="col-name px-3 py-2.5 align-top">
-                  <span className="font-mono text-[11px] text-foreground">{model}</span>
-                  <LocalCapTags modelId={model} />
-                </td>
-                <td className="col-endpoint px-3 py-2.5 align-top font-mono text-[10px] text-muted-foreground">
-                  <div className="cell-overflow break-all" title={ollamaBase}>
-                    {ollamaBase}
-                  </div>
-                </td>
-                <td className="col-model px-3 py-2.5 align-top text-[10px] text-muted-foreground">
-                  Ollama
-                </td>
-                <td className="col-key px-3 py-2.5 align-top text-[10px] text-muted-foreground">
-                  —
-                </td>
-                <td className="col-status px-2 py-2.5 align-middle text-center">
-                  <ChatEnableStatus enabled={localChatEnabledSet.has(model)} />
-                </td>
-                <td className="col-action px-3 py-2.5 align-top text-right">
-                  <div className="inline-flex gap-1">
-                    <button
-                      type="button"
-                      disabled={actionsLocked || localChatEnabledSet.has(model)}
-                      title={localChatEnabledSet.has(model) ? "请先批量停用" : undefined}
-                      onClick={() => void removeLocalModel(model)}
-                      className="inline-flex items-center gap-1 rounded-md border border-destructive/30 px-2 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-40"
-                    >
-                      <Trash2 className="h-3 w-3" /> 删除
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {localModelCatalog
+              .filter((model) => !isEmbeddingModelId(model))
+              .map((model) => (
+                <tr key={model} className="border-t border-border/60 bg-secondary/5">
+                  <td className="px-2 py-2.5 align-top">
+                    <input
+                      type="checkbox"
+                      checked={selectedRows.has(rowKeyLocal(model))}
+                      disabled={actionsLocked}
+                      onChange={() => toggleRowSelection(rowKeyLocal(model))}
+                      className="h-3.5 w-3.5 rounded border-border"
+                      aria-label={`选择 ${model}`}
+                    />
+                  </td>
+                  <td className="col-type px-3 py-2.5 align-top">
+                    <span className="inline-flex rounded-md bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold text-success">
+                      本地
+                    </span>
+                  </td>
+                  <td className="col-name px-3 py-2.5 align-top">
+                    <span className="font-mono text-[11px] text-foreground">{model}</span>
+                    <LocalCapTags modelId={model} />
+                  </td>
+                  <td className="col-endpoint px-3 py-2.5 align-top font-mono text-[10px] text-muted-foreground">
+                    <div className="cell-overflow break-all" title={ollamaBase}>
+                      {ollamaBase}
+                    </div>
+                  </td>
+                  <td className="col-model px-3 py-2.5 align-top text-[10px] text-muted-foreground">
+                    Ollama
+                  </td>
+                  <td className="col-key px-3 py-2.5 align-top text-[10px] text-muted-foreground">
+                    —
+                  </td>
+                  <td className="col-status px-2 py-2.5 align-middle text-center">
+                    <ChatEnableStatus enabled={localChatEnabledSet.has(model)} />
+                  </td>
+                  <td className="col-action px-3 py-2.5 align-top text-right">
+                    <div className="inline-flex gap-1">
+                      <button
+                        type="button"
+                        disabled={actionsLocked || localChatEnabledSet.has(model)}
+                        title={localChatEnabledSet.has(model) ? "请先批量停用" : undefined}
+                        onClick={() => void removeLocalModel(model)}
+                        className="inline-flex items-center gap-1 rounded-md border border-destructive/30 px-2 py-1 text-[11px] font-medium text-destructive hover:bg-destructive/10 disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3 w-3" /> 删除
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
       </div>

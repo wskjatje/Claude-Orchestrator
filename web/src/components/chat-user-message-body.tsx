@@ -49,17 +49,16 @@ export function ChatUserMessageBody({
 }) {
   const { lead, terminal } = splitUserDisplayText(content);
   const { pills: atPills, text: leadText } = useMemo(() => splitLeadForAtPills(lead), [lead]);
-  const chips: TerminalSelectionPayload[] =
-    terminalSnippets?.length
-      ? terminalSnippets
-      : terminal
-        ? [
-            {
-              text: terminal,
-              sourceLabel: inferTerminalSourceLabel("zsh", terminal),
-            },
-          ]
-        : [];
+  const chips: TerminalSelectionPayload[] = terminalSnippets?.length
+    ? terminalSnippets
+    : terminal
+      ? [
+          {
+            text: terminal,
+            sourceLabel: inferTerminalSourceLabel("zsh", terminal),
+          },
+        ]
+      : [];
 
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
@@ -70,10 +69,7 @@ export function ChatUserMessageBody({
 
   return (
     <div
-      className={cn(
-        "chat-user-body relative min-w-0 pr-6",
-        editable && "cursor-pointer",
-      )}
+      className={cn("chat-user-body relative min-w-0 pr-6", editable && "cursor-pointer")}
       role={editable ? "button" : undefined}
       tabIndex={editable ? 0 : undefined}
       title={editable ? "单击编辑此提问" : undefined}
@@ -131,11 +127,7 @@ export function ChatUserMessageBody({
             ) : null,
           )}
           {atPills.map((token) => (
-            <span
-              key={token}
-              className="composer-at-pill chat-user-at-pill"
-              title={`@${token}`}
-            >
+            <span key={token} className="composer-at-pill chat-user-at-pill" title={`@${token}`}>
               <span className="truncate">{atMentionPillLabel(token)}</span>
             </span>
           ))}

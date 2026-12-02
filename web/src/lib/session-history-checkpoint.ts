@@ -45,9 +45,7 @@ export function saveSessionHistoryCheckpoint(cp: SessionHistoryCheckpoint): bool
   }
 }
 
-export function loadSessionHistoryCheckpoint(
-  sessionId?: string,
-): SessionHistoryCheckpoint | null {
+export function loadSessionHistoryCheckpoint(sessionId?: string): SessionHistoryCheckpoint | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;

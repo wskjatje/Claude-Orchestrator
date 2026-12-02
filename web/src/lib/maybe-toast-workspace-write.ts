@@ -1,5 +1,8 @@
 import { toast } from "sonner";
-import { MISSING_WORKSPACE_WRITE_TOAST, replySoundsLikeClaimedDiskWrite } from "@/lib/workspace-write-guard";
+import {
+  MISSING_WORKSPACE_WRITE_TOAST,
+  replySoundsLikeClaimedDiskWrite,
+} from "@/lib/workspace-write-guard";
 
 /**
  * 若模型在正文中宣称「已落盘/完成/基线」等，但整段回复里没有任何 `workspace-write` 写盘块，

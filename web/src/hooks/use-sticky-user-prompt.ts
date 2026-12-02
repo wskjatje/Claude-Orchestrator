@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { ChatBubbleMessage } from "@/components/chat-message-bubble";
 import { groupChatTurns } from "@/lib/chat-turns";
 import {
@@ -8,12 +16,7 @@ import {
   STICKY_SHOW_GAP,
 } from "../../../shared/sticky-prompt.mjs";
 
-export {
-  findActiveTurnIndex,
-  isUserBubbleScrolledAway,
-  STICKY_HIDE_GAP,
-  STICKY_SHOW_GAP,
-};
+export { findActiveTurnIndex, isUserBubbleScrolledAway, STICKY_HIDE_GAP, STICKY_SHOW_GAP };
 
 /** 列表内按时间展示完整轮次；仅当提问滚出视口时顶部固定栏显示该轮提问 */
 export function useStickyUserPrompt(
@@ -68,9 +71,7 @@ export function useStickyUserPrompt(
     }
 
     const userEl =
-      nextActive >= 0 && nextActive < userRefs.current.length
-        ? userRefs.current[nextActive]
-        : null;
+      nextActive >= 0 && nextActive < userRefs.current.length ? userRefs.current[nextActive] : null;
     const away = isUserBubbleScrolledAway(root, userEl, stickyVisibleRef.current);
     stickyVisibleRef.current = away;
     setShowStickyHeader((prev) => (prev === away ? prev : away));

@@ -93,9 +93,9 @@ export function shortenWorkspaceLabel(abs: string): string {
   const p = abs.trim();
   if (!p) return "（未关联项目）";
   const m = p.match(/^(\/Users\/[^/]+)(\/.*)?$/);
-  if (m) return `~${m[2] ?? ""}` || "~";
+  if (m) return `~${m[2] ?? ""}`;
   const w = p.match(/^(\/home\/[^/]+)(\/.*)?$/);
-  if (w) return `~${w[2] ?? ""}` || "~";
+  if (w) return `~${w[2] ?? ""}`;
   const parts = p.split(/[/\\]/).filter(Boolean);
   if (parts.length >= 2) return parts.slice(-2).join("/");
   return parts[parts.length - 1] || p;
@@ -169,7 +169,10 @@ export function formatHistoryTime(ms: number): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export function filterHistoryItems(items: ChatHistoryListItem[], query: string): ChatHistoryListItem[] {
+export function filterHistoryItems(
+  items: ChatHistoryListItem[],
+  query: string,
+): ChatHistoryListItem[] {
   const q = query.trim().toLowerCase();
   if (!q) return items;
   return items.filter((item) => {

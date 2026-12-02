@@ -6,12 +6,16 @@ import { RefreshCw, Trash2, ChevronDown, Bot } from "lucide-react";
 import { ClaudeHooksPanel } from "@/components/claude-hooks-panel";
 import { getDesktop } from "@/lib/desktop-api";
 import { BRIDGE_OFFLINE_BANNER, PAGE_DESC } from "@/lib/ui-copy";
-import { useDesktopReady, useHasDesktop } from "@/hooks/use-desktop-ready";
+import { useDesktopReady, useHasDesktop } from "@/hooks/desktop-ready";
 import { DesktopGateBanner } from "@/components/desktop-gate-banner";
 import { cn } from "@/lib/utils";
 
 type LogTab = "workbench" | "metrics" | "claude" | "trace";
-type ClaudeSource = "claudeEvents" | "claudeDebugLatest" | "claudeHistoryJsonl" | "claudeLibraryLogs";
+type ClaudeSource =
+  | "claudeEvents"
+  | "claudeDebugLatest"
+  | "claudeHistoryJsonl"
+  | "claudeLibraryLogs";
 
 const CLAUDE_SOURCES: { value: ClaudeSource; label: string }[] = [
   { value: "claudeEvents", label: "事件日志 events.jsonl" },
@@ -23,7 +27,10 @@ const CLAUDE_SOURCES: { value: ClaudeSource; label: string }[] = [
 export const Route = createFileRoute("/logs")({
   head: () => ({ meta: [{ title: "日志 · Claude Orchestrator" }] }),
   validateSearch: (search: Record<string, unknown>) => ({
-    tab: search.tab === "metrics" || search.tab === "claude" || search.tab === "trace" ? (search.tab as LogTab) : ("workbench" as LogTab),
+    tab:
+      search.tab === "metrics" || search.tab === "claude" || search.tab === "trace"
+        ? (search.tab as LogTab)
+        : ("workbench" as LogTab),
     stem: typeof search.stem === "string" ? search.stem : "",
   }),
   component: LogsPage,
@@ -130,9 +137,9 @@ function LogsPage() {
       ? "工作台日志"
       : tab === "metrics"
         ? "Agent 指标"
-      : tab === "claude"
-        ? CLAUDE_SOURCES.find((x) => x.value === claudeSource)?.label
-        : `追踪 · ${traceStem || "?"}`;
+        : tab === "claude"
+          ? CLAUDE_SOURCES.find((x) => x.value === claudeSource)?.label
+          : `追踪 · ${traceStem || "?"}`;
 
   return (
     <AppShell variant="fill">
@@ -167,7 +174,9 @@ function LogsPage() {
                   search={{ tab: id, stem: id === "trace" ? traceStem : "" }}
                   className={cn(
                     "rounded-md px-2.5 py-1 text-[12px] font-medium transition",
-                    tab === id ? "bg-primary-soft text-primary" : "text-muted-foreground hover:text-foreground",
+                    tab === id
+                      ? "bg-primary-soft text-primary"
+                      : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {label}
@@ -237,14 +246,16 @@ function LogsPage() {
 
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-surface-elevated shadow-xs">
             <div className="flex shrink-0 items-center gap-1.5 border-b border-border bg-secondary/30 px-4 py-2.5">
-              <span className="ml-1 text-[11px] text-muted-foreground">
-                {tabLabel} · 最新在上
-              </span>
+              <span className="ml-1 text-[11px] text-muted-foreground">{tabLabel} · 最新在上</span>
             </div>
             <pre className="min-h-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words bg-secondary/20 px-4 py-3 font-mono text-[11.5px] leading-relaxed scrollbar-thin">
               {lines.map((line, i) => (
                 <div key={i} className="rounded-sm py-0.5 hover:bg-secondary/40">
-                  {line.trim() ? colorize(line) : <span className="text-muted-foreground/40"> </span>}
+                  {line.trim() ? (
+                    colorize(line)
+                  ) : (
+                    <span className="text-muted-foreground/40"> </span>
+                  )}
                 </div>
               ))}
             </pre>

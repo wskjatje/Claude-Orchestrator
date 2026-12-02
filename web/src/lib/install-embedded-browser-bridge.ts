@@ -7,10 +7,7 @@ import { onBridgeEvent } from "@/lib/bridge-events";
 
 type RpcResult = { ok?: boolean; error?: string; back?: boolean; forward?: boolean };
 
-async function embeddedRpc<T extends RpcResult>(
-  channel: string,
-  ...args: unknown[]
-): Promise<T> {
+async function embeddedRpc<T extends RpcResult>(channel: string, ...args: unknown[]): Promise<T> {
   const res = await fetch("/api/rpc", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

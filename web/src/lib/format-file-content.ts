@@ -11,7 +11,7 @@ function prettifyJson(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return raw;
   // 已是多行缩进格式则保持原样
-  if (raw.includes("\n") && /^\s*[\[{]/.test(raw)) return raw;
+  if (raw.includes("\n") && /^\s*[[{]/.test(raw)) return raw;
   try {
     const parsed = JSON.parse(trimmed);
     return `${JSON.stringify(parsed, null, 2)}\n`;

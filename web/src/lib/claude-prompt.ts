@@ -65,21 +65,16 @@ export async function buildClaudeCodePrompt(
   }
 
   const orch = opts.orchestration ?? {};
-  const localHint =
-    orch.localOllamaModel?.trim() ||
-    "（未设置）";
+  const localHint = orch.localOllamaModel?.trim() || "（未设置）";
   const orchName = orch.orchestratorModel?.trim() || "（默认）";
 
   const stem = agentStemFromBasename(opts.localAgentBasename ?? undefined);
-  const skipRole =
-    opts.skipDefaultRoleBlock || opts.skipAgentRoleBody || stem === "__general__";
+  const skipRole = opts.skipDefaultRoleBlock || opts.skipAgentRoleBody || stem === "__general__";
   let roleBlock = skipRole
     ? ""
     : [
         `【角色】Agent「${stem}」`,
-        stem === "product-manager"
-          ? "先做需求澄清与验收口径；未确认前不做破坏性变更。"
-          : "",
+        stem === "product-manager" ? "先做需求澄清与验收口径；未确认前不做破坏性变更。" : "",
       ]
         .filter(Boolean)
         .join("\n");
@@ -161,7 +156,11 @@ export async function buildClaudeCodePrompt(
   blocks.push(`### 用户（本轮）\n${userBlock}`);
   blocks.push(
     "### INSTRUCTIONS\n" +
-      "1) Understand user intent. 2) For local open-source model, check scope then call MCP `" + mcpChatTool + "`. 3) List models: `" + mcpListModelsTool + "`. 4) Other tools/MCP/Skills per workspace config.",
+      "1) Understand user intent. 2) For local open-source model, check scope then call MCP `" +
+      mcpChatTool +
+      "`. 3) List models: `" +
+      mcpListModelsTool +
+      "`. 4) Other tools/MCP/Skills per workspace config.",
   );
 
   return blocks.join("\n\n");

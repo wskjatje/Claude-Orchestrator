@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/command";
 import { getDesktop } from "@/lib/desktop-api";
 import { flattenPanelTreeFiles, rankFilePaths } from "@/lib/workbench-flat-files";
-import { useWorkbenchWorkspace } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspace } from "@/contexts/use-workbench-workspace";
 import { SetiFileIcon } from "@/lib/seti/seti-file-icon";
 
 /**
@@ -77,10 +77,7 @@ export function WorkbenchQuickOpen({
   const ranked = rankFilePaths(paths, q, 100);
   const showRecent = !q && recentPaths.length > 0;
   const list = showRecent
-    ? [
-        ...recentPaths,
-        ...ranked.filter((p) => !recentPaths.includes(p)).slice(0, 80),
-      ]
+    ? [...recentPaths, ...ranked.filter((p) => !recentPaths.includes(p)).slice(0, 80)]
     : ranked;
 
   const pick = async (relPath: string) => {
@@ -90,11 +87,7 @@ export function WorkbenchQuickOpen({
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
-      <CommandInput
-        placeholder="转到文件…"
-        value={query}
-        onValueChange={setQuery}
-      />
+      <CommandInput placeholder="转到文件…" value={query} onValueChange={setQuery} />
       <CommandList>
         <CommandEmpty>{loading ? "加载文件列表…" : "无匹配文件"}</CommandEmpty>
         {showRecent ? (
@@ -115,17 +108,14 @@ export function WorkbenchQuickOpen({
             })}
           </CommandGroup>
         ) : null}
-        <CommandGroup heading={loading ? undefined : showRecent ? "工作区" : `${list.length} 个文件`}>
+        <CommandGroup
+          heading={loading ? undefined : showRecent ? "工作区" : `${list.length} 个文件`}
+        >
           {(showRecent ? ranked.filter((p) => !recentPaths.includes(p)).slice(0, 80) : list).map(
             (p) => {
               const base = p.slice(p.lastIndexOf("/") + 1);
               return (
-                <CommandItem
-                  key={p}
-                  value={p}
-                  onSelect={() => void pick(p)}
-                  className="gap-2"
-                >
+                <CommandItem key={p} value={p} onSelect={() => void pick(p)} className="gap-2">
                   <SetiFileIcon fileName={base} className="text-[14px]" />
                   <span className="min-w-0 truncate font-mono text-[12px]">{p}</span>
                 </CommandItem>

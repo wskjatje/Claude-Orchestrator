@@ -34,7 +34,11 @@ export function WorkbenchPanelToolbar({
         title={leftOpen ? "隐藏文件树" : "显示文件树"}
         ariaLabel={leftOpen ? "隐藏文件树" : "显示文件树"}
       >
-        {leftOpen ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
+        {leftOpen ? (
+          <PanelLeftClose className="h-3.5 w-3.5" />
+        ) : (
+          <PanelLeftOpen className="h-3.5 w-3.5" />
+        )}
       </ToolbarBtn>
       <ToolbarBtn
         pressed={chatOpen}

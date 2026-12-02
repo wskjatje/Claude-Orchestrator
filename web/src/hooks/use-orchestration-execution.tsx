@@ -1,30 +1,25 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { getDesktop } from "@/lib/desktop-api";
-import { useDesktopReady } from "@/hooks/use-desktop-ready";
+import { useDesktopReady } from "@/hooks/desktop-ready";
 import { syncOfficialGenericChains } from "@/lib/sync-official-chains";
-import {
-  buildChainWorkflowBadge,
-  type ChainWorkflowBadge,
-} from "@/lib/chain-workflow-badge";
+import { buildChainWorkflowBadge, type ChainWorkflowBadge } from "@/lib/chain-workflow-badge";
 import {
   requestStopChainExecution,
   runOrchestrationChainInBackground,
   setChainRunningFromServer,
   type ChainRunOptions,
 } from "@/lib/orchestration-chain-runner";
+import {
+  isAutoSelfLearningEnabled,
+  runAutomatedSelfLearningAfterChain,
+} from "@/lib/automated-self-learning";
+
+import { OrchestrationContext } from "@/hooks/orchestration-execution";
 
 export type ChainStatusBadge = ChainWorkflowBadge;
 
-type Ctx = {
+export type Ctx = {
   chainRunning: boolean;
   chainStatusBadge: ChainStatusBadge;
   sessionRevision: number;
@@ -35,19 +30,7 @@ type Ctx = {
   syncExecutionState: () => Promise<boolean>;
 };
 
-const OrchestrationContext = createContext<Ctx | null>(null);
-
 /** SSR / HMR 模块热重载间隙：避免 Provider 未挂载时整页崩溃 */
-const ORCHESTRATION_FALLBACK: Ctx = {
-  chainRunning: false,
-  chainStatusBadge: { label: "链：—", tone: "neutral" },
-  sessionRevision: 0,
-  runOrchestrationChain: async () => {},
-  stopChainExecution: () => {},
-  refreshChainStatusBadge: async () => {},
-  syncExecutionState: async () => false,
-};
-
 export function OrchestrationExecutionProvider({ children }: { children: ReactNode }) {
   const desktopReady = useDesktopReady();
   const location = useLocation();
@@ -59,11 +42,74 @@ export function OrchestrationExecutionProvider({ children }: { children: ReactNo
     tone: "neutral",
   });
 
-  const applyRunning = useCallback((running: boolean) => {
-    chainRunningRef.current = running;
-    setChainRunning(running);
-    setChainRunningFromServer(running);
+  const selfLearningBusyRef = useRef(false);
+  const wasRunningRef = useRef(false);
+
+  const maybeRunSelfLearning = useCallback(async () => {
+    if (selfLearningBusyRef.current || !isAutoSelfLearningEnabled()) return;
+    const api = getDesktop();
+    if (!api?.orchestrationLoadChain || !api.loadChatSessions || !api.saveChatSessions) return;
+    try {
+      const loaded = await api.orchestrationLoadChain();
+      if (!loaded.ok || loaded.state?.status !== "completed") return;
+      const runSt = api.orchestrationGetChainRunStatus
+        ? await api.orchestrationGetChainRunStatus()
+        : null;
+      const pinnedId = runSt?.pinnedSessionId || null;
+      const disk = await api.loadChatSessions();
+      const sessionId = pinnedId || disk.activeId;
+      const session = disk.sessions.find((s) => s.id === sessionId);
+      if (!session) return;
+      selfLearningBusyRef.current = true;
+      const listed = await api.orchestrationListChains?.();
+      const chainId = runSt?.activeChainId || listed?.activeChainId || null;
+      const settings = await api.getChatSettings();
+      const { diskMsgs } = await runAutomatedSelfLearningAfterChain(api, {
+        orchestrationMode: settings.orchestrationMode === "local-mcp" ? "local-mcp" : "claude-code",
+        sessionModelId: session.modelId || settings.model || "",
+        chainState: loaded.state,
+        chainId,
+      });
+      if (!diskMsgs.length) return;
+      const nextSessions = disk.sessions.map((s) =>
+        s.id === sessionId
+          ? {
+              ...s,
+              history: [
+                ...s.history,
+                ...diskMsgs.map((m) => ({
+                  role: m.role,
+                  content: m.content,
+                  ts: m.ts,
+                  ...(m.latencyMs != null ? { latencyMs: m.latencyMs } : {}),
+                  ...(m.requestError ? { requestError: true } : {}),
+                })),
+              ],
+            }
+          : s,
+      );
+      await api.saveChatSessions({ activeId: disk.activeId, sessions: nextSessions });
+      setSessionRevision((v) => v + 1);
+    } catch {
+      /* ignore */
+    } finally {
+      selfLearningBusyRef.current = false;
+    }
   }, []);
+
+  const applyRunning = useCallback(
+    (running: boolean) => {
+      const wasRunning = wasRunningRef.current;
+      chainRunningRef.current = running;
+      wasRunningRef.current = running;
+      setChainRunning(running);
+      setChainRunningFromServer(running);
+      if (wasRunning && !running) {
+        void maybeRunSelfLearning();
+      }
+    },
+    [maybeRunSelfLearning],
+  );
 
   const refreshChainStatusBadge = useCallback(async (opts?: { running?: boolean }) => {
     const api = getDesktop();
@@ -75,7 +121,9 @@ export function OrchestrationExecutionProvider({ children }: { children: ReactNo
     try {
       const loaded = await api.orchestrationLoadChain();
       const st = loaded.ok ? loaded.state : null;
-      const total = Array.isArray(st?.steps) ? st.steps.length : 0;
+      // 两种模式的进度都优先来自本次 run 确认过的计划，没有计划时退回流程步骤
+      const runSteps = st?.plan?.length ? st.plan : st?.steps;
+      const total = Array.isArray(runSteps) ? runSteps.length : 0;
       const idx = st?.currentIndex ?? 0;
 
       let lastError: string | null = null;
@@ -170,9 +218,12 @@ export function OrchestrationExecutionProvider({ children }: { children: ReactNo
 
   const runOrchestrationChain = useCallback(
     async (opts?: ChainRunOptions) => {
-      await runOrchestrationChainInBackground(opts);
-      applyRunning(true);
-      await refreshChainStatusBadge({ running: true });
+      const result = await runOrchestrationChainInBackground(opts);
+      // 启动失败（缺少运行输入 / 连接断开）时不要假装进入 running，交给服务端状态校正
+      if (result.started) {
+        applyRunning(true);
+        await refreshChainStatusBadge({ running: true });
+      }
       void syncExecutionState();
     },
     [applyRunning, refreshChainStatusBadge, syncExecutionState],
@@ -196,17 +247,15 @@ export function OrchestrationExecutionProvider({ children }: { children: ReactNo
       }}
     >
       {children}
+      <Suspense fallback={null}>
+        <LazyChainPlanPreviewHost />
+      </Suspense>
     </OrchestrationContext.Provider>
   );
 }
 
-export function useOrchestrationExecution() {
-  const ctx = useContext(OrchestrationContext);
-  return ctx ?? ORCHESTRATION_FALLBACK;
-}
-
-/** 聊天页订阅会话磁盘变更（含后台任务链写入） */
-export function useChatSessionRevision() {
-  const { sessionRevision } = useOrchestrationExecution();
-  return sessionRevision;
-}
+const LazyChainPlanPreviewHost = lazy(() =>
+  import("@/components/chain-plan-preview-host").then((m) => ({
+    default: m.ChainPlanPreviewHost,
+  })),
+);

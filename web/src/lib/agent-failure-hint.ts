@@ -26,36 +26,53 @@ export function classifyAgentFailure(
   const typed = String(errorType || "").trim();
   if (
     typed === "verification-unavailable" ||
-    /verification-unavailable|测试环境的 Python 无法执行|请修复该虚拟环境|No module named pytest|尚未运行可用的验证命令|Python 无法执行[（(].*\.venv/i.test(err)
+    /verification-unavailable|测试环境的 Python 无法执行|请修复该虚拟环境|No module named pytest|尚未运行可用的验证命令|Python 无法执行[（(].*\.venv/i.test(
+      err,
+    )
   ) {
     return {
       kind: "verification-unavailable",
       label: "验证环境不可用",
-      action: "修复项目虚拟环境或安装测试依赖后，从已保存检查点继续；已写入改动可审阅或撤销。这不是连接或鉴权问题。",
+      action:
+        "修复项目虚拟环境或安装测试依赖后，从已保存检查点继续；已写入改动可审阅或撤销。这不是连接或鉴权问题。",
     };
   }
-  if (typed === "no-progress" || /没有新的执行证据|确认不存在的路径|no-progress|执行已暂停/i.test(err)) {
+  if (
+    typed === "no-progress" ||
+    /没有新的执行证据|确认不存在的路径|no-progress|执行已暂停/i.test(err)
+  ) {
     return {
       kind: "no-progress",
       label: "执行无新进展",
-      action: "用 code_search/glob（或已连接的 mcp__ 只读工具）定位真实路径后，从已保存待办与检查点继续；不要重复读取已确认不存在的路径。",
+      action:
+        "用 code_search/glob（或已连接的 mcp__ 只读工具）定位真实路径后，从已保存待办与检查点继续；不要重复读取已确认不存在的路径。",
     };
   }
   if (typed === "model-timeout") {
     return {
       kind: "model-timeout",
       label: "模型响应超时",
-      action: "已保留当前 Todo、工具结果与文件状态，可继续同一任务。等待首个 HTTP 响应和响应流停止输出都有各自的时限。",
+      action:
+        "已保留当前 Todo、工具结果与文件状态，可继续同一任务。等待首个 HTTP 响应和响应流停止输出都有各自的时限。",
     };
   }
   if (typed === "tool-turn-limit" || /达到工具轮次上限|tool-turn-limit/i.test(err)) {
-    return { kind: "tool-turn-limit", label: "工具轮次已用完", action: "可在原会话继续未完成的任务，已记录的执行过程可在本条查看。" };
+    return {
+      kind: "tool-turn-limit",
+      label: "工具轮次已用完",
+      action: "可在原会话继续未完成的任务，已记录的执行过程可在本条查看。",
+    };
   }
-  if (/工作区写入权限检查失败|atomic write failed:\s*(?:EPERM|EACCES)|operation not permitted/i.test(err)) {
+  if (
+    /工作区写入权限检查失败|atomic write failed:\s*(?:EPERM|EACCES)|operation not permitted/i.test(
+      err,
+    )
+  ) {
     return {
       kind: "workspace-permission",
       label: "工作区写入权限不足",
-      action: "从有权访问该工作区的桌面应用或终端启动项目，然后重新执行；不要修改文件内容规避权限错误。",
+      action:
+        "从有权访问该工作区的桌面应用或终端启动项目，然后重新执行；不要修改文件内容规避权限错误。",
     };
   }
   if (/工作区检查点|可撤销快照上限|不可完整回滚/.test(err)) {
@@ -66,32 +83,69 @@ export function classifyAgentFailure(
     };
   }
   if (/token 上限|费用.*上限|budget-limit/i.test(err)) {
-    return { kind: "budget-limit", label: "预算或轮次限制", action: "提高本轮护栏、缩小任务，或使用 Auto 重试。" };
+    return {
+      kind: "budget-limit",
+      label: "预算或轮次限制",
+      action: "提高本轮护栏、缩小任务，或使用 Auto 重试。",
+    };
   }
-  if (/本地模型响应超时|model-timeout|Connect timeout|Stream idle timeout|连接超时|空闲超时|响应超时|超时|timeout|timed\s*out|TimeoutError/i.test(err)) {
+  if (
+    /本地模型响应超时|model-timeout|Connect timeout|Stream idle timeout|连接超时|空闲超时|响应超时|超时|timeout|timed\s*out|TimeoutError/i.test(
+      err,
+    )
+  ) {
     return {
       kind: "model-timeout",
       label: "模型响应超时",
-      action: "已保留当前 Todo、工具结果与文件状态，可继续同一任务。等待首个 HTTP 响应和响应流停止输出都有各自的时限。",
+      action:
+        "已保留当前 Todo、工具结果与文件状态，可继续同一任务。等待首个 HTTP 响应和响应流停止输出都有各自的时限。",
     };
   }
   if (/验证失败|测试失败|test.*fail|diagnostics|lint.*fail/i.test(err)) {
-    return { kind: "verification", label: "验证失败", action: "查看真实测试输出后继续，已成功写入的改动可审阅或撤销。" };
+    return {
+      kind: "verification",
+      label: "验证失败",
+      action: "查看真实测试输出后继续，已成功写入的改动可审阅或撤销。",
+    };
   }
   if (/编辑失败|冲突|覆盖|重新读取|回滚|恢复.*失败|未产生任何文件修改/i.test(err)) {
-    return { kind: "edit-conflict", label: "编辑或回滚冲突", action: "先重新读取真实文件；若文件已被外部修改，确认后再重试。" };
+    return {
+      kind: "edit-conflict",
+      label: "编辑或回滚冲突",
+      action: "先重新读取真实文件；若文件已被外部修改，确认后再重试。",
+    };
   }
   if (/schema|argument|tool_calls|function|工具.*参数|工具协议|JSON.*工具/i.test(err)) {
-    return { kind: "tool-protocol", label: "工具协议错误", action: "使用 Auto 或换支持原生工具调用的模型重试。" };
+    return {
+      kind: "tool-protocol",
+      label: "工具协议错误",
+      action: "使用 Auto 或换支持原生工具调用的模型重试。",
+    };
   }
-  if (/不支持 tools|toolsUnsupported|tool_choice|未声明工具调用支持|模型.*不可用|未安装.*模型/i.test(err)) {
-    return { kind: "model-capability", label: "模型能力不匹配", action: "选择已安装且支持 tools 的模型，或使用 Auto 重试。" };
+  if (
+    /不支持 tools|toolsUnsupported|tool_choice|未声明工具调用支持|模型.*不可用|未安装.*模型/i.test(
+      err,
+    )
+  ) {
+    return {
+      kind: "model-capability",
+      label: "模型能力不匹配",
+      action: "选择已安装且支持 tools 的模型，或使用 Auto 重试。",
+    };
   }
-  return { kind: "connection", label: "连接或鉴权失败", action: "检查服务、API Key 与额度后重试。" };
+  return {
+    kind: "connection",
+    label: "连接或鉴权失败",
+    action: "检查服务、API Key 与额度后重试。",
+  };
 }
 
 function detectChannels(err: string): FailureChannel[] {
-  if (/工作区写入权限检查失败|atomic write failed:\s*(?:EPERM|EACCES)|operation not permitted/i.test(err)) {
+  if (
+    /工作区写入权限检查失败|atomic write failed:\s*(?:EPERM|EACCES)|operation not permitted/i.test(
+      err,
+    )
+  ) {
     return ["工作区"];
   }
   if (/工作区检查点|可撤销快照上限|不可完整回滚/.test(err)) {
@@ -226,7 +280,9 @@ const TRIED_MODELS_SUFFIX = /\s*[（(]已试[：:][^）)]*[）)]\s*$/;
  * 存储文本保留类型/通道/已试模型等内部信息，展示时只取用户可读的部分。
  */
 export function splitAgentFailureForDisplay(raw: string): AgentFailureDisplay {
-  const text = String(raw || "").replace(/\r\n/g, "\n").trim();
+  const text = String(raw || "")
+    .replace(/\r\n/g, "\n")
+    .trim();
   if (!text) return { title: null, detail: "", hint: null };
   let title: string | null = null;
   let hint: string | null = null;
@@ -252,9 +308,7 @@ export function splitAgentFailureForDisplay(raw: string): AgentFailureDisplay {
       detailLines.push(body);
       continue;
     }
-    detailLines.push(
-      line.replace(/^[·•]\s*/, "").replace(/^请求失败[：:]\s*/, ""),
-    );
+    detailLines.push(line.replace(/^[·•]\s*/, "").replace(/^请求失败[：:]\s*/, ""));
   }
   const detail = detailLines.join("\n").trim();
   if (!detail && !title && !hint) return { title: null, detail: text, hint: null };

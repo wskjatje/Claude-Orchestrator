@@ -44,7 +44,9 @@ export async function launchDesktopBrowserHandoff(
   return { ok: false, error: lastError };
 }
 
-export function resolveBrowserHandoffUrl(...candidates: Array<string | undefined>): string | undefined {
+export function resolveBrowserHandoffUrl(
+  ...candidates: Array<string | undefined>
+): string | undefined {
   for (const raw of candidates) {
     const trimmed = String(raw || "").trim();
     if (!trimmed || trimmed === "about:blank") continue;

@@ -3,10 +3,7 @@ import { requestOpenGitScmPanel } from "@/lib/workbench-side-tab";
 import { markRecentlyWrittenPaths } from "@/lib/recent-written-paths";
 import { setPendingLineGoto } from "@/lib/codemirror-pending-goto";
 import { requestOpenWorkbenchFile } from "@/lib/workbench-open-file";
-import {
-  openAgentWrittenReview,
-  trackAgentWrittenPaths,
-} from "@/lib/agent-written-review";
+import { openAgentWrittenReview, trackAgentWrittenPaths } from "@/lib/agent-written-review";
 import { preferGitCommitMessage } from "@/lib/workbench-git-prefills";
 import { isPlanDocumentPath } from "@/lib/plan-build-request";
 import { trackComposerCanvasPlan } from "@/lib/workbench-composer-turn-footer";

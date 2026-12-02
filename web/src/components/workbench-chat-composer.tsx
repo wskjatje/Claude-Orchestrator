@@ -14,11 +14,8 @@ import {
   getComposerCanvasPlan,
   subscribeComposerTurnFooter,
 } from "@/lib/workbench-composer-turn-footer";
-import {
-  getPendingWritesState,
-  subscribePendingWrites,
-} from "@/lib/workbench-pending-writes";
-import { useWorkbenchWorkspaceOptional } from "@/contexts/workbench-workspace-context";
+import { getPendingWritesState, subscribePendingWrites } from "@/lib/workbench-pending-writes";
+import { useWorkbenchWorkspaceOptional } from "@/contexts/use-workbench-workspace";
 import { isFileTab } from "@/types/workbench-editor";
 
 export type WorkbenchChatComposerProps = ChatComposerShellProps & {
@@ -77,8 +74,7 @@ export function WorkbenchChatComposer({
 
   const pendingCount = pending.items.length;
   const showPendingBar = pendingCount > 0 && Boolean(pending.applyAll || pending.rejectAll);
-  const showTurnFooter =
-    Boolean(canvasPlan) || backgroundTerminals.length > 0 || fileBar.count > 0;
+  const showTurnFooter = Boolean(canvasPlan) || backgroundTerminals.length > 0 || fileBar.count > 0;
 
   return (
     <div ref={dockRef} className="chat-pane-composer border-t border-border/60">
@@ -142,9 +138,7 @@ export function WorkbenchChatComposer({
         mentionPriorityPaths={mentionPriorityPaths}
       />
 
-      {chainStatusLabel &&
-      chainStatusLabel !== "链：—" &&
-      chainStatusTone !== "done" ? (
+      {chainStatusLabel && chainStatusLabel !== "链：—" && chainStatusTone !== "done" ? (
         <div className="mt-1 flex items-center justify-between gap-2 px-0.5">
           <span
             className={cn(

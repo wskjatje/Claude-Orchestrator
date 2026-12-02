@@ -1,11 +1,6 @@
 /** 本轮执行通道（流式可见）：CLI / Host / 本地 / 直聊（无静默回落态） */
 
-export type LiveExecChannel =
-  | "idle"
-  | "cli"
-  | "host"
-  | "local"
-  | "direct";
+export type LiveExecChannel = "idle" | "cli" | "host" | "local" | "direct";
 
 type State = {
   channel: LiveExecChannel;

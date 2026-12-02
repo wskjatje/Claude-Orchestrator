@@ -40,11 +40,7 @@ function HistoryRow({
 }) {
   return (
     <div className="group/row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-secondary/60">
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 items-center gap-2"
-        onClick={onSelect}
-      >
+      <button type="button" className="flex min-w-0 flex-1 items-center gap-2" onClick={onSelect}>
         {sending ? (
           <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
         ) : active ? (
@@ -68,7 +64,10 @@ function HistoryRow({
       </button>
       <button
         type="button"
-        onClick={(e) => { e.stopPropagation(); onDelete(); }}
+        onClick={(e) => {
+          e.stopPropagation();
+          onDelete();
+        }}
         className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive group-hover/row:opacity-100 focus-visible:opacity-100"
         title="删除此对话"
         aria-label={`删除 ${item.title}`}

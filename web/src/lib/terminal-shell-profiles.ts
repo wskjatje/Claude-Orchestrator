@@ -1,4 +1,9 @@
-import { getUiPrefsCache, patchUiPrefsCache, saveUiPrefsToProjectDb, type TerminalShellId } from "@/lib/ui-prefs";
+import {
+  getUiPrefsCache,
+  patchUiPrefsCache,
+  saveUiPrefsToProjectDb,
+  type TerminalShellId,
+} from "@/lib/ui-prefs";
 
 export const TERMINAL_SHELL_PROFILES = [
   { id: "bash", label: "bash", path: "/bin/bash" },

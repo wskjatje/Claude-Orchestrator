@@ -18,6 +18,7 @@ const agentDailyReports = require('./agent-daily-reports.cjs')
 const agentExecRegistry = require('./agent-exec-registry.cjs')
 const projectLogs = require('./project-logs.cjs')
 const orchestrationChains = require('./orchestration-chains.cjs')
+const { normalizeChainInputSchema, resolveChainInputs, substituteChainInputs } = require('./chain-inputs.cjs')
 const cloudProviders = require('./cloud-providers.cjs')
 const {
   isAutoModelSelection,
@@ -80,9 +81,6 @@ const {
   parseDelegationEnvelope,
   normalizeDelegationSteps,
   buildExecutableDelegationInstruction,
-  appendStepSkillFilesToInstruction,
-  appendStepMcpsToInstruction,
-  appendStepChainMetaToInstruction,
   buildAgentRoutedInstruction,
 } = require(path.join(CAD, 'multi-agent-runtime.js'))
 
@@ -125,6 +123,15 @@ const chainRunState = {
   activeRequestId: null,
   pinnedSessionId: null,
   lastError: null,
+  /** 自动分发计划生成中（防止并发点击重复调用模型） */
+  planning: false,
+  /** 本次执行的入口标识（chains-page / chat-command / chat-quick-trigger …），仅用于审计 */
+  source: null,
+  /** 本次循环开始时间（ISO），供运行归档 */
+  startedAt: null,
+  /** 本轮是否已写入聊天完成摘要 / 归档（避免 finally 与中途重复） */
+  summaryPosted: false,
+  archivedRunId: null,
 }
 
 function emitChainRunStatus() {
@@ -133,7 +140,82 @@ function emitChainRunStatus() {
     stopRequested: chainRunState.stopRequested,
     pinnedSessionId: chainRunState.pinnedSessionId,
     lastError: chainRunState.lastError,
+    source: chainRunState.source,
   })
+}
+
+const CHAIN_RUN_TERMINAL = new Set(['completed', 'paused', 'failed', 'partial_success'])
+
+/** 循环结束时归档运行清单，并写入逐步完成摘要（若尚未写入） */
+function finalizeChainRunArchiveAndSummary() {
+  const loaded = loadOrchestrationState()
+  let state = loaded?.state
+  if (!state) return
+  let status = String(state.status || '')
+  if (status === 'running' || status === 'retrying') {
+    status = 'paused'
+    try {
+      state = { ...state, status }
+      orchestrationChains.syncOrchestrationChainState(state)
+    } catch {
+      /* ignore */
+    }
+  }
+  if (!CHAIN_RUN_TERMINAL.has(status)) return
+
+  const meta = loadActiveChainMeta()
+  const chainId = meta.id || state.runSessionId || 'unknown'
+  const runPlan = Array.isArray(state.plan) && state.plan.length ? state.plan : (state.steps || [])
+  const endedAt = new Date().toISOString()
+  const startedAt = chainRunState.startedAt || endedAt
+
+  if (!chainRunState.archivedRunId && chainId) {
+    try {
+      const archived = orchestrationChains.archiveChainRun({
+        chainId,
+        chainName: meta.name || '',
+        startedAt,
+        endedAt,
+        status,
+        inputs: state.runInputs,
+        steps: runPlan,
+        source: chainRunState.source,
+        lastError: chainRunState.lastError,
+        runSessionId: state.runSessionId,
+        runWorkspace: state.runWorkspace,
+      })
+      if (archived.ok) {
+        chainRunState.archivedRunId = archived.run.runId
+        appendAppLog(`[chain-run] archived ${archived.run.runId} status=${status}`)
+      } else if (archived.error) {
+        appendAppLog(`[chain-run] archive skipped: ${archived.error}`)
+      }
+    } catch (e) {
+      appendAppLog(`[chain-run] archive failed: ${e?.message || e}`)
+    }
+  }
+
+  if (chainRunState.summaryPosted) return
+  const pinnedId = chainRunState.pinnedSessionId
+  if (!pinnedId) return
+  try {
+    const disk = loadChatSessionsDisk()
+    const sessions = Array.isArray(disk.sessions) ? [...disk.sessions] : []
+    const sess = sessions.find((s) => s.id === pinnedId)
+    if (!sess) return
+    const summary = orchestrationChains.buildChainRunChatSummary(runPlan, {
+      status,
+      lastError: chainRunState.lastError,
+    })
+    const hist = [
+      ...(Array.isArray(sess.history) ? sess.history : []),
+      { role: 'assistant', chainRun: true, content: summary, ts: Date.now() },
+    ]
+    saveChatSessionsDisk(pinnedId, sessions.map((s) => (s.id === pinnedId ? { ...s, history: hist } : s)))
+    chainRunState.summaryPosted = true
+  } catch (e) {
+    appendAppLog(`[chain-run] summary failed: ${e?.message || e}`)
+  }
 }
 
 function loadChatSessionsDisk() {
@@ -225,15 +307,60 @@ function loadOrchestrationState() {
   }
 }
 
+function loadActiveChainMeta() {
+  const id = orchestrationChains.getActiveOrchestrationChainId()
+  if (!id) return { id: null, name: '', description: '' }
+  const record = orchestrationChains.getOrchestrationChain(id)
+  return {
+    id,
+    name: record?.ok ? record.chain.name : '',
+    description: record?.ok ? record.chain.description : '',
+  }
+}
+
+/** 能力解析模块按需加载（ESM），避免 CJS 顶层静态导入 */
+let chainCapabilitiesModulePromise = null
+function loadChainCapabilitiesModule() {
+  if (!chainCapabilitiesModulePromise) {
+    chainCapabilitiesModulePromise = import('./chain-capabilities.mjs')
+  }
+  return chainCapabilitiesModulePromise
+}
+
+/** 统一从「当前工作区 + MCP 配置」构建本次运行的能力解析器 */
+async function buildChainCapabilities(workspaceDir, settings) {
+  const { createChainCapabilities } = await loadChainCapabilitiesModule()
+  return createChainCapabilities({
+    workspaceDir: workspaceDir || loadWorkspace(),
+    mcpConfigPath: settings?.mcpConfigAbsolutePath,
+  })
+}
+
 function newRequestId() {
   return `chain-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 }
 
 const CHAIN_RESULT_PREFIX = 'CHAIN_STEP_RESULT:'
+/** 链步通则：每步执行时追加一次，模板 instruction 不再重复粘贴 MUST_DO */
+const CHAIN_COMMON_RULES =
+  '\n\n【链步通则】基于已注入工作区状态作答，禁止伪造不存在文件；' +
+  '变更须经 workspace-write JSON（path+content|contents），无围栏不落盘；' +
+  '收尾 1～3 句，禁止下一步推销。'
 const CHAIN_RESULT_INSTRUCTION =
-  '\n\n涉及工作区或 MCP 时，使用已提供的工具取得真实证据；涉及文件变更时，使用 Host 编辑与验证工具。' +
+  CHAIN_COMMON_RULES +
+  '\n涉及工作区或 MCP 时，使用已提供的工具取得真实证据；涉及文件变更时，使用 Host 编辑与验证工具。' +
   '最后单独输出一行 CHAIN_STEP_RESULT: {"status":"passed","evidence":"具体完成结果及验收证据"}。' +
   '任何验收未满足、做不到或未验证的情况都用 status 为 failed，并如实写明原因。'
+
+const EMBEDDED_MUST_DO_RE =
+  /\n*【1】基于已注入工作区状态作答；禁止伪造不存在文件。\s*\n【2】变更须经[\s\S]*?禁止下一步推销。\s*/g
+
+function stripEmbeddedMustDo(text) {
+  return String(text || '')
+    .replace(EMBEDDED_MUST_DO_RE, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
 
 function readChainStepResult(reply) {
   const display = String(reply || '').trim()
@@ -252,11 +379,572 @@ function readChainStepResult(reply) {
   return { status: 'failed', evidence: '步骤没有返回有效的结构化验收结果', display: prose }
 }
 
+/** 自动分发候选池：Agent 列表来自用户 ~/.claude/agents，不预设任何具体 Agent。 */
+function loadEnabledAgentEntries() {
+  const seen = new Set()
+  const entries = []
+  for (const entry of support.collectAgentMarkdownEntries()) {
+    const stem = String(entry?.stem ?? '').trim().replace(/\.md$/i, '')
+    if (!stem || seen.has(stem) || entry?.enabled === false) continue
+    seen.add(stem)
+    entries.push({ ...entry, stem })
+  }
+  return entries
+}
+
+/**
+ * 两种执行模式都以「执行任务」作为运行期通用入口：
+ * - 链没有声明运行输入时，运行时补一个 task 字段，不写回链定义；
+ * - 自动分发必须有任务（规划器要用），固定步骤则允许留空后按原步骤执行；
+ * - 已声明 inputSchema 的链保持原字段，向后兼容。
+ */
+const AUTO_TASK_FIELD = { key: 'task', label: '执行任务', required: true, default: '' }
+
+function resolveChainRunSchema(state, dispatch) {
+  const schema = normalizeChainInputSchema(state?.inputSchema)
+  if (schema.length) return schema
+  return [{ ...AUTO_TASK_FIELD, required: Boolean(dispatch) }]
+}
+
+/**
+ * 自动分发链如果保存了固定步骤，就把这些步骤当作「流程模板」：
+ * Agent 与顺序由用户搭建，规划器只按本次输入补全每一步的任务说明。
+ */
+function templateStepsOf(state) {
+  return Array.isArray(state?.steps)
+    ? state.steps.filter((step) => step && step.agentName && step.instruction)
+    : []
+}
+
+function templateAgentNames(templateSteps) {
+  return [...new Set(templateSteps.map((step) => step.agentName))]
+}
+
+/** 模板步骤是用户显式指定的 Agent：校验时并入允许范围，并按模板步数放宽上限。 */
+function dispatchForTemplate(dispatch, templateSteps) {
+  if (!dispatch || !templateSteps.length) return dispatch
+  const extra = templateAgentNames(templateSteps)
+  return {
+    ...dispatch,
+    // 候选池为空表示允许任意已启用 Agent；此时不要把模板 Agent 变成新的限制
+    ...(dispatch.candidateAgents?.length
+      ? { candidateAgents: [...new Set([...dispatch.candidateAgents, ...extra])] }
+      : {}),
+    maxSteps: Math.max(dispatch.maxSteps || 8, templateSteps.length),
+  }
+}
+
+/** 每个步骤都要说明本次操作范围，作为逐条确认的依据。 */
+function ensureOperationScope(instruction) {
+  const text = String(instruction || '').trim()
+  if (!text || text.includes('操作范围')) return text
+  return (
+    `${text}\n\n操作范围：按本步骤任务说明执行，只使用完成该步所需的最小权限；` +
+    '需要修改文件或执行命令时先说明范围。'
+  )
+}
+
+/** 规划器没给出可用说明时，退回模板原文，并把本次输入附到任务里（已有 {key} 则交给执行期替换）。 */
+function templateInstructionFallback(templateStep, inputSchema, runInputs) {
+  const base = String(templateStep.instruction || '').trim()
+  const fields = inputSchema.filter((field) => String(runInputs[field.key] ?? '').trim())
+  if (!fields.length) return ensureOperationScope(base)
+  if (fields.some((field) => base.includes(`{${field.key}}`))) return ensureOperationScope(base)
+  const lines = fields.map((field) => `- ${field.label}（${field.key}）：${runInputs[field.key]}`)
+  return ensureOperationScope(`${base}\n\n本次运行输入：\n${lines.join('\n')}`)
+}
+
+/** 按模板固定 Agent/顺序/依赖，只采用规划器按位给出的、Agent 对得上的 instruction。 */
+function mergeTemplatePlan({ plannedSteps, templateSteps, inputSchema, runInputs }) {
+  return templateSteps.map((template, index) => {
+    const planned = plannedSteps[index]
+    const plannedAgent = String(planned?.agentName ?? planned?.agent ?? '')
+      .trim()
+      .replace(/\.md$/i, '')
+    const plannedInstruction = String(planned?.instruction ?? '').trim()
+    const instruction = ensureOperationScope(
+      plannedAgent === template.agentName && plannedInstruction
+        ? plannedInstruction
+        : templateInstructionFallback(template, inputSchema, runInputs),
+    )
+    return {
+      agentName: template.agentName,
+      ...(template.taskId ? { taskId: template.taskId } : {}),
+      instruction,
+      ...(Array.isArray(template.skills) && template.skills.length ? { skills: template.skills } : {}),
+      ...(Array.isArray(template.mcps) && template.mcps.length ? { mcps: template.mcps } : {}),
+      ...(Array.isArray(template.depends_on) && template.depends_on.length
+        ? { depends_on: template.depends_on }
+        : {}),
+    }
+  })
+}
+
+/**
+ * 固定步骤链的计划校验口径：不限制具体 Agent（预览里可调整），
+ * 步数上限按流程规模放宽，避免给固定链增加额外限制。
+ */
+function planDispatchForFixed(state) {
+  const templateSteps = templateStepsOf(state)
+  return {
+    mode: 'auto',
+    candidateAgents: [],
+    maxSteps: Math.max(templateSteps.length, 8),
+  }
+}
+
+/**
+ * 固定步骤链的执行计划（确定性，不调用规划模型）：
+ * Agent、顺序、依赖都保持用户搭建的流程；只把本次「执行任务」合并进每一步，
+ * 并补齐操作范围，供前端逐条确认。
+ */
+function prepareFixedPlan({ state, inputSchema, runInputs, reuseCompleted = false }) {
+  const taskInputs = inputSchema.filter((field) => String(runInputs[field.key] ?? '').trim())
+  // 继续执行时按 taskId + Agent 复用已验收步骤的检查点，只重跑未完成/失败步骤
+  const priorByKey = new Map()
+  if (reuseCompleted) {
+    for (const source of [state?.plan, state?.steps]) {
+      for (const prior of Array.isArray(source) ? source : []) {
+        const agent = String(prior?.agentName ?? '').trim()
+        const id = String(prior?.taskId ?? '').trim()
+        if (!agent || !id || prior?.execution?.status !== 'passed') continue
+        const key = `${agent}::${id}`
+        if (!priorByKey.has(key)) priorByKey.set(key, prior)
+      }
+    }
+  }
+  return templateStepsOf(state).map((step) => {
+    const base = String(step.instruction || '').trim()
+    let instruction = substituteChainInputs(base, runInputs)
+    // 步骤已经用 {key} 引用了本次输入时不再重复追加
+    if (taskInputs.length && !taskInputs.some((field) => base.includes(`{${field.key}}`))) {
+      const only = taskInputs[0]
+      const lines = taskInputs.length === 1
+        ? [
+            `本次执行任务：${only.key === 'task' ? '' : `${only.label}：`}${runInputs[only.key]}`,
+          ]
+        : [
+            '本次运行输入：',
+            ...taskInputs.map((field) => `- ${field.label}（${field.key}）：${runInputs[field.key]}`),
+          ]
+      instruction = `${instruction}\n\n${lines.join('\n')}`
+    }
+    const prior = priorByKey.get(`${step.agentName}::${String(step.taskId ?? '').trim()}`)
+    return {
+      agentName: step.agentName,
+      ...(step.taskId ? { taskId: step.taskId } : {}),
+      instruction: ensureOperationScope(instruction),
+      ...(Array.isArray(step.skills) && step.skills.length ? { skills: step.skills } : {}),
+      ...(Array.isArray(step.mcps) && step.mcps.length ? { mcps: step.mcps } : {}),
+      ...(Array.isArray(step.depends_on) && step.depends_on.length
+        ? { depends_on: step.depends_on }
+        : {}),
+      ...(prior
+        ? {
+            execution: prior.execution,
+            ...(prior.runRequestId ? { runRequestId: String(prior.runRequestId) } : {}),
+            ...(prior.acceptanceRequestId ? { acceptanceRequestId: String(prior.acceptanceRequestId) } : {}),
+          }
+        : {}),
+    }
+  })
+}
+
+/**
+ * 校验一份执行计划（规划器生成或用户在预览里编辑后确认）。
+ * 只允许候选池内已启用的 Agent；taskId 唯一；依赖关系存在且无环；步数不超过链配置上限。
+ */
+function validateDispatchPlan({ steps, dispatch, agentEntries, capabilities }) {
+  const maxSteps = dispatch?.maxSteps || 8
+  const list = Array.isArray(steps) ? steps : []
+  if (!list.length) return { ok: false, error: '执行计划为空：规划器没有给出可执行步骤' }
+  if (list.length > maxSteps) {
+    return { ok: false, error: `执行计划包含 ${list.length} 步，超过该链上限 ${maxSteps} 步` }
+  }
+
+  const agents = new Map(agentEntries.map((entry) => [entry.stem, entry]))
+  const candidates = new Set(dispatch?.candidateAgents || [])
+  const taskIds = new Set()
+  const normalized = []
+  const warnings = []
+
+  for (const raw of list) {
+    const item = raw && typeof raw === 'object' ? raw : {}
+    const agentName = String(item.agentName ?? item.agent ?? '').trim().replace(/\.md$/i, '')
+    const instruction = String(item.instruction ?? '').trim()
+    const taskId = String(item.taskId ?? item.task_id ?? '').trim()
+    if (!agentName || !instruction) {
+      return { ok: false, error: '执行计划存在缺少 Agent 或任务说明的步骤' }
+    }
+    if (!agents.has(agentName)) {
+      return { ok: false, error: `计划中的 Agent「${agentName}」不存在或已停用` }
+    }
+    if (candidates.size && !candidates.has(agentName)) {
+      return { ok: false, error: `计划中的 Agent「${agentName}」不在候选池内` }
+    }
+    if (taskId && taskIds.has(taskId)) {
+      return { ok: false, error: `执行计划包含重复的任务 ID：${taskId}` }
+    }
+    if (taskId) taskIds.add(taskId)
+    const agentSkills = Array.isArray(agents.get(agentName)?.skills)
+      ? agents.get(agentName).skills.map(String).map((s) => s.trim()).filter(Boolean)
+      : []
+    const planSkills = Array.isArray(item.skills)
+      ? item.skills.map(String).map((s) => s.trim()).filter(Boolean)
+      : []
+    const requestedMcps = Array.isArray(item.mcps)
+      ? item.mcps.map(String).map((s) => s.trim()).filter(Boolean)
+      : []
+    // 计划未绑 MCP 时，回填 Agent frontmatter mcps（仍允许显式空数组经校验后保持空）
+    const agentMcps = Array.isArray(agents.get(agentName)?.mcps)
+      ? agents.get(agentName).mcps.map(String).map((s) => s.trim()).filter(Boolean)
+      : []
+    const mcpsFromAgent =
+      requestedMcps.length === 0 &&
+      agentMcps.length &&
+      !Object.prototype.hasOwnProperty.call(item, 'mcps')
+        ? agentMcps
+        : requestedMcps
+    let skills = planSkills.length ? planSkills : agentSkills
+    let mcps = mcpsFromAgent
+    if (capabilities) {
+      const skillResolution = capabilities.resolveSkills(agentName, agentSkills, planSkills)
+      skills = skillResolution.stems
+      for (const missing of skillResolution.missing) {
+        warnings.push(`步骤 ${taskId || agentName}：Skill「${missing}」未找到，已跳过`)
+      }
+      const mcpBinding = capabilities.validateMcpBinding(mcpsFromAgent)
+      if (mcpBinding.missing.length) {
+        return {
+          ok: false,
+          error: `步骤 ${taskId || agentName} 绑定了不存在或已禁用的 MCP：${mcpBinding.missing.join('、')}`,
+        }
+      }
+      const mcpResolution = capabilities.resolveMcps(mcpsFromAgent, instruction)
+      mcps = mcpResolution.servers
+      for (const unknown of mcpResolution.explicitUnknown) {
+        warnings.push(`步骤 ${taskId || agentName}：任务里引用的 MCP「${unknown}」未配置或已禁用，已忽略`)
+      }
+      if (!requestedMcps.length && mcps.length && mcpsFromAgent === agentMcps) {
+        warnings.push(`步骤 ${taskId || agentName}：已按 Agent 建议补全 MCP（${mcps.join('、')}）`)
+      }
+    }
+    const execution = item.execution
+    const capability = capabilities
+      ? capabilities.snapshotStepCapability(
+          agentName,
+          agentSkills,
+          planSkills,
+          mcpsFromAgent,
+          instruction,
+        )
+      : null
+    normalized.push({
+      agentName,
+      taskId,
+      instruction,
+      skills,
+      mcps,
+      ...(capability ? { capability } : {}),
+      ...(Array.isArray(item.depends_on)
+        ? { depends_on: [...new Set(item.depends_on.map(String).map((s) => s.trim()).filter(Boolean))] }
+        : {}),
+      // 继续执行时保留检查点：原运行/验收 requestId 与验收结论
+      ...(item.runRequestId ? { runRequestId: String(item.runRequestId) } : {}),
+      ...(item.acceptanceRequestId ? { acceptanceRequestId: String(item.acceptanceRequestId) } : {}),
+      ...(execution && ['passed', 'failed'].includes(execution.status)
+        ? {
+            execution: {
+              status: execution.status,
+              evidence: String(execution.evidence || ''),
+              artifacts: Array.isArray(execution.artifacts) ? execution.artifacts.map(String) : [],
+              ...(execution.phase === 'acceptance' ? { phase: 'acceptance' } : {}),
+              ...(execution.stopReason ? { stopReason: String(execution.stopReason) } : {}),
+            },
+          }
+        : {}),
+    })
+  }
+
+  // 服务端补齐缺省 taskId 后再校验依赖
+  const usedIds = new Set(normalized.map((s) => s.taskId).filter(Boolean))
+  normalized.forEach((step, index) => {
+    if (step.taskId) return
+    let id = `step-${index + 1}`
+    while (usedIds.has(id)) id += '-'
+    usedIds.add(id)
+    step.taskId = id
+  })
+
+  const byId = new Map(normalized.map((step) => [step.taskId, step]))
+  for (const step of normalized) {
+    for (const dep of step.depends_on || []) {
+      if (dep === step.taskId) return { ok: false, error: `步骤 ${step.taskId} 不能依赖自身` }
+      if (!byId.has(dep)) {
+        return { ok: false, error: `步骤 ${step.taskId} 依赖了不存在的任务 ID：${dep}` }
+      }
+    }
+  }
+  const visiting = new Set()
+  const visited = new Set()
+  const hasCycle = (id) => {
+    if (visited.has(id)) return false
+    if (visiting.has(id)) return true
+    visiting.add(id)
+    for (const dep of byId.get(id)?.depends_on || []) {
+      if (hasCycle(dep)) return true
+    }
+    visiting.delete(id)
+    visited.add(id)
+    return false
+  }
+  for (const id of byId.keys()) {
+    if (hasCycle(id)) return { ok: false, error: '执行计划的步骤依赖存在循环' }
+  }
+
+  return { ok: true, steps: normalized, warnings }
+}
+
+function buildDispatchPlannerPrompt({
+  chainName,
+  chainDescription,
+  inputSchema,
+  runInputs,
+  dispatch,
+  agentEntries,
+  templateSteps,
+  capabilities,
+}) {
+  const inputs = inputSchema
+    .map((field) => `- ${field.label}（${field.key}）：${runInputs[field.key] ?? ''}`)
+    .join('\n')
+  const header = [
+    `任务链：${chainName || '未命名任务链'}`,
+    chainDescription ? `任务链说明：${chainDescription}` : '',
+    '本次运行输入：',
+    inputs,
+  ].filter(Boolean)
+  const mcpIds = capabilities?.mcpCatalog?.() ?? []
+
+  if (templateSteps.length) {
+    const flow = templateSteps
+      .map((step, index) => `${index + 1}. ${step.agentName}：${step.instruction}`)
+      .join('\n')
+    return [
+      '你是任务分发规划器。用户已经搭建了固定流程，你必须在不改动流程结构的前提下，把本次任务分发到这些步骤。',
+      ...header,
+      '已搭建的流程（Agent、顺序和职责均不可更改）：',
+      flow,
+      `要求：输出恰好 ${templateSteps.length} 个步骤，顺序与上面流程完全一致；第 N 步的 agentName 必须是第 N 步的 Agent 原文；每个 instruction 要结合本次运行输入，改写成该 Agent 本次要做的具体任务，并保留原步骤职责；每个 instruction 必须包含「任务」与「操作范围」两段，操作范围写明本次允许读取/修改哪些文件、是否可执行命令，只列完成该步所需的最小范围；MCP 权限由流程步骤绑定决定，不得在任务文本里自行声明或扩大；不要增加、删除、合并或调换步骤；taskId 可省略。`,
+      '只输出一个 json 代码块，格式：',
+      '{"steps":[{"agentName":"<stem>","taskId":"t1","instruction":"<具体任务>"}]}',
+      '不要调用工具，不要读写工作区，不要询问用户，不要输出 JSON 以外的解释。',
+    ].join('\n')
+  }
+
+  const pool = dispatch.candidateAgents.length
+    ? agentEntries.filter((entry) => dispatch.candidateAgents.includes(entry.stem))
+    : agentEntries
+  const PLANNER_DESC_MAX = 100
+  const PLANNER_AGENT_MAX = 40
+  const PLANNER_TOOL_MAX = 6
+  const catalogPool = pool.slice(0, PLANNER_AGENT_MAX)
+  const catalog = catalogPool
+    .map((entry) => {
+      const desc = String(entry.description || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, PLANNER_DESC_MAX)
+      const skillResolved = capabilities?.resolveSkills?.(entry.stem, entry.skills || [], [])
+      const skillNames = (skillResolved?.skills?.map((skill) => skill.displayName || skill.stem)?.filter(Boolean) ?? [])
+        .slice(0, 6)
+      const missingSkills = skillResolved?.missing?.length
+        ? `；缺失 Skill：${skillResolved.missing.slice(0, 3).join('、')}`
+        : ''
+      const tools = capabilities?.toolsForAgent?.(entry.stem) || []
+      const toolsShown = tools.slice(0, PLANNER_TOOL_MAX)
+      const toolsLabel = toolsShown.length
+        ? `｜工具：${toolsShown.join('、')}${tools.length > PLANNER_TOOL_MAX ? `等${tools.length}项` : ''}`
+        : ''
+      const agentMcps = Array.isArray(entry.mcps)
+        ? entry.mcps.map(String).map((s) => s.trim()).filter(Boolean).slice(0, 4)
+        : []
+      const mcpLabel = agentMcps.length ? `｜推荐 MCP：${agentMcps.join('、')}` : ''
+      return `- ${entry.stem}（${entry.displayName || entry.stem}）：${desc || '（无描述）'}｜Skill：${
+        skillNames.length ? skillNames.join('、') : '未声明'
+      }${missingSkills}${toolsLabel}${mcpLabel}`
+    })
+    .join('\n')
+  const catalogNote =
+    pool.length > PLANNER_AGENT_MAX
+      ? `\n（候选共 ${pool.length} 个，上表仅列前 ${PLANNER_AGENT_MAX} 个；优先从已列 stem 中选。）`
+      : ''
+  return [
+    '你是任务分发规划器。把用户这次要完成的工作拆成可执行步骤，只能从下列 Agent 中选择执行者。',
+    ...header,
+    '可用 Agent（agentName 必须填写冒号前的 stem 原文）：',
+    catalog + catalogNote,
+    mcpIds.length
+      ? `已启用 MCP（需要时在步骤的 mcps 字段填写名称，只能从这里选择）：${mcpIds.join('、')}`
+      : '当前没有已启用的 MCP；步骤的 mcps 留空。',
+    `要求：输出 1 到 ${dispatch.maxSteps || 8} 个步骤，按执行顺序排列；每个步骤写清具体、可验收的 instruction，并包含完成任务所需的输入信息；每个 instruction 必须包含「任务」与「操作范围」两段，操作范围写明本次允许读取/修改哪些文件、是否可执行命令，只列完成该步所需的最小范围；MCP 权限写进步骤的 mcps 数组，不要在任务文本里自行声明；taskId 唯一且简短；不要臆造不存在的 Agent；不要把同一件事重复拆给多个 Agent。`,
+    '只输出一个 json 代码块，格式：',
+    '{"steps":[{"agentName":"<stem>","taskId":"t1","instruction":"<具体任务>","mcps":["<mcp 名称>"]}]}',
+    'mcps 可省略；不要调用工具，不要读写工作区，不要询问用户，不要输出 JSON 以外的解释。',
+  ].join('\n')
+}
+
+/**
+ * 用当前会话手选模型生成一次计划（尊重用户模型选择）。
+ * 规划回合只读、单轮、无 MCP；计划校验通过后才会进入执行。
+ */
+async function generateDispatchPlan({
+  state,
+  chainName,
+  chainDescription,
+  runInputs,
+  pinnedSessionId,
+  capabilities,
+}) {
+  const dispatch = orchestrationChains.normalizeDispatch(state?.dispatch)
+  if (!dispatch) return { ok: false, error: '该任务链不是自动分发模式' }
+  const inputSchema = resolveChainRunSchema(state, dispatch)
+
+  const agentEntries = loadEnabledAgentEntries()
+  const templateSteps = templateStepsOf(state)
+  const effectiveDispatch = dispatchForTemplate(dispatch, templateSteps)
+  if (templateSteps.length) {
+    const enabled = new Set(agentEntries.map((entry) => entry.stem))
+    const missing = templateSteps
+      .map((step) => step.agentName)
+      .filter((name) => !enabled.has(name))
+    if (missing.length) {
+      return {
+        ok: false,
+        error: `流程步骤中的 Agent 不存在或已停用：${[...new Set(missing)].join('、')}`,
+      }
+    }
+  } else {
+    const pool = dispatch.candidateAgents.length
+      ? agentEntries.filter((entry) => dispatch.candidateAgents.includes(entry.stem))
+      : agentEntries
+    if (!pool.length) {
+      return {
+        ok: false,
+        error: dispatch.candidateAgents.length
+          ? '候选 Agent 均不存在或已停用，请检查任务链的候选池'
+          : '没有已启用的 Agent，无法生成执行计划',
+      }
+    }
+  }
+
+  const settings = loadChatSettings()
+  const disk = loadChatSessionsDisk()
+  const sess = (disk.sessions || []).find((session) => session.id === pinnedSessionId)
+  if (!sess) return { ok: false, error: '绑定的会话不存在，无法读取规划模型' }
+
+  const rawModelId =
+    sess.modelId?.trim() || settings.model?.trim() || settings.localOllamaModel?.trim() || ''
+  const modelPools = await loadChatModelPools(settings)
+  const selected = await resolveChainStepModel({ settings, sessionModelId: rawModelId, pools: modelPools })
+  // 没有可用规划模型时，流程模板仍可确定性地分发任务；无模板的自动编排则无法继续
+  if (!selected.ok && !templateSteps.length) {
+    return { ok: false, error: selected.error || '无法解析规划模型' }
+  }
+
+  let plannedSteps = []
+  let plannerNote = selected.ok
+    ? ''
+    : `无法解析规划模型，按流程模板直接分发：${selected.error || '未知错误'}`
+
+  let res = null
+  if (selected.ok) {
+    const prompt = buildDispatchPlannerPrompt({
+      chainName,
+      chainDescription,
+      inputSchema,
+      runInputs,
+      dispatch,
+      agentEntries,
+      templateSteps,
+      capabilities,
+    })
+    const { runHostAgentLoop } = await import('./host-agent-loop.mjs')
+    res = await runHostAgentLoop({
+      workspaceRoot: loadWorkspace(),
+      userLine: prompt,
+      contextAppendix: '',
+      model: selected.modelId,
+      modelMode: selected.mode,
+      requestId: newRequestId(),
+      allowWrites: false,
+      autoApplyWrites: false,
+      readOnlyTurn: true,
+      interactionMode: 'ask',
+      turnIntent: 'readonly',
+      systemConstraint:
+        '本回合只做任务规划：禁止调用任何工具，禁止读写工作区，禁止询问用户。只输出计划 JSON。',
+      mcpIntentText: '',
+      allowedMcpServers: [],
+      captureFinalResponse: true,
+      maxTurns: 1,
+    })
+  }
+  const text = String(res?.finalResponse || res?.content || '').trim()
+  if (!res?.ok) {
+    if (!templateSteps.length) {
+      return { ok: false, error: res?.error || '规划器调用失败' }
+    }
+    plannerNote ||= `规划器调用失败，按流程模板直接分发：${res?.error || '未知错误'}`
+  } else {
+    const parsed = parseDelegationEnvelope(text)
+    if (!parsed.ok) {
+      if (!templateSteps.length) {
+        return { ok: false, error: `规划器未返回有效计划：${parsed.error}` }
+      }
+      plannerNote = `规划器未返回有效计划，按流程模板直接分发：${parsed.error}`
+    } else {
+      plannedSteps = normalizeDelegationSteps(parsed.obj).steps
+    }
+  }
+
+  const stepsForValidation = templateSteps.length
+    ? mergeTemplatePlan({ plannedSteps, templateSteps, inputSchema, runInputs })
+    : plannedSteps.map((step) => ({
+        ...step,
+        instruction: ensureOperationScope(step.instruction),
+        // delegation 解析器会用「—」占位缺失编号；交给校验器统一生成唯一 taskId
+        taskId: /^[—\-\s]*$/.test(String(step.taskId ?? '')) ? '' : step.taskId,
+      }))
+  if (templateSteps.length && plannedSteps.length !== templateSteps.length) {
+    plannerNote ||= `规划器返回 ${plannedSteps.length} 步，与流程模板 ${templateSteps.length} 步不一致，已按模板对齐`
+  }
+  if (plannerNote) appendAppLog(`[chain-plan] ${plannerNote}`)
+
+  const validated = validateDispatchPlan({
+    steps: stepsForValidation,
+    dispatch: effectiveDispatch,
+    agentEntries,
+    capabilities,
+  })
+  if (!validated.ok) return { ok: false, error: validated.error }
+  return {
+    ok: true,
+    steps: validated.steps,
+    model: selected.ok ? `${selected.mode}:${selected.modelId}` : null,
+    dispatch: effectiveDispatch,
+    warnings: [...(plannerNote ? [plannerNote] : []), ...(validated.warnings ?? [])],
+  }
+}
+
 async function orchestrationChainLoop() {
   chainRunState.running = true
   chainRunState.stopRequested = false
   chainRunState.lastError = null
   chainRunState.retryCounts = {}
+  chainRunState.startedAt = new Date().toISOString()
+  chainRunState.summaryPosted = false
+  chainRunState.archivedRunId = null
   emitChainRunStatus()
 
   try {
@@ -266,6 +954,10 @@ async function orchestrationChainLoop() {
     }
     const settings = loadChatSettings()
     const modelPools = await loadChatModelPools(settings)
+    const capabilities = await buildChainCapabilities(
+      loadOrchestrationState()?.state?.runWorkspace || loadWorkspace(),
+      settings,
+    )
     const { startDurableHostAgentRun, getDurableHostAgentRunStatus } = await import('./host-agent-run-manager.mjs')
 
     while (!chainRunState.stopRequested) {
@@ -282,14 +974,19 @@ async function orchestrationChainLoop() {
       let hist = Array.isArray(sess.history) ? [...sess.history] : []
 
       const loaded = loadOrchestrationState()
-      if (!loaded.ok || !loaded.state?.steps?.length) {
+      // 两种模式都以本次 run 确认过的计划为准；没有计划时（旧入口）退回链定义步骤。
+      const runPlan = Array.isArray(loaded.state?.plan) ? loaded.state.plan : []
+      const effectiveSteps = runPlan.length ? runPlan : loaded.state?.steps
+      if (!loaded.ok || !effectiveSteps?.length) {
         chainRunState.lastError = loaded.error || '无可用任务链'
         appendAppLog(`[chain-run] ${chainRunState.lastError}`)
         break
       }
 
       const state = loaded.state
-      const steps = state.steps ?? []
+      const steps = effectiveSteps ?? []
+      // 运行输入只在执行时替换 {key}；链定义文件保持原样，便于下次换输入重跑。
+      const runInputs = state.runInputs && typeof state.runInputs === 'object' ? state.runInputs : {}
       if (state.runWorkspace !== loadWorkspace()) {
         chainRunState.lastError = '工作区已切换，任务链已暂停。请切回原工作区继续。'
         state.status = 'paused'
@@ -342,7 +1039,7 @@ async function orchestrationChainLoop() {
       for (const step of readySteps.slice(0, 1)) {
         const agentName = String(step.agentName ?? '').trim()
         const taskId = String(step.taskId ?? '').trim()
-        const instruction = String(step.instruction ?? '').trim()
+        const instruction = substituteChainInputs(String(step.instruction ?? '').trim(), runInputs)
 
         if (!agentName || !instruction) {
           chainRunState.lastError = `步骤 ${taskId || '?'} 缺少 agentName 或 instruction`
@@ -381,9 +1078,34 @@ async function orchestrationChainLoop() {
         }
         const execModelId = resolvedModel.modelId
         const mode = resolvedModel.mode
+        step.model = `${mode}:${execModelId}`
 
         const workspaceDir = state.runWorkspace
-        let instructionWithMeta = appendStepChainMetaToInstruction(instruction, step)
+        const agentStemEarly = agentStemFromName(agentName)
+        const agentMeta = support.parseAgentMarkdownMeta(
+          support.readClaudeAgentMarkdownContent(`${agentStemEarly}.md`) || '',
+        )
+        const skillResolution = capabilities.resolveSkills(
+          agentName,
+          agentMeta.skills || [],
+          Array.isArray(step.skills) ? step.skills : [],
+        )
+        const mcpResolution = capabilities.resolveMcps(
+          Array.isArray(step.mcps) ? step.mcps : [],
+          instruction,
+        )
+        if (mcpResolution.missing.length) {
+          chainRunState.lastError =
+            `步骤 ${taskId || '?'} 绑定的 MCP 不存在或已禁用：${mcpResolution.missing.join('、')}。` +
+            '请在任务链页修正该步骤的 MCP 绑定后继续。'
+          batchFailed = true
+          break
+        }
+        for (const missing of skillResolution.missing) {
+          appendAppLog(`[chain-run] step ${taskId} Skill「${missing}」未找到，已跳过`)
+        }
+        let instructionWithMeta = capabilities.buildHint(instruction, skillResolution, mcpResolution)
+        instructionWithMeta = stripEmbeddedMustDo(instructionWithMeta)
         if (workspaceDir) {
           instructionWithMeta = expandChainStepInstructionWithWorkspaceReads(
             instructionWithMeta,
@@ -479,10 +1201,16 @@ async function orchestrationChainLoop() {
           role: m.role === 'assistant' ? 'assistant' : 'user',
           content: String(m.content || ''),
         }))
-        const allowedMcpServers = Array.isArray(step.mcps) ? step.mcps : []
+        // MCP 权限只来自步骤显式绑定 / 任务中明确的 mcp__server__tool，不再由自然语言放开全部 MCP
+        const allowedMcpServers = mcpResolution.servers
         if (workspaceDir !== loadWorkspace()) continue
         chainRunState.activeRequestId = reqId
-        const policy = resolveTurnPolicy({ displayLine: instruction, interactionMode: readWorkspaceInteractionMode() })
+        // 操作范围描述权限边界。任务意图只从用户确认的任务正文读取。
+        const taskInstruction = instruction.split(/\n\s*(?:【操作范围】|操作范围\s*[:：])/u, 1)[0].trim()
+        const policy = resolveTurnPolicy({
+          displayLine: taskInstruction || instruction,
+          interactionMode: readWorkspaceInteractionMode(),
+        })
         const res = await startDurableHostAgentRun({
           workspaceRoot: workspaceDir,
           priorMessages: priorForApi,
@@ -509,7 +1237,8 @@ async function orchestrationChainLoop() {
           interactionMode: validating ? 'ask' : policy.interactionMode,
           turnIntent: validating ? 'readonly' : policy.intent,
           ...(validating ? {} : { systemConstraint: policy.systemConstraint }),
-          mcpIntentText: validating ? '' : instruction,
+          // MCP 权限完全由 allowedMcpServers（计划/步骤绑定）决定，禁止用任务正文猜全量
+          mcpIntentText: '',
           allowedMcpServers,
           resumePendingAgentWork: resumeStep,
           captureFinalResponse: true,
@@ -542,6 +1271,7 @@ async function orchestrationChainLoop() {
             ...(validating ? { phase: 'acceptance' } : {}),
             artifacts: validating ? step.execution.artifacts : res?.writtenPaths || [],
             evidence: res?.error || '',
+            durationMs: Math.max(0, Date.now() - chainStarted),
             ...(res?.execution?.stopReason ? { stopReason: res.execution.stopReason } : {}),
           }
           const errorMsg = res?.error || (res?.truncated ? '达到工具轮次上限' : '未知错误')
@@ -619,7 +1349,13 @@ async function orchestrationChainLoop() {
           : res.writtenPaths || [])]
 
         if (acceptance.status !== 'passed') {
-          step.execution = { status: 'failed', phase: 'acceptance', evidence: acceptance.evidence, artifacts: mergedWritten }
+          step.execution = {
+            status: 'failed',
+            phase: 'acceptance',
+            evidence: acceptance.evidence,
+            artifacts: mergedWritten,
+            durationMs: Math.max(0, Date.now() - chainStarted),
+          }
           // 下次只重新验收。保留原运行和已写文件。
           delete step.acceptanceRequestId
           chainRunState.lastError = acceptance.evidence
@@ -641,7 +1377,12 @@ async function orchestrationChainLoop() {
           : reply
         reply ||= acceptance.evidence
 
-        step.execution = { status: 'passed', evidence: acceptance.evidence, artifacts: mergedWritten }
+        step.execution = {
+          status: 'passed',
+          evidence: acceptance.evidence,
+          artifacts: mergedWritten,
+          durationMs: Math.max(0, Date.now() - chainStarted),
+        }
         delete step.acceptanceRequestId
         state.currentIndex = steps.filter(stepDone).length
         orchestrationChains.syncOrchestrationChainState(state)
@@ -722,38 +1463,7 @@ async function orchestrationChainLoop() {
       const chainDone = state.currentIndex >= steps.length
       if (chainDone) {
         appendAppLog('[chain-run] completed')
-        const pinnedId = chainRunState.pinnedSessionId
-        const disk = loadChatSessionsDisk()
-        const sessions = Array.isArray(disk.sessions) ? [...disk.sessions] : []
-        const sess = sessions.find((s) => s.id === pinnedId)
-        if (sess) {
-          // 构建 Agent 参与概要
-          const agentCounts = {}
-          for (const s of steps) {
-            const a = String(s.agentName || '').trim()
-            if (a) agentCounts[a] = (agentCounts[a] || 0) + 1
-          }
-          const agentSummary = Object.entries(agentCounts)
-            .sort((a, b) => b[1] - a[1])
-            .map(([name, count]) => `${name}（${count} 步）`)
-            .join('、')
-          const statusText = state.status === 'partial_success'
-            ? '部分步骤完成，部分步骤失败，请查看具体错误。'
-            : '产物可查看对应路径或切换到「任务链」页查看详情。'
-          const summary = [
-            `【任务链执行完毕】共 ${steps.length} 步${state.status === 'partial_success' ? '（部分完成）' : '全部完成'}。`,
-            '',
-            `参与 Agent：${agentSummary}`,
-            '',
-            statusText,
-          ].join('\n')
-          hist = [
-            ...(Array.isArray(sess.history) ? sess.history : []),
-            { role: 'assistant', chainRun: true, content: summary, ts: Date.now() },
-          ]
-          const nextSessions = sessions.map((s) => (s.id === pinnedId ? { ...s, history: hist } : s))
-          saveChatSessionsDisk(pinnedId, nextSessions)
-        }
+        // 完成摘要与运行归档在 finally 统一写入
         // 链全部完成 → 后台更新知识图谱（AST-only，无 API 成本）
         if (state.status === 'completed') {
           const gWorkspace = loadWorkspace()
@@ -844,6 +1554,11 @@ async function orchestrationChainLoop() {
       /* ignore */
     }
   } finally {
+    try {
+      finalizeChainRunArchiveAndSummary()
+    } catch (e) {
+      appendAppLog(`[chain-run] finalize failed: ${e?.message || e}`)
+    }
     chainRunState.running = false
     chainRunState.stopRequested = false
     chainRunState.activeRequestId = null
@@ -1558,7 +2273,11 @@ function createHandlers() {
       const items = Array.isArray(args?.[0]) ? args[0] : []
       const workspaceDir = loadWorkspace()
       if (!workspaceDir) return { ok: false, error: '未选择工作区', written: [] }
-      return applyWorkspaceWriteFenceItems(workspaceDir, items)
+      const expectedWorkspace = args?.[1]
+      if (expectedWorkspace != null && expectedWorkspace !== workspaceDir) {
+        return { ok: false, conflict: true, error: '工作区已切换，未保存文件', written: [] }
+      }
+      return applyWorkspaceWriteFenceItems(workspaceDir, items, { strictPaths: expectedWorkspace != null })
     },
 
     'workspace:ingestFromAssistantText': async (args) => {
@@ -1901,7 +2620,25 @@ function createHandlers() {
 
     'claudeAgents:listMarkdown': async () => {
       try {
-        return { ok: true, items: support.collectAgentMarkdownEntries(), error: null }
+        const { getAgentSkillToolBundle } = await import('./agent-skill-presets.mjs')
+        const items = support.collectAgentMarkdownEntries().map((entry) => {
+          const stem = String(entry?.stem || '').trim()
+          const bundle = stem ? getAgentSkillToolBundle(stem) : null
+          const frontSkills = Array.isArray(entry.skills)
+            ? entry.skills.map(String).map((s) => s.trim()).filter(Boolean)
+            : []
+          // 服务端统一解析：frontmatter 优先，否则预设兜底；前端不再各自维护一份映射
+          const resolvedSkills = frontSkills.length
+            ? frontSkills
+            : (bundle?.skillStems || (stem ? [stem] : []))
+          return {
+            ...entry,
+            resolvedSkills,
+            tools: bundle?.tools || ['read', 'edit'],
+            skillSource: frontSkills.length ? 'frontmatter' : (bundle ? 'preset' : 'stem'),
+          }
+        })
+        return { ok: true, items, error: null }
       } catch (e) {
         return { ok: false, items: [], error: e?.message || String(e) }
       }
@@ -1926,21 +2663,8 @@ function createHandlers() {
     },
 
     'claudeSkills:readMarkdown': async (args) => {
-      const basename = typeof args?.[0] === 'string' ? args[0].trim() : ''
-      if (!basename || !basename.endsWith('.md') || basename.includes('..') || /[/\\]/.test(basename)) {
-        return { ok: false, error: '无效文件名', content: null }
-      }
-      const skillsDir = path.resolve(path.join(os.homedir(), '.claude', 'skills'))
-      const target = path.resolve(path.join(skillsDir, basename))
-      if (path.relative(skillsDir, target).startsWith('..')) {
-        return { ok: false, error: '路径无效', content: null }
-      }
-      try {
-        if (!fs.existsSync(target)) return { ok: false, error: '文件不存在', content: null }
-        return { ok: true, content: fs.readFileSync(target, 'utf8'), error: null }
-      } catch (e) {
-        return { ok: false, error: e?.message || String(e), content: null }
-      }
+      const result = support.readClaudeSkillMarkdownContent(args?.[0], loadWorkspace())
+      return { ok: result.ok, error: result.error ?? null, content: result.ok ? result.content : null }
     },
 
     'claudeSkills:saveMarkdown': async (args) => {
@@ -2098,10 +2822,29 @@ category: 通用
       if (chainRunState.running) return { ok: false, error: '请先停止正在执行的任务链' }
       try {
         const state = args?.[0]?.state
-        if (!state || !Array.isArray(state.steps) || !state.steps.length) {
+        const prev = loadOrchestrationState()
+        const inputSchema =
+          state?.inputSchema !== undefined
+            ? state.inputSchema
+            : prev.ok
+              ? prev.state?.inputSchema
+              : undefined
+        const dispatch =
+          state?.dispatch !== undefined
+            ? state.dispatch
+            : prev.ok
+              ? prev.state?.dispatch
+              : undefined
+        const allowAuto = Boolean(orchestrationChains.normalizeDispatch(dispatch))
+        if (!state || !Array.isArray(state.steps) || (!state.steps.length && !allowAuto)) {
           return { ok: false, error: 'steps 须为非空数组', path: null, state: null }
         }
-        const normalized = orchestrationChains.normalizeState({ status: 'idle', steps: state.steps })
+        const normalized = orchestrationChains.normalizeState({
+          status: 'idle',
+          steps: state.steps,
+          ...(inputSchema !== undefined ? { inputSchema } : {}),
+          ...(dispatch !== undefined ? { dispatch } : {}),
+        })
         for (const step of normalized.steps) {
           delete step.execution
           delete step.runRequestId
@@ -2200,32 +2943,307 @@ category: 通用
       if (chainRunState.running) {
         return { ok: false, error: '任务链已在服务端执行中', started: false }
       }
+      if (chainRunState.planning) {
+        return { ok: false, error: '正在生成执行计划，请稍候', started: false }
+      }
       const payload = args?.[0] && typeof args[0] === 'object' ? args[0] : {}
+      const source = String(payload.source ?? '').trim() || 'unknown'
       const loaded = loadOrchestrationState()
-      if (!loaded.ok || !loaded.state?.steps?.length) {
+      const state = loaded.state
+      const dispatch = loaded.ok ? orchestrationChains.normalizeDispatch(state?.dispatch) : null
+      if (!loaded.ok || (!state?.steps?.length && !dispatch)) {
         return { ok: false, started: false, error: loaded.error || '无可用任务链' }
       }
       const workspace = loadWorkspace()
       if (!workspace) return { ok: false, started: false, error: '未选择工作区' }
-      if (loaded.state.runWorkspace && loaded.state.runWorkspace !== workspace) {
+      if (state.runWorkspace && state.runWorkspace !== workspace) {
         return { ok: false, started: false, error: '请切回此任务链的原工作区后继续' }
       }
-      if (payload.resumeOnly === true && loaded.state.runSessionId !== payload.pinnedSessionId) {
+      const settings = loadChatSettings()
+      const capabilities = await buildChainCapabilities(workspace, settings)
+      if (payload.resumeOnly === true && state.runSessionId !== payload.pinnedSessionId) {
         return { ok: false, started: false, error: '当前会话没有可继续的任务链' }
       }
-      if (loaded.state.steps.every((step) => step.execution?.status === 'passed')) {
-        return { ok: true, started: false, completed: true, error: null }
+      const schema = resolveChainRunSchema(state, dispatch)
+      const providedInputs =
+        payload.inputs && typeof payload.inputs === 'object' && !Array.isArray(payload.inputs)
+          ? payload.inputs
+          : state.runInputs
+      const resolvedInputs = resolveChainInputs(schema, providedInputs)
+      if (!resolvedInputs.ok) {
+        const labels = resolvedInputs.missing.map((key) => {
+          const field = schema.find((f) => f.key === key)
+          return field?.label && field.label !== key ? `${field.label}（${key}）` : key
+        })
+        return {
+          ok: false,
+          started: false,
+          error: `请先填写任务链运行输入：${labels.join('、')}`,
+          missingInputs: resolvedInputs.missing,
+        }
       }
       const disk = loadChatSessionsDisk()
-      const pinned = loaded.state.runSessionId || String(payload.pinnedSessionId ?? '').trim()
+      // 显式传入的会话优先：尊重用户在哪个会话里发起/选择的模型
+      const pinned = String(payload.pinnedSessionId ?? '').trim() || state.runSessionId
         || disk.activeId || disk.sessions?.[0]?.id
       if (!disk.sessions?.some(session => session.id === pinned)) {
         return { ok: false, started: false, error: '绑定的会话不存在，无法读取此任务链的上下文' }
       }
-      orchestrationChains.syncOrchestrationChainState({ ...loaded.state, runWorkspace: workspace, runSessionId: pinned })
+
+      let planSteps = null
+      let reusedPlan = false
+      const agentEntries = loadEnabledAgentEntries()
+      // 自动分发沿用候选池/模板校验；固定链允许在预览里调整 Agent，不额外限制
+      const planDispatch = dispatch
+        ? dispatchForTemplate(dispatch, templateStepsOf(state))
+        : planDispatchForFixed(state)
+      if (Array.isArray(payload.plan) && payload.plan.length) {
+        const checked = validateDispatchPlan({
+          steps: payload.plan,
+          dispatch: planDispatch,
+          agentEntries,
+          capabilities,
+        })
+        if (!checked.ok) return { ok: false, started: false, error: checked.error }
+        planSteps = checked.steps
+        for (const warning of checked.warnings ?? []) appendAppLog(`[chain-run] ${warning}`)
+      } else if (
+        Array.isArray(state.plan) &&
+        state.plan.length &&
+        payload.replan !== true &&
+        // 固定链只在「继续执行」时复用上次计划，避免自动化入口误跑旧任务
+        (dispatch || payload.resumeOnly === true)
+      ) {
+        const checked = validateDispatchPlan({
+          steps: state.plan,
+          dispatch: planDispatch,
+          agentEntries,
+          capabilities,
+        })
+        if (!checked.ok) return { ok: false, started: false, error: checked.error }
+        planSteps = checked.steps
+        reusedPlan = true
+        for (const warning of checked.warnings ?? []) appendAppLog(`[chain-run] ${warning}`)
+      } else if (payload.autoPlan === true) {
+        if (dispatch) {
+          chainRunState.planning = true
+          try {
+            const generated = await generateDispatchPlan({
+              state,
+              chainName: loadActiveChainMeta().name,
+              chainDescription: loadActiveChainMeta().description,
+              runInputs: resolvedInputs.values,
+              pinnedSessionId: pinned,
+              capabilities,
+            })
+            if (!generated.ok) {
+              return { ok: false, started: false, error: generated.error }
+            }
+            planSteps = generated.steps
+            for (const warning of generated.warnings ?? []) appendAppLog(`[chain-run] ${warning}`)
+          } finally {
+            chainRunState.planning = false
+          }
+        } else {
+          // 固定链：确定性合并本次「执行任务」，不调用规划模型
+          if (!state.steps.length) {
+            return { ok: false, started: false, error: '无可用任务链' }
+          }
+          const checked = validateDispatchPlan({
+            steps: prepareFixedPlan({
+              state,
+              inputSchema: schema,
+              runInputs: resolvedInputs.values,
+              reuseCompleted: payload.reuseCompleted === true,
+            }),
+            dispatch: planDispatch,
+            agentEntries,
+            capabilities,
+          })
+          if (!checked.ok) return { ok: false, started: false, error: checked.error }
+          planSteps = checked.steps
+          for (const warning of checked.warnings ?? []) appendAppLog(`[chain-run] ${warning}`)
+        }
+      } else if (dispatch) {
+        return {
+          ok: false,
+          started: false,
+          error: '自动分发任务链需要先生成执行计划：请在任务链页预览确认，或让入口携带 autoPlan',
+        }
+      } else if (!state.steps.length) {
+        return { ok: false, started: false, error: '无可用任务链' }
+      } else if (
+        payload.resumeOnly === true ||
+        ['paused', 'failed', 'partial_success'].includes(String(state.status || ''))
+      ) {
+        // 续跑旧固定链：允许按定义步骤上的检查点继续，不强制重生计划
+        planSteps = null
+      } else {
+        return {
+          ok: false,
+          started: false,
+          error: '任务链需要先生成执行计划：请在任务链页预览确认，或让入口携带 plan / autoPlan',
+        }
+      }
+
+      if (planSteps && !planSteps.length) {
+        return { ok: false, started: false, error: '执行计划为空，未启动任务链' }
+      }
+
+      const effectiveSteps = planSteps ?? state.steps
+      if (effectiveSteps.every((step) => step.execution?.status === 'passed')) {
+        // 仅当复用的是已有计划/已有步骤时才算完成；新计划没有执行痕迹
+        if (!dispatch || reusedPlan) {
+          return { ok: true, started: false, completed: true, error: null }
+        }
+      }
+
+      orchestrationChains.syncOrchestrationChainState({
+        ...state,
+        runWorkspace: workspace,
+        runSessionId: pinned,
+        runInputs: resolvedInputs.values,
+        // 计划属于本次 run，不写回链定义；旧入口直接跑固定步骤时清掉残留旧计划
+        plan: planSteps ?? undefined,
+      })
       chainRunState.pinnedSessionId = pinned
+      chainRunState.source = source
+      appendAppLog(
+        `[chain-run] start source=${source} inputs=${Object.keys(resolvedInputs.values).join(',') || '—'}` +
+          (planSteps ? ` plan=${planSteps.length}${reusedPlan ? '(reuse)' : ''}` : ''),
+      )
       void orchestrationChainLoop()
       return { ok: true, started: true, error: null }
+    },
+
+    /** 生成本次执行计划供前端预览/编辑（固定链为确定性合并）；确认执行时才写入活跃链 */
+    'orchestration:planChainRun': async (args) => {
+      if (chainRunState.running) {
+        return { ok: false, steps: [], error: '任务链正在执行中' }
+      }
+      if (chainRunState.planning) {
+        return { ok: false, steps: [], error: '正在生成执行计划，请稍候' }
+      }
+      const payload = args?.[0] && typeof args[0] === 'object' ? args[0] : {}
+      const loaded = loadOrchestrationState()
+      if (!loaded.ok || !loaded.state) {
+        return { ok: false, steps: [], error: loaded.error || '无可用任务链' }
+      }
+      const state = loaded.state
+      const dispatch = orchestrationChains.normalizeDispatch(state.dispatch)
+      if (!dispatch && !templateStepsOf(state).length) {
+        return { ok: false, steps: [], error: '当前任务链没有可执行的步骤' }
+      }
+      const workspace = loadWorkspace()
+      if (!workspace) return { ok: false, steps: [], error: '未选择工作区' }
+      if (state.runWorkspace && state.runWorkspace !== workspace) {
+        return { ok: false, steps: [], error: '请切回此任务链的原工作区后再生成计划' }
+      }
+      const settings = loadChatSettings()
+      const capabilities = await buildChainCapabilities(workspace, settings)
+      const schema = resolveChainRunSchema(state, dispatch)
+      const resolvedInputs = resolveChainInputs(schema, payload.inputs ?? state.runInputs)
+      if (!resolvedInputs.ok) {
+        const labels = resolvedInputs.missing.map((key) => {
+          const field = schema.find((f) => f.key === key)
+          return field?.label && field.label !== key ? `${field.label}（${key}）` : key
+        })
+        return {
+          ok: false,
+          steps: [],
+          error: `请先填写任务链运行输入：${labels.join('、')}`,
+          missingInputs: resolvedInputs.missing,
+        }
+      }
+      const disk = loadChatSessionsDisk()
+      const pinned = String(payload.pinnedSessionId ?? '').trim() || state.runSessionId
+        || disk.activeId || disk.sessions?.[0]?.id
+      if (!disk.sessions?.some(session => session.id === pinned)) {
+        return { ok: false, steps: [], error: '绑定的会话不存在，无法读取规划模型' }
+      }
+      chainRunState.planning = true
+      try {
+        let steps = []
+        let model = null
+        const warnings = []
+        if (dispatch) {
+          const generated = await generateDispatchPlan({
+            state,
+            chainName: loadActiveChainMeta().name,
+            chainDescription: loadActiveChainMeta().description,
+            runInputs: resolvedInputs.values,
+            pinnedSessionId: pinned,
+            capabilities,
+          })
+          if (!generated.ok) return { ok: false, steps: [], error: generated.error }
+          steps = generated.steps
+          model = generated.model || null
+          if (generated.warnings?.length) warnings.push(...generated.warnings)
+        } else {
+          // 固定链：按用户搭建的流程确定性合并本次任务，同样进入逐条确认
+          const checked = validateDispatchPlan({
+            steps: prepareFixedPlan({
+              state,
+              inputSchema: schema,
+              runInputs: resolvedInputs.values,
+              reuseCompleted: payload.reuseCompleted === true,
+            }),
+            dispatch: planDispatchForFixed(state),
+            agentEntries: loadEnabledAgentEntries(),
+            capabilities,
+          })
+          if (!checked.ok) return { ok: false, steps: [], error: checked.error }
+          steps = checked.steps
+          if (checked.warnings?.length) warnings.push(...checked.warnings)
+        }
+        // 预览时给出每一步实际会用的模型（执行时仍以同一套路由规则为准）
+        try {
+          const modelPools = await loadChatModelPools(settings)
+          const sess = disk.sessions.find((session) => session.id === pinned)
+          const rawModelId =
+            sess?.modelId?.trim() || settings.model?.trim() || settings.localOllamaModel?.trim() || ''
+          for (const step of steps) {
+            const resolved = await resolveChainStepModel({
+              settings,
+              sessionModelId: rawModelId,
+              agentName: step.agentName,
+              pools: modelPools,
+            })
+            step.model = resolved.ok ? `${resolved.mode}:${resolved.modelId}` : null
+          }
+        } catch (e) {
+          warnings.push(`模型预览失败：${e?.message || String(e)}`)
+        }
+        appendAppLog(`[chain-run] plan steps=${steps.length} model=${model || '—'}`)
+        // 聊天等入口：把草稿计划写入活跃链状态，供任务链页打开确认（不启动执行）
+        const draftSource = String(payload.source || '')
+        if (
+          payload.persistDraft === true ||
+          draftSource === 'chat-command' ||
+          draftSource === 'chat-quick-trigger' ||
+          draftSource === 'wbs-sync'
+        ) {
+          orchestrationChains.syncOrchestrationChainState({
+            ...state,
+            runWorkspace: workspace,
+            runSessionId: pinned,
+            runInputs: resolvedInputs.values,
+            plan: steps,
+            status: 'idle',
+          })
+        }
+        return {
+          ok: true,
+          steps,
+          pinnedSessionId: pinned,
+          inputs: resolvedInputs.values,
+          model,
+          warnings,
+          error: null,
+        }
+      } finally {
+        chainRunState.planning = false
+      }
     },
 
     'orchestration:stopChainRun': async () => {
@@ -2259,8 +3277,26 @@ category: 通用
       stopRequested: chainRunState.stopRequested,
       pinnedSessionId: chainRunState.pinnedSessionId,
       lastError: chainRunState.lastError,
+      source: chainRunState.source,
       activeChainId: orchestrationChains.getActiveOrchestrationChainId(),
     }),
+
+    /** 最近若干次链运行归档（清单摘要，默认最多 20 条） */
+    'orchestration:listChainRuns': async (args) => {
+      const payload = args?.[0] && typeof args[0] === 'object' ? args[0] : {}
+      const chainId = String(payload.chainId ?? args?.[0] ?? '').trim()
+      if (!chainId) return { ok: false, error: '缺少 chainId', items: [] }
+      return orchestrationChains.listChainRuns(chainId, { limit: payload.limit })
+    },
+
+    /** 读取单次链运行完整清单 */
+    'orchestration:getChainRun': async (args) => {
+      const payload = args?.[0] && typeof args[0] === 'object' ? args[0] : {}
+      const chainId = String(payload.chainId ?? '').trim()
+      const runId = String(payload.runId ?? '').trim()
+      if (!chainId || !runId) return { ok: false, error: '缺少 chainId 或 runId', run: null }
+      return orchestrationChains.getChainRun(chainId, runId)
+    },
 
     'scheduled-tasks:get': async () => ({ ok: true, tasks: loadScheduledTasks() }),
 

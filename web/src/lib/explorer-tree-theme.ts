@@ -1,5 +1,11 @@
 /** gitDecoration 语义色 */
-export type ExplorerGitTone = "modified" | "untracked" | "added" | "deleted" | "renamed" | "neutral";
+export type ExplorerGitTone =
+  | "modified"
+  | "untracked"
+  | "added"
+  | "deleted"
+  | "renamed"
+  | "neutral";
 
 export function gitStatusTone(letter: string | undefined): ExplorerGitTone {
   switch (letter) {

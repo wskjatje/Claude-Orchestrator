@@ -29,10 +29,7 @@ import { ComposerContextUsageRing } from "@/components/composer-context-usage-ri
 import { ComposerContextUsageBreakdown } from "@/components/composer-context-usage-breakdown";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CodeIndexChip } from "@/components/chat/composer-chips";
-import {
-  getLiveExecChannelState,
-  subscribeLiveExecChannel,
-} from "@/lib/live-exec-channel";
+import { getLiveExecChannelState, subscribeLiveExecChannel } from "@/lib/live-exec-channel";
 import {
   getWorkbenchInteractionMode,
   subscribeWorkbenchInteractionMode,
@@ -54,7 +51,7 @@ import {
 } from "@/lib/model-capability-cache";
 import { nextLocalContextOverride } from "@/lib/local-context-override";
 import { chatSettingsPreservePayload, isAutoModelSelection } from "@/lib/model-catalog";
-import { useDesktopGate } from "@/hooks/use-desktop-ready";
+import { useDesktopGate } from "@/hooks/desktop-ready";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -63,7 +60,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { ComposerFileAttachments, type PendingFileEntry } from "@/components/composer-file-attachments";
+import {
+  ComposerFileAttachments,
+  type PendingFileEntry,
+} from "@/components/composer-file-attachments";
 import {
   ComposerTerminalAttachments,
   type PendingTerminalSnippet,
@@ -87,7 +87,7 @@ import {
   removeAtMentionToken,
   type CodebaseHit,
 } from "@/lib/composer-at-mention";
-import { useWorkbenchWorkspaceOptional } from "@/contexts/workbench-workspace-context";
+import { useWorkbenchWorkspaceOptional } from "@/contexts/use-workbench-workspace";
 import { setPendingLineGoto } from "@/lib/codemirror-pending-goto";
 import {
   getCodebaseInjectPaths,
@@ -215,7 +215,9 @@ export function ChatComposerShell({
   const inline = variant === "inline";
   const [dragOver, setDragOver] = useState(false);
   const workspaceBasename = useMemo(() => {
-    const p = String(workspacePath || "").trim().replace(/\/+$/, "");
+    const p = String(workspacePath || "")
+      .trim()
+      .replace(/\/+$/, "");
     if (!p) return "";
     const parts = p.split(/[/\\]/).filter(Boolean);
     return parts[parts.length - 1] || p;
@@ -226,19 +228,35 @@ export function ChatComposerShell({
     getModelCapabilityCacheEpoch,
     getModelCapabilityCacheEpoch,
   );
+  const contextLength = useMemo(
+    () => getCachedContextLength(String(modelValue || modelFallback || "").trim()),
+    // The cache is external to React. Read it again whenever its generation changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [modelValue, modelFallback, capsEpoch],
+  );
   const contextUsage = useMemo(() => {
     // 编排就绪即可画环（空会话也显示窗种/上限；禁止等首轮才露「云窗/本窗」）
     if (!orchModeReady || !Array.isArray(sessionHistory)) return null;
     const mid = String(modelValue || modelFallback || "").trim();
     const snap = estimateContextUsage(sessionHistory, {
-      contextLength: getCachedContextLength(mid),
+      contextLength,
       modelId: mid,
-      isLocal: localModels.includes(mid) || (!cloudModels.includes(mid) && orchMode === "local-mcp"),
+      isLocal:
+        localModels.includes(mid) || (!cloudModels.includes(mid) && orchMode === "local-mcp"),
       prevSuggest: contextSuggestRef.current,
     });
     contextSuggestRef.current = snap.suggestSummarize;
     return snap;
-  }, [sessionHistory, modelValue, modelFallback, localModels, cloudModels, orchMode, orchModeReady, capsEpoch]);
+  }, [
+    sessionHistory,
+    modelValue,
+    modelFallback,
+    localModels,
+    cloudModels,
+    orchMode,
+    orchModeReady,
+    contextLength,
+  ]);
   // Cursor：占比就地变；环可轻闪。仅 windowKind 真变才写「已切换通道窗口」（勿把本窗覆盖档位误报成切通道）。
   // 关闪 timer 独立 effect：避免 windowTokens 连跳时 cleanup 清掉关闪导致文案永久卡住。
   const prevWindowKindRef = useRef<"local" | "cloud" | null>(null);
@@ -266,8 +284,7 @@ export function ChatComposerShell({
     if (!windowUsageMountAtRef.current) windowUsageMountAtRef.current = Date.now();
     // 首帧 + 水合静默窗：只记基准，不闪（窗档跳变会误报）
     const inHydrateQuiet =
-      !windowUsageBootstrappedRef.current ||
-      Date.now() - windowUsageMountAtRef.current < 2000;
+      !windowUsageBootstrappedRef.current || Date.now() - windowUsageMountAtRef.current < 2000;
     if (inHydrateQuiet) {
       windowUsageBootstrappedRef.current = true;
       if (kind) prevWindowKindRef.current = kind;
@@ -279,9 +296,7 @@ export function ChatComposerShell({
     if (kind) prevWindowKindRef.current = kind;
     if (tokens != null) prevWindowTokensRef.current = tokens;
     const kindChanged = Boolean(prevKind && kind && prevKind !== kind);
-    const tokensChanged = Boolean(
-      prevTokens != null && tokens != null && prevTokens !== tokens,
-    );
+    const tokensChanged = Boolean(prevTokens != null && tokens != null && prevTokens !== tokens);
     if (kindChanged) setChannelKindFlash(true);
     if (kindChanged || tokensChanged) setUsageRingFlash(true);
   }, [orchModeReady, contextUsage?.windowKind, contextUsage?.windowTokens]);
@@ -339,9 +354,10 @@ export function ChatComposerShell({
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionHits, setMentionHits] = useState<string[]>([]);
   const [mentionIdx, setMentionIdx] = useState(0);
-  const [codebasePreview, setCodebasePreview] = useState<
-    { query: string; groups: ReturnType<typeof groupCodebaseHits> } | null
-  >(null);
+  const [codebasePreview, setCodebasePreview] = useState<{
+    query: string;
+    groups: ReturnType<typeof groupCodebaseHits>;
+  } | null>(null);
   const mentionRangeRef = useRef<{ start: number; end: number } | null>(null);
   const codebaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const codebasePreviewRequest = useRef(0);
@@ -358,8 +374,7 @@ export function ChatComposerShell({
     getWorkbenchInteractionMode,
     getWorkbenchInteractionMode,
   );
-  const showAskPlanHint =
-    interactionMode === "ask" && isPlanDocumentRequest(input.trim());
+  const showAskPlanHint = interactionMode === "ask" && isPlanDocumentRequest(input.trim());
   const liveExec = useSyncExternalStore(
     subscribeLiveExecChannel,
     getLiveExecChannelState,
@@ -367,7 +382,8 @@ export function ChatComposerShell({
   );
 
   /** hydrating 时可点发送：排队，桥就绪后自动发出；offline 仍禁用 */
-  const sendBlockedOffline = bridgePhase === "offline" || (bridgePhase === "ready" && !hasDesktopApi);
+  const sendBlockedOffline =
+    bridgePhase === "offline" || (bridgePhase === "ready" && !hasDesktopApi);
   const sendConnecting = bridgePhase === "hydrating";
   const sendEnabled = canSend && !sendBlockedOffline;
 
@@ -474,27 +490,32 @@ export function ChatComposerShell({
         api.workspaceCodeIndexSearch
           ? api.workspaceCodeIndexSearch({ query: q, maxResults: 12 })
           : Promise.resolve(null),
-      ]).then(([rg, sem]) => {
-        if (request !== codebasePreviewRequest.current) return;
-        const merged = new Map<string, CodebaseHit>();
-        for (const h of (sem?.hits || []) as CodebaseHit[]) {
-          const key = `${h.relPath}:${h.line}`;
-          if (!merged.has(key)) merged.set(key, h);
-        }
-        for (const h of (rg?.hits || []) as CodebaseHit[]) {
-          const key = `${h.relPath}:${h.line}`;
-          if (!merged.has(key)) merged.set(key, h);
-        }
-        setCodebasePreview({
-          query: q,
-          groups: groupCodebaseHits([...merged.values()]),
+      ])
+        .then(([rg, sem]) => {
+          if (request !== codebasePreviewRequest.current) return;
+          const merged = new Map<string, CodebaseHit>();
+          for (const h of (sem?.hits || []) as CodebaseHit[]) {
+            const key = `${h.relPath}:${h.line}`;
+            if (!merged.has(key)) merged.set(key, h);
+          }
+          for (const h of (rg?.hits || []) as CodebaseHit[]) {
+            const key = `${h.relPath}:${h.line}`;
+            if (!merged.has(key)) merged.set(key, h);
+          }
+          setCodebasePreview({
+            query: q,
+            groups: groupCodebaseHits([...merged.values()]),
+          });
+          if (sem?.ok && sem.searchMode) {
+            setCodeIndex((current) => ({
+              ...current,
+              embeddingUnavailable: sem.embeddingUnavailable,
+            }));
+          }
+        })
+        .catch(() => {
+          if (request === codebasePreviewRequest.current) setCodebasePreview(null);
         });
-        if (sem?.ok && sem.searchMode) {
-          setCodeIndex((current) => ({ ...current, embeddingUnavailable: sem.embeddingUnavailable }));
-        }
-      }).catch(() => {
-        if (request === codebasePreviewRequest.current) setCodebasePreview(null);
-      });
     }, 280);
   };
 
@@ -577,7 +598,10 @@ export function ChatComposerShell({
 
   const handleDragOver = (e: DragEvent) => {
     if (!onDropFiles || disabled || workflowBusy) return;
-    if (!Array.from(e.dataTransfer.types).some((t) => t === "Files" || t === "application/x-moz-file")) return;
+    if (
+      !Array.from(e.dataTransfer.types).some((t) => t === "Files" || t === "application/x-moz-file")
+    )
+      return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
     setDragOver(true);
@@ -636,7 +660,9 @@ export function ChatComposerShell({
       {visionUnsupported ? (
         <div className="flex items-start gap-1.5 border-b border-amber-400/20 bg-amber-500/6 px-3 py-1.5 text-[11.5px] text-amber-700 dark:text-amber-300">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
-          <span>当前模型不支持图片。可切换支持视觉的模型（如 Claude Sonnet、Gemini），或移除图片后发送。</span>
+          <span>
+            当前模型不支持图片。可切换支持视觉的模型（如 Claude Sonnet、Gemini），或移除图片后发送。
+          </span>
         </div>
       ) : null}
 
@@ -648,7 +674,11 @@ export function ChatComposerShell({
 
       {editHistoryActive ? (
         <div className="chat-composer-edit-banner flex items-center justify-between gap-2 border-b border-border/60 bg-muted/20 px-3 py-1.5 text-[11.5px] text-foreground">
-          <span>{inline ? "编辑此提问 · 发送后将从此处重新对话" : "正在编辑历史消息 · 发送后将从此处重新对话"}</span>
+          <span>
+            {inline
+              ? "编辑此提问 · 发送后将从此处重新对话"
+              : "正在编辑历史消息 · 发送后将从此处重新对话"}
+          </span>
           <button
             type="button"
             className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium text-muted-foreground transition hover:bg-muted/60 hover:text-foreground"
@@ -688,11 +718,7 @@ export function ChatComposerShell({
                 title={img.name || "图片"}
                 onClick={() => setLightboxSrc(img.dataUrl)}
               >
-                <img
-                  src={img.dataUrl}
-                  alt={img.name || ""}
-                  className="h-14 w-14 object-cover"
-                />
+                <img src={img.dataUrl} alt={img.name || ""} className="h-14 w-14 object-cover" />
                 {/* 删除按钮 — 图片右上角半透明圆形 */}
                 <button
                   type="button"
@@ -725,9 +751,9 @@ export function ChatComposerShell({
         />
 
         <div className="relative">
-        <textarea
-          ref={textareaRef}
-          value={input}
+          <textarea
+            ref={textareaRef}
+            value={input}
             onChange={(e) => {
               const v = e.target.value;
               onInputChange(v);
@@ -738,11 +764,11 @@ export function ChatComposerShell({
               updateMentionFromInput(t.value, t.selectionStart ?? t.value.length);
             }}
             onFocus={() => refreshMentionPaths()}
-          onPaste={onPaste}
+            onPaste={onPaste}
             onKeyDown={onComposerKeyDown}
-          placeholder={placeholder}
-          rows={1}
-          disabled={disabled}
+            placeholder={placeholder}
+            rows={1}
+            disabled={disabled}
             className="scrollbar-thin box-border block w-full min-w-0 resize-none bg-transparent py-1 text-[13px] leading-[1.45] outline-none placeholder:text-muted-foreground disabled:opacity-60"
             style={{ minHeight: "24px", maxHeight: inline ? "160px" : "200px" }}
           />
@@ -784,7 +810,11 @@ export function ChatComposerShell({
                   : " · 勾选文件可限制注入"}
               </p>
               {codebasePreview.groups.slice(0, 8).map((g) => (
-                <details key={g.relPath} className="mb-0.5" open={codebasePreview.groups.length <= 3}>
+                <details
+                  key={g.relPath}
+                  className="mb-0.5"
+                  open={codebasePreview.groups.length <= 3}
+                >
                   <summary className="flex cursor-pointer items-center gap-1.5 font-mono text-foreground/90">
                     <input
                       type="checkbox"
@@ -830,11 +860,7 @@ export function ChatComposerShell({
             title={workspacePath?.trim() || "未选择工作区（点击选择）"}
             disabled={!hasDesktopApi || workflowBusy}
             onClick={() => onWorkspaceChipClick?.()}
-            aria-label={
-              workspaceBasename
-                ? `当前工作区 ${workspaceBasename}`
-                : "选择工作区"
-            }
+            aria-label={workspaceBasename ? `当前工作区 ${workspaceBasename}` : "选择工作区"}
           >
             <FolderOpen className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden />
             <span className="truncate">{workspaceBasename || "未选工作区"}</span>
@@ -873,9 +899,11 @@ export function ChatComposerShell({
             modelFallback={modelFallback}
             disabled={!hasDesktopApi || workflowBusy}
           />
-          <DropdownMenu onOpenChange={(open) => {
-            if (open && !codeIndex.ensuring) void refreshCodeIndex();
-          }}>
+          <DropdownMenu
+            onOpenChange={(open) => {
+              if (open && !codeIndex.ensuring) void refreshCodeIndex();
+            }}
+          >
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
@@ -887,7 +915,9 @@ export function ChatComposerShell({
                 title={
                   graphHealth.error
                     ? `扩展 · 图谱：${graphHealth.error}`
-                    : codeIndex.ready === false ? "扩展 · 语义索引未就绪" : "扩展"
+                    : codeIndex.ready === false
+                      ? "扩展 · 语义索引未就绪"
+                      : "扩展"
                 }
                 aria-label="扩展：MCP 与图谱"
                 disabled={workflowBusy}
@@ -919,18 +949,23 @@ export function ChatComposerShell({
                 />
               </div>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={openGraph} disabled={!hasDesktopApi} title={graphHealth.error ?? undefined}>
+              <DropdownMenuItem
+                onSelect={openGraph}
+                disabled={!hasDesktopApi}
+                title={graphHealth.error ?? undefined}
+              >
                 <GitBranch className="mr-2 h-3.5 w-3.5 opacity-70" aria-hidden />
                 项目图谱
-                {graphHealth.updating ? <span className="ml-auto text-xs text-muted-foreground">更新中</span> : null}
+                {graphHealth.updating ? (
+                  <span className="ml-auto text-xs text-muted-foreground">更新中</span>
+                ) : null}
               </DropdownMenuItem>
               {onParallelClick ? (
                 <DropdownMenuItem
                   disabled={!hasDesktopApi || workflowBusy}
                   onSelect={() => onParallelClick()}
                 >
-                  <Split className="mr-2 h-3.5 w-3.5 opacity-70" aria-hidden />
-                  多 Agent 并行
+                  <Split className="mr-2 h-3.5 w-3.5 opacity-70" aria-hidden />多 Agent 并行
                 </DropdownMenuItem>
               ) : null}
               <DropdownMenuItem asChild>

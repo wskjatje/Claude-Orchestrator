@@ -13,8 +13,8 @@ import type { Terminal } from "@xterm/xterm";
 import type { FitAddon } from "@xterm/addon-fit";
 import { cn } from "@/lib/utils";
 import { getDesktop } from "@/lib/desktop-api";
-import { useDesktopReady, useHasDesktop } from "@/hooks/use-desktop-ready";
-import { useTheme } from "@/hooks/use-theme";
+import { useDesktopReady, useHasDesktop } from "@/hooks/desktop-ready";
+import { useTheme } from "@/hooks/theme";
 import { buildXtermTheme } from "@/lib/terminal-theme";
 import { DESKTOP_HYDRATING, TERMINAL_OFFLINE } from "@/lib/ui-copy";
 import {
@@ -28,7 +28,7 @@ import {
 } from "@/lib/workspace-terminal-client";
 import { appendOutputRaw } from "@/lib/workbench-output-log";
 import { scanTextForPorts } from "@/lib/workbench-ports-registry";
-import { useWorkbenchComposerBridgeOptional } from "@/contexts/workbench-composer-bridge-context";
+import { useWorkbenchComposerBridgeOptional } from "@/contexts/use-workbench-composer-bridge";
 import {
   getTerminalSelectionLineRange,
   inferTerminalSourceLabel,
@@ -46,11 +46,7 @@ function hostReadyForFit(host: HTMLDivElement): boolean {
 }
 
 function terminalDimensionsReady(term: Terminal, host: HTMLDivElement): boolean {
-  return (
-    hostReadyForFit(host) &&
-    term.cols >= MIN_TERMINAL_COLS &&
-    term.rows >= MIN_TERMINAL_ROWS
-  );
+  return hostReadyForFit(host) && term.cols >= MIN_TERMINAL_COLS && term.rows >= MIN_TERMINAL_ROWS;
 }
 
 async function loadXtermModules() {
@@ -76,9 +72,9 @@ async function loadXtermModules() {
 
 function shortenHomeInPath(abs: string): string {
   const m = abs.match(/^(\/Users\/[^/]+)(\/.*)?$/);
-  if (m) return `~${m[2] ?? ""}` || "~";
+  if (m) return `~${m[2] ?? ""}`;
   const w = abs.match(/^(\/home\/[^/]+)(\/.*)?$/);
-  if (w) return `~${w[2] ?? ""}` || "~";
+  if (w) return `~${w[2] ?? ""}`;
   return abs;
 }
 
@@ -230,13 +226,15 @@ export const WorkspaceTerminal = forwardRef<
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const sessionRef = useRef<ReturnType<typeof connectWorkspaceTerminal> | null>(null);
-  /** PTY 实际启动目录（terminal:started 回报），用于工作区切换时判断是否需要重启 */
-  const ptyCwdRef = useRef<string | null>(null);
+  const terminalWorkspaceRef = useRef<string | null | undefined>(undefined);
   const mountGenRef = useRef(0);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const disposingRef = useRef(false);
   const resizeDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resizeObserverRef = useRef<ResizeObserver | null>(null);
   const selectionDisposableRef = useRef<{ dispose: () => void } | null>(null);
   const [selectionText, setSelectionText] = useState("");
   const [cwdLabel, setCwdLabel] = useState("（加载工作区…）");
@@ -249,10 +247,12 @@ export const WorkspaceTerminal = forwardRef<
   const meta: WorkspaceTerminalMeta = { cwdLabel, cwdFull, shellLabel, status, hint, ptyMode };
 
   useEffect(() => {
-    onMetaChange?.(meta);
+    onMetaChange?.({ cwdLabel, cwdFull, shellLabel, status, hint, ptyMode });
   }, [cwdLabel, cwdFull, shellLabel, status, hint, ptyMode, onMetaChange]);
 
   const teardown = () => {
+    resizeObserverRef.current?.disconnect();
+    resizeObserverRef.current = null;
     if (resizeDebounceRef.current) {
       clearTimeout(resizeDebounceRef.current);
       resizeDebounceRef.current = null;
@@ -284,7 +284,10 @@ export const WorkspaceTerminal = forwardRef<
     if (term.rows > 0) term.refresh(0, term.rows - 1);
   }, [themeResolved]);
 
-  const mountTerminal = async (mountGen: number, opts?: { clearScreen?: boolean }) => {
+  const mountTerminal = async (
+    mountGen: number,
+    opts?: { clearScreen?: boolean; workspaceRoot?: string },
+  ) => {
     if (!active || !hasDesktop || !containerRef.current) return;
     if (mountGen !== mountGenRef.current) return;
 
@@ -313,9 +316,9 @@ export const WorkspaceTerminal = forwardRef<
     let cwd: string | undefined;
     try {
       const api = getDesktop();
-      const ws = api ? await api.getWorkspace() : null;
+      const ws = opts?.workspaceRoot ?? (api ? await api.getWorkspace() : null);
       if (mountGen !== mountGenRef.current) return;
-      ptyCwdRef.current = ws?.trim() || null;
+      terminalWorkspaceRef.current = ws?.trim() || null;
       if (ws) {
         cwd = ws;
         setCwdFull(ws);
@@ -359,7 +362,6 @@ export const WorkspaceTerminal = forwardRef<
     await waitForTerminalFit(fit, term, host);
     if (mountGen !== mountGenRef.current) {
       term.dispose();
-      clearTerminalHost(host);
       return;
     }
 
@@ -380,6 +382,8 @@ export const WorkspaceTerminal = forwardRef<
       if (msg.type === "terminal:output") {
         term.write(msg.data);
         term.scrollToBottom();
+        // ESC is the literal prefix of the ANSI CSI sequences emitted by a PTY.
+        // eslint-disable-next-line no-control-regex
         const plain = msg.data.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
         if (plain.trim()) {
           appendOutputRaw("terminal", plain);
@@ -387,7 +391,6 @@ export const WorkspaceTerminal = forwardRef<
         }
       } else if (msg.type === "terminal:started") {
         setStatus("ready");
-        ptyCwdRef.current = String(msg.cwd || "").trim() || ptyCwdRef.current;
         const modeRaw = String(msg.mode || "").trim();
         const mode: TerminalPtyMode =
           modeRaw === "pty" || modeRaw === "python-pty" || modeRaw === "pipe" ? modeRaw : null;
@@ -435,9 +438,14 @@ export const WorkspaceTerminal = forwardRef<
       cols,
       rows,
       onMessage: onMsg,
-      onOpen: () => setStatus("connecting"),
-      onClose: () => setStatus("closed"),
+      onOpen: () => {
+        if (mountGen === mountGenRef.current) setStatus("connecting");
+      },
+      onClose: () => {
+        if (mountGen === mountGenRef.current) setStatus("closed");
+      },
       onError: (err) => {
+        if (mountGen !== mountGenRef.current) return;
         setStatus("error");
         setHint(err);
       },
@@ -473,14 +481,11 @@ export const WorkspaceTerminal = forwardRef<
     ro.observe(host);
     const parentEl = host.parentElement;
     if (parentEl) ro.observe(parentEl);
-
-    return () => {
-      ro.disconnect();
-    };
+    resizeObserverRef.current = ro;
   };
 
   useEffect(() => {
-    if (!active) {
+    if (!active || !visible) {
       if (!keepAlive) {
         mountGenRef.current += 1;
         teardown();
@@ -488,20 +493,19 @@ export const WorkspaceTerminal = forwardRef<
       }
       return;
     }
-    const mountGen = ++mountGenRef.current;
-    let cleanupResize: (() => void) | undefined;
-    void mountTerminal(mountGen).then((fn) => {
-      if (mountGen === mountGenRef.current) cleanupResize = fn;
-    });
+    const mountGen =
+      keepAlive && termRef.current && sessionRef.current
+        ? mountGenRef.current
+        : ++mountGenRef.current;
+    void mountTerminal(mountGen);
     return () => {
       if (!keepAlive) {
         mountGenRef.current += 1;
-        cleanupResize?.();
         teardown();
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- remount when tab activates
-  }, [active, keepAlive, desktopReady, hasDesktop, shell]);
+  }, [active, visible, keepAlive, desktopReady, hasDesktop, shell]);
 
   useEffect(() => {
     if (!active || !visible || !termRef.current) return;
@@ -524,13 +528,22 @@ export const WorkspaceTerminal = forwardRef<
     applyTheme();
   }, [applyTheme, themeResolved]);
 
-  useEffect(() => () => teardown(), []);
+  useEffect(
+    () => () => {
+      mountGenRef.current += 1;
+      teardown();
+    },
+    [],
+  );
 
-  const restart = useCallback(() => {
+  const mountTerminalRef = useRef(mountTerminal);
+  mountTerminalRef.current = mountTerminal;
+
+  const restart = useCallback((workspaceRoot?: string) => {
     disposingRef.current = false;
     const mountGen = ++mountGenRef.current;
-    void mountTerminal(mountGen, { clearScreen: true });
-  }, [active, hasDesktop, themeResolved]);
+    void mountTerminalRef.current(mountGen, { clearScreen: true, workspaceRoot });
+  }, []);
 
   /**
    * 工作区切换后，已打开的终端仍停在旧项目目录，用户在里面执行命令等于操作错项目。
@@ -540,15 +553,19 @@ export const WorkspaceTerminal = forwardRef<
     const api = getDesktop();
     if (!api?.onWorkspaceChanged) return;
     const off = api.onWorkspaceChanged((detail) => {
-      const next = String(detail?.workspace || "").trim();
-      if (!next || !activeRef.current) return;
-      const cur = ptyCwdRef.current;
-      if (!cur) return;
-      const same =
-        cur === next || cur.startsWith(`${next}/`) || next.startsWith(`${cur}/`);
-      if (same) return;
-      ptyCwdRef.current = next;
-      restart();
+      const next = detail.workspace?.trim() || null;
+      if (terminalWorkspaceRef.current === next) return;
+      if (!activeRef.current && !sessionRef.current) return;
+      terminalWorkspaceRef.current = next;
+      if (!next || !activeRef.current || !visibleRef.current) {
+        mountGenRef.current += 1;
+        teardown();
+        setCwdFull(null);
+        setCwdLabel(next ? shortenHomeInPath(next) : "（未选择工作区）");
+        setStatus("idle");
+        return;
+      }
+      restart(next);
       void import("sonner").then(({ toast }) => {
         toast.message("工作区已切换，终端已在新项目根目录重启");
       });
@@ -608,7 +625,9 @@ export const WorkspaceTerminal = forwardRef<
       if (!term || status !== "ready") return false;
       const cmd = String(command || "").trim();
       if (!cmd) return false;
-      const body = String(output || "").replace(/\r?\n/g, "\r\n").slice(0, 12_000);
+      const body = String(output || "")
+        .replace(/\r?\n/g, "\r\n")
+        .slice(0, 12_000);
       const statusColor = ok ? "32" : "31";
       const statusLabel = ok ? "ok" : "fail";
       term.writeln("");
@@ -686,11 +705,7 @@ export const WorkspaceTerminal = forwardRef<
     );
   }
   if (!hasDesktop) {
-    return (
-      <div className="p-4 text-[12px] text-muted-foreground">
-        {TERMINAL_OFFLINE}
-      </div>
-    );
+    return <div className="p-4 text-[12px] text-muted-foreground">{TERMINAL_OFFLINE}</div>;
   }
 
   const isPanel = variant === "panel";
@@ -727,7 +742,7 @@ export const WorkspaceTerminal = forwardRef<
             </span>
             <button
               type="button"
-              onClick={restart}
+              onClick={() => restart()}
               className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
               title="重启终端"
               aria-label="重启终端"

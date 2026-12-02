@@ -1,16 +1,9 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { toast } from "sonner";
 import { isBlankBrowserUrl } from "@/lib/workbench-browser-frame";
 import { getEmbeddedBrowserNative } from "@/lib/embedded-browser-native";
+
+import { BrowserInspectorContext } from "@/contexts/browser-inspector";
 
 export type BrowserInspectorState = {
   tabId: string | null;
@@ -27,7 +20,7 @@ export type BrowserInspectorState = {
   selectedSelector: string | null;
 };
 
-type BrowserInspectorContextValue = {
+export type BrowserInspectorContextValue = {
   state: BrowserInspectorState;
   inspectable: boolean;
   registerBrowser: (
@@ -59,8 +52,6 @@ const defaultState: BrowserInspectorState = {
   selectedSelector: null,
 };
 
-const BrowserInspectorContext = createContext<BrowserInspectorContextValue | null>(null);
-
 function guardInspectable(state: BrowserInspectorState): boolean {
   if (isBlankBrowserUrl(state.pageUrl)) {
     toast.message("请先在地址栏加载页面");
@@ -80,7 +71,12 @@ export function BrowserInspectorProvider({ children }: { children: ReactNode }) 
   const inspectable = !isBlankBrowserUrl(state.pageUrl) && (state.native || state.domAccessible);
 
   const registerBrowser = useCallback(
-    (tabId: string, pageUrl: string, iframeRef: RefObject<HTMLIFrameElement | null>, iframeKey: number) => {
+    (
+      tabId: string,
+      pageUrl: string,
+      iframeRef: RefObject<HTMLIFrameElement | null>,
+      iframeKey: number,
+    ) => {
       sharedIframeRef.current = iframeRef;
       setState((prev) => ({
         ...prev,
@@ -211,16 +207,4 @@ export function BrowserInspectorProvider({ children }: { children: ReactNode }) 
   return (
     <BrowserInspectorContext.Provider value={value}>{children}</BrowserInspectorContext.Provider>
   );
-}
-
-export function useBrowserInspector() {
-  const ctx = useContext(BrowserInspectorContext);
-  if (!ctx) {
-    throw new Error("useBrowserInspector must be used within BrowserInspectorProvider");
-  }
-  return ctx;
-}
-
-export function useBrowserInspectorOptional() {
-  return useContext(BrowserInspectorContext);
 }

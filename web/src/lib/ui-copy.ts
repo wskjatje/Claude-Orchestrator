@@ -169,8 +169,7 @@ export const GIT_DIFF_OFFLINE = "未连接本机服务，无法查看变更差�
 export const WORKBENCH_SIDEPANEL_OFFLINE = "请连接本机服务并选择工作目录。";
 
 /** 文件树超出服务端展示预算：明确告知未展示完全，避免用户误判项目缺文件 */
-export const EXPLORER_TREE_TRUNCATED =
-  "文件过多，列表已截断；未展示的文件仍可通过搜索或终端访问。";
+export const EXPLORER_TREE_TRUNCATED = "文件过多，列表已截断；未展示的文件仍可通过搜索或终端访问。";
 
 /** hydration / 桥接垫片注入中：禁止用离线文案冒充（对齐 Cursor「连接中」） */
 export const DESKTOP_HYDRATING = "连接中…";
@@ -207,8 +206,7 @@ export const CHAT_CONTEXT_USAGE_TITLE = (
   const winNote = windowSource === "fallback" ? "（估算窗口）" : "";
   const switchNote = channelSwitched ? " · 已切换通道窗口" : "";
   const min = typeof minPercent === "number" && minPercent > 0 ? minPercent : 0;
-  const pctLabel =
-    min > 0 && percent < min ? `<${min}` : String(Math.max(0, Math.round(percent)));
+  const pctLabel = min > 0 && percent < min ? `<${min}` : String(Math.max(0, Math.round(percent)));
   const base = suggest
     ? `${win}${approx}${pctLabel}%${winNote} · 建议 /summarize`
     : `${win}${approx}${pctLabel}%${winNote}`;
@@ -223,8 +221,7 @@ export const CHAT_CLI_CONTEXT_HINT =
   "上下文较满。可发 /summarize（将开新云端会话以生效）或新开对话。";
 
 /** /summarize 时若曾绑定 Claude CLI session */
-export const CHAT_SUMMARIZE_CLI_SESSION_RESET =
-  "已结束旧的云端会话，后续按压缩后的摘要继续。";
+export const CHAT_SUMMARIZE_CLI_SESSION_RESET = "已结束旧的云端会话，后续按压缩后的摘要继续。";
 
 /** RPC 被用户离开页面或主动取消 */
 export const RPC_REQUEST_CANCELLED = "请求已取消";

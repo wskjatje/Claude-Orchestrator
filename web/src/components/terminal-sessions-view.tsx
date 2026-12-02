@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
   getDefaultTerminalShell,
@@ -10,10 +10,7 @@ import {
   publishOpenTerminalSessions,
   recordBackgroundTerminalRun,
 } from "@/lib/workbench-composer-turn-footer";
-import {
-  bindLiveExecTerminalSession,
-  getLiveExecTerminalSessionId,
-} from "@/lib/live-exec-channel";
+import { bindLiveExecTerminalSession, getLiveExecTerminalSessionId } from "@/lib/live-exec-channel";
 import { TerminalSessionRail } from "@/components/terminal-session-rail";
 import {
   WorkspaceTerminal,
@@ -43,7 +40,9 @@ function newSessionId() {
   return `term-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function createSession(shell = resolveShellPath(getDefaultTerminalShell()) ?? "/bin/zsh"): TerminalSession {
+function createSession(
+  shell = resolveShellPath(getDefaultTerminalShell()) ?? "/bin/zsh",
+): TerminalSession {
   return {
     id: newSessionId(),
     label: shellDisplayLabel(shell),
@@ -84,14 +83,15 @@ export function TerminalSessionsView({
     [],
   );
 
-  const handleFor = (id: string) => refs.current.get(id) ?? null;
-  const focusedHandle = () => handleFor(focusedPaneId) ?? handleFor(activeId);
+  const handleFor = useCallback((id: string) => refs.current.get(id) ?? null, []);
+  const focusedHandle = useCallback(
+    () => handleFor(focusedPaneId) ?? handleFor(activeId),
+    [handleFor, focusedPaneId, activeId],
+  );
 
   const addSession = useCallback((shell?: string) => {
     const path =
-      resolveShellPath(shell) ??
-      resolveShellPath(getDefaultTerminalShell()) ??
-      "/bin/zsh";
+      resolveShellPath(shell) ?? resolveShellPath(getDefaultTerminalShell()) ?? "/bin/zsh";
     const session = createSession(path);
     setSessions((prev) => [...prev, session]);
     setActiveId(session.id);
@@ -132,18 +132,17 @@ export function TerminalSessionsView({
 
   const restartActive = useCallback(() => {
     focusedHandle()?.restart();
-  }, [focusedPaneId, activeId]);
+  }, [focusedHandle]);
 
   const killActive = useCallback(() => {
     focusedHandle()?.kill();
-  }, [focusedPaneId, activeId]);
+  }, [focusedHandle]);
 
   const closeSession = useCallback(
     (id: string) => {
       handleFor(id)?.dispose();
 
-      if (splitPeerId === id) setSplitPeerId(null);
-      else if (splitPeerId === activeId && id === activeId) setSplitPeerId(null);
+      if (splitPeerId === id || (splitPeerId && id === activeId)) setSplitPeerId(null);
 
       setSessions((prev) => {
         const next = prev.filter((s) => s.id !== id);
@@ -156,7 +155,10 @@ export function TerminalSessionsView({
         }
         if (id === activeId) {
           const idx = prev.findIndex((s) => s.id === id);
-          const fallback = next[Math.max(0, idx - 1)] ?? next[0];
+          const fallback =
+            next.find((session) => session.id === splitPeerId) ??
+            next[Math.max(0, idx - 1)] ??
+            next[0];
           setActiveId(fallback.id);
           setFocusedPaneId(fallback.id);
         } else if (id === focusedPaneId) {
@@ -166,7 +168,7 @@ export function TerminalSessionsView({
       });
       refs.current.delete(id);
     },
-    [activeId, focusedPaneId, splitPeerId],
+    [activeId, focusedPaneId, splitPeerId, handleFor],
   );
 
   const closeActive = useCallback(() => {
@@ -195,7 +197,15 @@ export function TerminalSessionsView({
       splitActive,
       refitActive: refitVisible,
     });
-  }, [addSession, restartActive, killActive, closeActive, splitActive, refitVisible, onRegisterActions]);
+  }, [
+    addSession,
+    restartActive,
+    killActive,
+    closeActive,
+    splitActive,
+    refitVisible,
+    onRegisterActions,
+  ]);
 
   useEffect(() => {
     onRegisterHeader({
@@ -241,14 +251,12 @@ export function TerminalSessionsView({
       interruptActive: () => focusedHandle()?.interrupt() ?? false,
       echoAgentRun: (command, output, ok) => {
         const bound = getLiveExecTerminalSessionId();
-        const sessionId =
-          (bound && idSet.has(bound) ? bound : null) || focusedPaneId || activeId;
+        const sessionId = (bound && idSet.has(bound) ? bound : null) || focusedPaneId || activeId;
         if (bound && sessionId === bound && sessionId !== focusedPaneId) {
           // 绑定会话仍开着：优先写回该 pane，避免 CLI/Host 回显进拆分的另一侧
           selectSession(sessionId);
         }
-        const handle =
-          (sessionId ? handleFor(sessionId) : null) || focusedHandle();
+        const handle = (sessionId ? handleFor(sessionId) : null) || focusedHandle();
         const wrote = handle?.echoAgentRun(command, output, ok) ?? false;
         if (wrote) {
           bindLiveExecTerminalSession(sessionId);
@@ -264,13 +272,13 @@ export function TerminalSessionsView({
       isActiveReady: () => focusedHandle()?.isReady() ?? false,
     });
     return () => registerWorkbenchTerminalRunHandlers(null);
-  }, [addSession, sessionIdsKey, activeId, focusedPaneId, selectSession]);
+  }, [addSession, sessionIdsKey, activeId, focusedPaneId, selectSession, focusedHandle, handleFor]);
 
   useEffect(() => {
     if (!panelActive || !focusedPaneId) return;
     const t = window.setTimeout(() => handleFor(focusedPaneId)?.focus(), 60);
     return () => window.clearTimeout(t);
-  }, [panelActive, focusedPaneId, sessions.length, splitPeerId]);
+  }, [panelActive, focusedPaneId, sessions.length, splitPeerId, handleFor]);
 
   const onSessionMeta = useCallback(
     (sessionId: string, meta: WorkspaceTerminalMeta) => {
@@ -287,63 +295,47 @@ export function TerminalSessionsView({
     [activeId, focusedPaneId, onActiveMetaChange],
   );
 
-  const paneIds = splitPeerId ? [activeId, splitPeerId] : [activeId];
-  const hiddenIds = sessions.map((s) => s.id).filter((id) => !paneIds.includes(id));
   const showRail = sessions.length > 1 && !splitPeerId;
-
-  const renderTerminal = (sessionId: string, visible: boolean, focused: boolean) => {
-    const session = sessions.find((s) => s.id === sessionId);
-    if (!session) return null;
-    return (
-      <WorkspaceTerminal
-        key={session.id}
-        ref={setRef(session.id)}
-        active={panelActive}
-        keepAlive
-        visible={visible}
-        focused={focused}
-        shell={session.shell}
-        variant="panel"
-        hideChrome
-        onMetaChange={(meta) => onSessionMeta(session.id, meta)}
-      />
-    );
-  };
-
-  const terminalBody = (
-    <>
-      {splitPeerId ? (
-        <div className="flex h-full min-h-0 w-full">
-          {paneIds.map((id, index) => (
-            <Fragment key={id}>
-              {index > 0 ? <div className="terminal-split-divider" aria-hidden /> : null}
-              <div
-                className={cn(
-                  "terminal-pane relative min-h-0 min-w-0 flex-1 overflow-hidden",
-                  focusedPaneId === id && "terminal-pane--focused",
-                )}
-                onMouseDown={() => setFocusedPaneId(id)}
-              >
-                {renderTerminal(id, true, focusedPaneId === id)}
-              </div>
-            </Fragment>
-          ))}
-        </div>
-      ) : (
-        <div className="absolute inset-0">{renderTerminal(activeId, true, true)}</div>
-      )}
-
-      {hiddenIds.map((id) => (
-        <div key={id} className="hidden" aria-hidden>
-          {renderTerminal(id, false, false)}
-        </div>
-      ))}
-    </>
-  );
 
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden bg-[var(--terminal-bg)]">
-      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">{terminalBody}</div>
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        {splitPeerId ? (
+          <div key="split-divider" className="terminal-split-divider order-1" aria-hidden />
+        ) : null}
+        {sessions.map((session) => {
+          const visible = session.id === activeId || session.id === splitPeerId;
+          const focused = visible && session.id === focusedPaneId;
+          return (
+            <div
+              key={session.id}
+              className={cn(
+                !visible && "hidden",
+                visible &&
+                  (splitPeerId
+                    ? "terminal-pane relative min-h-0 min-w-0 flex-1 overflow-hidden"
+                    : "absolute inset-0"),
+                session.id === splitPeerId && "order-2",
+                splitPeerId && focused && "terminal-pane--focused",
+              )}
+              aria-hidden={!visible}
+              onMouseDown={() => setFocusedPaneId(session.id)}
+            >
+              <WorkspaceTerminal
+                ref={setRef(session.id)}
+                active={panelActive}
+                keepAlive
+                visible={visible}
+                focused={focused}
+                shell={session.shell}
+                variant="panel"
+                hideChrome
+                onMetaChange={(meta) => onSessionMeta(session.id, meta)}
+              />
+            </div>
+          );
+        })}
+      </div>
       {showRail ? (
         <TerminalSessionRail
           sessions={sessions}
@@ -356,10 +348,3 @@ export function TerminalSessionsView({
     </div>
   );
 }
-
-export {
-  getDefaultTerminalShell,
-  setDefaultTerminalShell,
-  TERMINAL_SHELL_PROFILES,
-  type TerminalShellId,
-} from "@/lib/terminal-shell-profiles";

@@ -25,13 +25,13 @@ function fingerprint(file, code) {
   return `${rel}|${code}`
 }
 
+const tsc = path.join(webDir, 'node_modules', 'typescript', 'bin', 'tsc')
 const r = spawnSync(
-  process.platform === 'win32' ? 'npx.cmd' : 'npx',
-  ['tsc', '--noEmit', '--pretty', 'false'],
+  process.execPath,
+  [tsc, '--noEmit', '--pretty', 'false'],
   {
     cwd: webDir,
     encoding: 'utf8',
-    shell: process.platform === 'win32',
     env: { ...process.env, npm_config_loglevel: 'error' },
   },
 )
@@ -50,6 +50,11 @@ const unexpected = [...seen.keys()].filter((fp) => !allowSet.has(fp)).sort()
 const stale = ALLOWLIST.filter((fp) => !seen.has(fp))
 
 let failed = false
+if (r.error || r.status === null || (r.status !== 0 && seen.size === 0)) {
+  failed = true
+  console.error('FAIL: 无法完成 TypeScript 检查')
+  console.error(r.error?.message ?? (out.slice(0, 2000) || r.signal || `退出码 ${r.status}`))
+}
 if (unexpected.length) {
   failed = true
   console.error('FAIL: web tsc 新增/未授权错误（须真修，勿 @ts-ignore）:')
@@ -74,9 +79,4 @@ if (!failed) {
   process.exit(0)
 }
 
-if (r.status !== 0 && unexpected.length === 0 && stale.length === 0) {
-  // tsc 非零但未解析到 error 行（工具链故障）
-  console.error('FAIL: tsc exited non-zero without parseable errors')
-  console.error(out.slice(0, 2000))
-}
 process.exit(1)

@@ -18,7 +18,10 @@ export type EmbeddedBrowserLayout = {
 export type EmbeddedBrowserApi = {
   create: (tabId: string) => Promise<{ ok: boolean; error?: string }>;
   destroy: (tabId: string) => Promise<{ ok: boolean }>;
-  setLayout: (tabId: string, layout: EmbeddedBrowserLayout) => Promise<{ ok: boolean; error?: string }>;
+  setLayout: (
+    tabId: string,
+    layout: EmbeddedBrowserLayout,
+  ) => Promise<{ ok: boolean; error?: string }>;
   focus: (tabId: string) => Promise<{ ok: boolean; error?: string }>;
   loadURL: (tabId: string, url: string) => Promise<{ ok: boolean; error?: string }>;
   reload: (tabId: string) => Promise<{ ok: boolean }>;
@@ -30,11 +33,15 @@ export type EmbeddedBrowserApi = {
   onNavigated: (fn: (detail: { tabId: string; url: string }) => void) => () => void;
   onDomReady: (fn: (detail: { tabId: string }) => void) => () => void;
   onLoadingState: (fn: (detail: { tabId: string; loading: boolean }) => void) => () => void;
-  onLoadFailed: (fn: (detail: { tabId: string; error: string; errorCode?: number }) => void) => () => void;
+  onLoadFailed: (
+    fn: (detail: { tabId: string; error: string; errorCode?: number }) => void,
+  ) => () => void;
   onTitleUpdated: (fn: (detail: { tabId: string; title: string }) => void) => () => void;
   /** 主窗缩放/最大化后请渲染进程重算 bounds（主进程兜底通知） */
   onRelayout?: (fn: (detail: { tabId?: string }) => void) => () => void;
-  onElementPicked: (fn: (detail: { tabId: string; payload: DomElementPayload }) => void) => () => void;
+  onElementPicked: (
+    fn: (detail: { tabId: string; payload: DomElementPayload }) => void,
+  ) => () => void;
 };
 
 declare global {
@@ -85,7 +92,7 @@ export function useInPaneIframeBrowser(): boolean {
 
 /** 内嵌浏览器后端是否已就绪（iframe 模式恒为 true） */
 export function isEmbeddedBrowserReady(): boolean {
-  return useInPaneIframeBrowser() || hasEmbeddedBrowserNative();
+  return !isElectronInPaneBrowser() || hasEmbeddedBrowserNative();
 }
 
 /** 桌面端 WebContentsView 原生嵌入；纯 Web 环境不可用 */

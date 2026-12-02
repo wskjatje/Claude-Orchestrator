@@ -9,6 +9,8 @@ export type AgentChainEntry = {
   official: boolean;
   stepCount: number;
   templateId: string | null;
+  /** 自动分发链用候选池决定聊天可见范围（空候选 = 所有 Agent） */
+  dispatchMode?: "fixed" | "auto";
 };
 
 export function chainsForAgent(
@@ -19,7 +21,12 @@ export function chainsForAgent(
   if (!stem) return [];
 
   const fromRegistry = savedItems
-    .filter((c) => c.enabled !== false && (c.agentStems?.includes(stem) || false))
+    .filter(
+      (c) =>
+        c.enabled !== false &&
+        (c.agentStems?.includes(stem) ||
+          (c.dispatchMode === "auto" && !(c.agentStems?.length ?? 0))),
+    )
     .map((c) => ({
       id: c.id,
       name: c.name,
@@ -27,9 +34,12 @@ export function chainsForAgent(
       official: Boolean(c.official || c.id.startsWith("official-")),
       stepCount: c.stepCount,
       templateId: c.templateId,
+      dispatchMode: c.dispatchMode ?? "fixed",
     }));
 
-  const registryTemplateIds = new Set(fromRegistry.map((c) => c.templateId).filter(Boolean) as string[]);
+  const registryTemplateIds = new Set(
+    fromRegistry.map((c) => c.templateId).filter(Boolean) as string[],
+  );
 
   const fromTemplates = CHAIN_TEMPLATES.filter(
     (t) => t.agents.includes(stem) && !registryTemplateIds.has(t.id),
@@ -56,12 +66,14 @@ export function buildAgentChainCatalogMarkdown(
   const agentLabel = agentDisplayNameForStem(agentStem, agents) || agentStem;
   const lines = entries.slice(0, 12).map((c, i) => {
     const tag = c.official ? "官方" : "自定义";
-    return `${i + 1}. ${c.name}（${tag} · ${c.stepCount} 步）\n   调用：/chain ${c.id.replace(/^official-/, "")} 或 /chain run ${c.id.replace(/^official-/, "")}`;
+    const mode = c.dispatchMode === "auto" ? "自动分发" : `${c.stepCount} 步`;
+    return `${i + 1}. ${c.name}（${tag} · ${mode}）\n   调用：/chain ${c.id.replace(/^official-/, "")} 或 /chain run ${c.id.replace(/^official-/, "")} [任务内容]`;
   });
 
   return (
     `【${agentLabel} · 可调用任务链】\n` +
-    `以下任务链含本 Agent 步骤；用户发送 /chain list 可列出，/chain run <名称或 id> 可后台执行。\n` +
+    `以下任务链含本 Agent 步骤；用户发送 /chain list 可列出，/chain run <名称或 id> [任务内容] 可后台执行。\n` +
+    `「任务内容」会填入该链声明的运行输入（单字段链直接生效；多字段链请在任务链页填写）。\n` +
     `Agent 也可在回复中引导用户使用上述命令。\n\n` +
     lines.join("\n")
   );
@@ -93,7 +105,10 @@ export function resolveChainQuery(
   );
 }
 
-export function formatChainListForAgent(agentStem: string, savedItems: SavedChainSummary[]): string {
+export function formatChainListForAgent(
+  agentStem: string,
+  savedItems: SavedChainSummary[],
+): string {
   const entries = chainsForAgent(agentStem, savedItems);
   if (!entries.length) {
     return `当前 Agent（${agentStem}）暂无可调用的任务链。请先在「任务链」页确认官方已同步。`;
@@ -101,12 +116,12 @@ export function formatChainListForAgent(agentStem: string, savedItems: SavedChai
   return (
     `【可调用任务链 · ${agentStem}】\n` +
     entries
-      .map(
-        (c, i) =>
-          `${i + 1}. ${c.name} · ${c.stepCount} 步 · id=${c.templateId || c.id}\n   执行：/chain run ${c.templateId || c.id.replace(/^official-/, "")}`,
-      )
+      .map((c, i) => {
+        const mode = c.dispatchMode === "auto" ? "自动分发" : `${c.stepCount} 步`;
+        return `${i + 1}. ${c.name} · ${mode} · id=${c.templateId || c.id}\n   执行：/chain run ${c.templateId || c.id.replace(/^official-/, "")}`;
+      })
       .join("\n") +
-    `\n\n用法：/chain list · /chain run <名称或 id>`
+    `\n\n用法：/chain list · /chain run <名称或 id> [任务内容]（运行输入在任务链页的「运行输入」中声明）`
   );
 }
 

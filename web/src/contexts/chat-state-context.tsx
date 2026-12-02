@@ -1,7 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type MutableRefObject } from "react";
+import type { Msg } from "@/lib/chat-send-helpers";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type MutableRefObject,
+} from "react";
+
+import { ChatStateContext } from "@/contexts/use-chat-state";
 
 // ---- Types (shared between ChatPage and GlobalChatPanel) ----
-
 export type DiskMsg = {
   role: "user" | "assistant";
   content: string;
@@ -57,21 +66,9 @@ export type ChatSession = {
   claudeSessionId?: string | null;
 };
 
-export type Msg = {
-  role: "user" | "assistant";
-  content: string;
-  ts?: number;
-  name?: string;
-  requestError?: boolean;
-  requestErrorDetail?: string;
-  historyIndex?: number;
-  agentTurn?: DiskMsg["agentTurn"];
-  suppressFileEdits?: boolean;
-  localChannel?: DiskMsg["localChannel"];
-};
+export type { Msg } from "@/lib/chat-send-helpers";
 
 // ---- Context ----
-
 export type ChatStateValue = {
   sessions: ChatSession[];
   activeId: string;
@@ -118,14 +115,6 @@ export type ChatStateValue = {
   syncOpenTabIds: (ids: string[]) => void;
 };
 
-const ChatStateContext = createContext<ChatStateValue | null>(null);
-
-export function useChatState(): ChatStateValue {
-  const ctx = useContext(ChatStateContext);
-  if (!ctx) throw new Error("useChatState must be used within ChatStateProvider");
-  return ctx;
-}
-
 export function ChatStateProvider({ children }: { children: ReactNode }) {
   // ---- State that persists across route changes ----
   const [sessions, setSessions] = useState<ChatSession[]>([]);
@@ -150,13 +139,23 @@ export function ChatStateProvider({ children }: { children: ReactNode }) {
   const [perSessionMessages, setPerSessionMessages] = useState<Record<string, Msg[]>>({});
   const perSessionMessagesRef = useRef<Record<string, Msg[]>>({});
   // Keep ref in sync with state
-  useEffect(() => { perSessionMessagesRef.current = perSessionMessages; }, [perSessionMessages]);
+  useEffect(() => {
+    perSessionMessagesRef.current = perSessionMessages;
+  }, [perSessionMessages]);
 
   // Keep refs in sync with state
-  useEffect(() => { activeIdRef.current = activeId; }, [activeId]);
-  useEffect(() => { sessionsRef.current = sessions; }, [sessions]);
-  useEffect(() => { messagesRef.current = messages; }, [messages]);
-  useEffect(() => { sendingSessionsRef.current = sendingSessions; }, [sendingSessions]);
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+  useEffect(() => {
+    sessionsRef.current = sessions;
+  }, [sessions]);
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+  useEffect(() => {
+    sendingSessionsRef.current = sendingSessions;
+  }, [sendingSessions]);
 
   const syncSessionMessages = useCallback((sessionId: string, msgs: Msg[]) => {
     setPerSessionMessages((prev) => {
@@ -167,14 +166,25 @@ export function ChatStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value: ChatStateValue = {
-    sessions, activeId, messages, sendingSessions,
-    globalModel, activeStreamRequestId, sending, chainRunning,
+    sessions,
+    activeId,
+    messages,
+    sendingSessions,
+    globalModel,
+    activeStreamRequestId,
+    sending,
+    chainRunning,
     isChatPageMounted,
     explicitEmptySessionId,
     openTabIds,
-    sessionsRef, activeIdRef, messagesRef, sendingSessionsRef,
-    activeRequestIdsRef, streamContextRef,
-    perSessionMessages, perSessionMessagesRef,
+    sessionsRef,
+    activeIdRef,
+    messagesRef,
+    sendingSessionsRef,
+    activeRequestIdsRef,
+    streamContextRef,
+    perSessionMessages,
+    perSessionMessagesRef,
     syncSessions: setSessions,
     syncActiveId: setActiveId,
     syncMessages: setMessages,
@@ -189,9 +199,5 @@ export function ChatStateProvider({ children }: { children: ReactNode }) {
     syncOpenTabIds: setOpenTabIds,
   };
 
-  return (
-    <ChatStateContext.Provider value={value}>
-      {children}
-    </ChatStateContext.Provider>
-  );
+  return <ChatStateContext.Provider value={value}>{children}</ChatStateContext.Provider>;
 }

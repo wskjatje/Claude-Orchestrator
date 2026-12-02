@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from "react";
-
+import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import type { TerminalSelectionPayload } from "@/lib/terminal-selection-meta";
 import type { DomElementPayload } from "@/lib/dom-element-meta";
+
+import { WorkbenchComposerBridgeContext } from "@/contexts/use-workbench-composer-bridge";
 
 type ComposerHandlers = {
   insertTerminalSelection: (payload: TerminalSelectionPayload) => void;
@@ -11,14 +12,12 @@ type ComposerHandlers = {
   prefillComposer?: (text: string) => void;
 };
 
-type WorkbenchComposerBridgeValue = {
+export type WorkbenchComposerBridgeValue = {
   registerComposerHandlers: (handlers: ComposerHandlers) => () => void;
   addTerminalSelectionToChat: (payload: TerminalSelectionPayload) => void;
   addDomElementToChat: (payload: DomElementPayload) => void;
   prefillComposer: (text: string) => void;
 };
-
-const WorkbenchComposerBridgeContext = createContext<WorkbenchComposerBridgeValue | null>(null);
 
 export function WorkbenchComposerBridgeProvider({ children }: { children: ReactNode }) {
   const handlersRef = useRef<ComposerHandlers | null>(null);
@@ -57,12 +56,7 @@ export function WorkbenchComposerBridgeProvider({ children }: { children: ReactN
       addDomElementToChat,
       prefillComposer,
     }),
-    [
-      registerComposerHandlers,
-      addTerminalSelectionToChat,
-      addDomElementToChat,
-      prefillComposer,
-    ],
+    [registerComposerHandlers, addTerminalSelectionToChat, addDomElementToChat, prefillComposer],
   );
 
   return (
@@ -70,18 +64,4 @@ export function WorkbenchComposerBridgeProvider({ children }: { children: ReactN
       {children}
     </WorkbenchComposerBridgeContext.Provider>
   );
-}
-
-export function useWorkbenchComposerBridge() {
-  const ctx = useContext(WorkbenchComposerBridgeContext);
-  if (!ctx) {
-    throw new Error(
-      "useWorkbenchComposerBridge must be used within WorkbenchComposerBridgeProvider",
-    );
-  }
-  return ctx;
-}
-
-export function useWorkbenchComposerBridgeOptional() {
-  return useContext(WorkbenchComposerBridgeContext);
 }

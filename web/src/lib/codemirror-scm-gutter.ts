@@ -1,12 +1,7 @@
 /**
  * CodeMirror SCM gutter：按 git diff 在行号旁标绿（增）/蓝（改）。
  */
-import {
-  type Extension,
-  RangeSetBuilder,
-  StateEffect,
-  StateField,
-} from "@codemirror/state";
+import { type Extension, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { EditorView, GutterMarker, gutter } from "@codemirror/view";
 import { getDesktop } from "@/lib/desktop-api";
 
@@ -23,8 +18,7 @@ class ScmMarker extends GutterMarker {
   }
   toDOM() {
     const el = document.createElement("div");
-    el.className =
-      this.kind === "add" ? "cm-scm-gutter-add" : "cm-scm-gutter-mod";
+    el.className = this.kind === "add" ? "cm-scm-gutter-add" : "cm-scm-gutter-mod";
     el.title = this.kind === "add" ? "新增行" : "修改行";
     return el;
   }
@@ -44,18 +38,13 @@ const scmLinesField = StateField.define<Map<number, ScmLineKind>>({
 });
 
 /** 从 unified diff 解析「新文件侧」变更行号 */
-export function parseScmChangedLines(
-  diffText: string,
-  relPath: string,
-): Map<number, ScmLineKind> {
+export function parseScmChangedLines(diffText: string, relPath: string): Map<number, ScmLineKind> {
   const out = new Map<number, ScmLineKind>();
   const norm = relPath.replace(/\\/g, "/").replace(/^\.\//, "");
   const base = norm.split("/").pop() || norm;
   const chunks = String(diffText || "").split(/(?=^diff --git )/m);
   for (const body of chunks) {
-    const m =
-      body.match(/^diff --git a\/(.+?) b\/(.+)$/m) ||
-      body.match(/^\+\+\+ b\/(.+)$/m);
+    const m = body.match(/^diff --git a\/(.+?) b\/(.+)$/m) || body.match(/^\+\+\+ b\/(.+)$/m);
     const path = String(m?.[2] || m?.[1] || "")
       .replace(/\\/g, "/")
       .trim();

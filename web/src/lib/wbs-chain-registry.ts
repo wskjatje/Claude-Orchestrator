@@ -66,18 +66,13 @@ export function buildWbsMarkdownFromChainState(
   return lines.join("\n");
 }
 
-function pickWbsMarkdownToWrite(
-  state: ActiveChainState,
-  markdownSource?: string,
-): string {
+function pickWbsMarkdownToWrite(state: ActiveChainState, markdownSource?: string): string {
   const src = markdownSource?.trim();
   if (src) {
     const parsed = parseActiveChainFromBubbleText(src);
     if (parsed.ok && (parsed.state.steps?.length ?? 0) > 0) {
       if (/\|.+\|/.test(src) && /工作摘要|执行\s*agent|task\s*summary/i.test(src)) {
-        return src.includes("# WBS")
-          ? src
-          : `# WBS 任务分解\n\n${src.trim()}\n`;
+        return src.includes("# WBS") ? src : `# WBS 任务分解\n\n${src.trim()}\n`;
       }
     }
   }
@@ -94,8 +89,7 @@ export async function registerParsedChainInList(
     resetProgress?: boolean;
   },
 ): Promise<
-  | { ok: true; chainId: string; chainName: string; stepCount: number }
-  | { ok: false; error: string }
+  { ok: true; chainId: string; chainName: string; stepCount: number } | { ok: false; error: string }
 > {
   if (!api.orchestrationCreateChain || !api.orchestrationActivateChain) {
     return { ok: false, error: MSG_API_NOT_READY };
@@ -114,8 +108,7 @@ export async function registerParsedChainInList(
 
   const wbsPath = opts.wbsPath?.trim() || DEFAULT_WBS_REL_PATH;
   const chainName = opts.name?.trim() || wbsChainNameFromPath(wbsPath);
-  const description =
-    opts.description?.trim() || `WBS 来源：${wbsPath} · ${steps.length} 步`;
+  const description = opts.description?.trim() || `WBS 来源：${wbsPath} · ${steps.length} 步`;
 
   const listR = await api.orchestrationListChains?.();
   const items = listR?.ok ? (listR.items ?? []) : [];
@@ -252,7 +245,14 @@ export function parseWbsChainIntent(raw: string): WbsChainIntent {
       rest === "开工" ||
       rest === "执行链" ||
       /^(执行|开工|跑)/.test(rest);
-    if (!rest || rest === "同步" || rest === "sync" || rest === "链" || rest === "chain" || autoRun) {
+    if (
+      !rest ||
+      rest === "同步" ||
+      rest === "sync" ||
+      rest === "链" ||
+      rest === "chain" ||
+      autoRun
+    ) {
       return { matched: true, action: "sync-from-workspace", autoRun };
     }
     return { matched: false };
@@ -303,16 +303,18 @@ export function parseWbsChatCommand(raw: string): WbsChatCommand {
   return { matched: true, action: "sync" };
 }
 
-export function formatWbsChainSyncAssistantReply(result: WbsChainSyncResult & { ok: true }): string {
+export function formatWbsChainSyncAssistantReply(
+  result: WbsChainSyncResult & { ok: true },
+): string {
   const lines = [
     `已根据工作区 **${result.pickedPath}** 生成项目任务链 **「${result.chainName}」**（共 ${result.stepCount} 步）。`,
     "",
     "- 可在侧栏 **任务链** 列表查看与编辑（搜索 **WBS** 或筛选 **自定义**）",
     result.autoRun
-      ? "- 已在后台 **开始执行**；切换页签不会中断"
-      : "- 底部显示 **工作流：待执行** 时，到任务链页点 **执行** 即可开跑",
+      ? "- 已生成执行计划草稿；请到 **任务链** 页核对任务与能力范围并逐条确认后再执行"
+      : "- 底部显示 **工作流：待执行** 时，到任务链页点 **执行** 即可生成计划并确认",
     "",
-    "快捷命令：`/任务链` 仅生成 · `/任务链 执行` 或 `/wbs 同步` 生成并执行",
+    "快捷命令：`/任务链` 仅生成 · `/任务链 执行` 或 `/wbs 同步` 生成计划并打开确认",
   ];
   return lines.join("\n");
 }
