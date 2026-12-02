@@ -285,7 +285,7 @@ function focusElectronOnMac() {
         'osascript',
         [
           '-e',
-          'tell application "System Events" to set frontmost of first process whose name is "Electron" or name is "知构工作台" or name is "Claude Orchestrator" to true',
+          'tell application "System Events" to set frontmost of first process whose name is "Electron" or name is "DPKGS Workbench" or name is "Claude Orchestrator" to true',
         ],
         { stdio: 'ignore' },
       )
@@ -373,7 +373,7 @@ if (process.env.CLAUDE_ORCHESTRATOR_SKIP_ELECTRON === '1') {
     process.exit(1)
   }
 
-  console.log('[dev] 打开知构工作台窗口…')
+  console.log('[dev] 打开 DPKGS Workbench 窗口…')
   focusElectronOnMac()
 
   const electron = run(electronBin, ['.'], { cwd: DESKTOP_DIR })

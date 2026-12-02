@@ -1,5 +1,5 @@
 {
-  "productName": "知构工作台",
+  "productName": "DPKGS Workbench",
   "tagline": "在工作区阅读、编辑和运行项目，管理对话与任务链。",
   "stack": "React 19 · TanStack Router · Vite · Tailwind · shadcn/ui · react-resizable-panels · Electron",
   "uiOverview": [

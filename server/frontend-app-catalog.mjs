@@ -55,11 +55,11 @@ function formatAppBlock(app, { indentFeatures = true } = {}) {
 /** Git 提交正文：当前项目已实现的前端内容说明 */
 export function buildFrontendAppsCommitSection(catalog = loadFrontendAppCatalog()) {
   if (!catalog?.groups?.length) {
-    return '## 知构工作台 · 前端实现说明\n\n（应用目录未配置）'
+    return '## DPKGS Workbench · 前端实现说明\n\n（应用目录未配置）'
   }
 
   const lines = [
-    `## ${catalog.productName || '知构工作台'} · 前端实现说明`,
+    `## ${catalog.productName || 'DPKGS Workbench'} · 前端实现说明`,
     '',
     String(catalog.tagline || '').trim(),
     '',
@@ -98,7 +98,7 @@ export function exportFrontendAppsDoc(catalog = loadFrontendAppCatalog(), person
   const root = personalRoot || PROJECT_ROOT
   const appsDocPath = path.join(root, 'docs/claude-orchestrator-apps.md')
 
-  const product = catalog.productName || '知构工作台'
+  const product = catalog.productName || 'DPKGS Workbench'
   const lines = [
     `# ${product} · 前端实现说明`,
     '',

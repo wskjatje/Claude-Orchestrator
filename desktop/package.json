@@ -2,9 +2,9 @@
   "name": "claude-orchestrator-desktop",
   "version": "0.4.2",
   "private": true,
-  "productName": "知构工作台",
-  "description": "知构工作台桌面版",
-  "author": "知构工作台",
+  "productName": "DPKGS Workbench",
+  "description": "DPKGS Workbench 桌面版",
+  "author": "DPKGS Workbench",
   "repository": {
     "type": "git",
     "url": "https://github.com/wskjatje/Claude-Orchestrator.git"
@@ -23,8 +23,8 @@
   },
   "build": {
     "appId": "com.claude.orchestrator",
-    "productName": "知构工作台",
-    "copyright": "Copyright © 知构工作台",
+    "productName": "DPKGS Workbench",
+    "copyright": "Copyright © DPKGS Workbench",
     "directories": {
       "output": "release",
       "buildResources": "assets"

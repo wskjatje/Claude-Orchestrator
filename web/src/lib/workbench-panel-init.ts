@@ -1,6 +1,7 @@
 import { installDebugConsoleCapture } from "@/lib/workbench-debug-log";
 import { appendOutput } from "@/lib/workbench-output-log";
 import { initKnownPorts } from "@/lib/workbench-ports-registry";
+import { APP_NAME } from "@/lib/ui-copy";
 
 let initialized = false;
 
@@ -54,5 +55,5 @@ export function initWorkbenchBottomPanels() {
   initialized = true;
   initKnownPorts();
   installDebugConsoleCapture();
-  appendOutput("workbench", "知构工作台已就绪");
+  appendOutput("workbench", `${APP_NAME} 已就绪`);
 }

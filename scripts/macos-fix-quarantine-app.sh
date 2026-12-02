@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 清除 macOS 隔离属性，修复经微信/AirDrop 传输后「已损坏，无法打开」。
 set -euo pipefail
-APP="${1:-/Applications/知构工作台.app}"
+APP="${1:-/Applications/DPKGS Workbench.app}"
 if [[ ! -d "$APP" ]]; then
   echo "找不到应用: $APP"
-  echo "用法: $0 [/Applications/知构工作台.app]"
+  echo "用法: $0 [/Applications/DPKGS Workbench.app]"
   exit 1
 fi
 xattr -cr "$APP"

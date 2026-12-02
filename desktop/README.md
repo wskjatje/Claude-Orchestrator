@@ -1,4 +1,4 @@
-# 知构工作台桌面版
+# DPKGS Workbench 桌面版
 
 Electron 客户端：独立窗口运行 Web UI，注入完整 `window.desktop` API。
 
@@ -13,7 +13,7 @@ npm run desktop:pack     # 构建 .dmg / .app
 
 产物位于 `desktop/release/`：
 
-- **macOS**：退出旧版后，打开 `.dmg`，将「知构工作台」拖入「应用程序」
+- **macOS**：退出旧版后，打开 `.dmg`，将「DPKGS Workbench」拖入「应用程序」
 - 之后从启动台或 Dock 直接打开，**无需**再运行 `npm run desktop`
 
 打包版会自动启动本机 Bridge（:18789 / :18790）与内置 Web UI（:5188）。  
@@ -28,7 +28,7 @@ npm run desktop:pack     # 构建 .dmg / .app
 在**安装应用的 Mac** 上执行（路径按实际修改）：
 
 ```bash
-xattr -cr "/Applications/知构工作台.app"
+xattr -cr "/Applications/DPKGS Workbench.app"
 ```
 
 或在仓库根目录：
@@ -37,7 +37,7 @@ xattr -cr "/Applications/知构工作台.app"
 bash scripts/macos-fix-quarantine-app.sh
 ```
 
-若仍被拦截：**右键**「知构工作台」→ **打开** → 确认一次。
+若仍被拦截：**右键**「DPKGS Workbench」→ **打开** → 确认一次。
 重新打包请在本机执行 `npm run desktop:pack`（会自动 ad-hoc 签名并清除 release 目录隔离属性）。
 
 ## 方式二：开发模式（改代码时用）

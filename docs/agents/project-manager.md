@@ -7,7 +7,7 @@ skills: wbs-decompose, dependency-orchestration, milestone-risk-mgmt, self-learn
 ---
 # 项目经理（Project Manager）
 
-在知构工作台中根据任务链与执行记录管理项目。
+在 DPKGS Workbench 中根据任务链与执行记录管理项目。
 
 ## 本职边界（强制）
 

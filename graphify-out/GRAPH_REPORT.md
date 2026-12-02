@@ -1,22 +1,22 @@
 # Graph Report - claudecode  (2026-12-02)
 
 ## Corpus Check
-- 1013 files · ~658,970 words
+- 1013 files · ~659,043 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 22 file(s) not represented in the graph (top: (none) 11, .toml 3, .css 3)
 
 ## Summary
-- 7626 nodes · 17952 edges · 436 communities (230 shown, 206 thin omitted)
+- 7588 nodes · 18034 edges · 435 communities (228 shown, 207 thin omitted)
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 389 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e0b89ee4`
+- Built from commit: `523bd2e1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- 知构工作台变更记录
+- DPKGS Workbench 变更记录
 - check-context-compact.mjs
 - context-budget.mjs
 - host-agent-loop.mjs
@@ -30,16 +30,16 @@
 - cloud-providers.cjs
 - chat-composer-shell.tsx
 - web/package.json
-- overview.tsx
+- getDesktop
 - check-shared-parity.mjs
 - json
-- workbench-browser-frame.ts
+- chat-assistant-content.tsx
 - security_reminder_hook.py
 - project-preview.cjs
 - handle_push_sweep_posttooluse
 - claude-mcp-config.mjs
 - store.mjs
-- chat-assistant-content.tsx
+- parse-chat-file-edits.ts
 - workspace-checkpoint.cjs
 - parse-active-chain.ts
 - cad-bridge.cjs
@@ -47,7 +47,7 @@
 - assistant-reply.ts
 - workbench-workspace-context.tsx
 - check-host-parity.mjs
-- chat-enabled-model-picker.tsx
+- workbench-applied-diff-review.tsx
 - chains.tsx
 - workbench-main-layout.tsx
 - workspace-external-lsp.mjs
@@ -57,10 +57,10 @@
 - workbench-bottom-panel.tsx
 - index.mjs
 - workbench-git-sync.mjs
-- use-mcp-health-summary.ts
+- ref_types_desktop
 - session-compact.mjs
 - workbench-chat-composer.tsx
-- check-chain-run-inputs.mjs
+- ref_node_module
 - check-agent-adapters.mjs
 - check-turn-policy.mjs
 - chain-capabilities.mjs
@@ -96,12 +96,12 @@
 - workspace-graph-labels.mjs
 - ensure-graphify.mjs
 - workbench-side-tab.ts
-- chain-plan-confirm-dialog.tsx
+- project-logs.cjs
 - gsap.utils
 - agent-skills-github.mjs
 - browser-tab-inspector.tsx
 - seti-file-icon.tsx
-- ref_types_desktop
+- workbench-interaction-mode.ts
 - code-index.mjs
 - agent-skill-catalog.ts
 - claude-stream-parse.mjs
@@ -109,13 +109,13 @@
 - comms.tsx
 - run-dev.mjs
 - DropdownMenuContent
-- workspace-lint.mjs
-- model-capability-cache.ts
+- toast-workspace-write.ts
+- chat-session-workspace.ts
 - chain-step-read-inject.cjs
-- codemirror-lang.ts
+- workbench-status-bar.tsx
 - orchestrationChainLoop
 - cloud-direct.cjs
-- context-usage.ts
+- chat-image-attach.ts
 - sonner
 - use-chat-send.ts
 - model-catalog.ts
@@ -129,7 +129,7 @@
 - mcp-npx/package.json
 - eval-agent-suite.mjs
 - chat-images.cjs
-- workbench-applied-diff-review.tsx
+- workbench-code-editor.tsx
 - compilerOptions
 - check-extension-closure.mjs
 - codemirror-workbench.tsx
@@ -139,21 +139,21 @@
 - turn-policy.ts
 - workspace-run-command.mjs
 - devDependencies
-- codemirror-scm-gutter.ts
+- workspace-write-checkpoint.ts
 - composer-session-chip.tsx
 - GSAP ScrollTrigger
 - agentic_review
-- main.mjs
+- embedded-browser.mjs
 - agent-daily-reports.cjs
 - cn
 - chat-message-bubble.tsx
 - check-incomplete-reply.mjs
 - plan.md
 - .mcp.json
-- chat-markdown.tsx
+- class-variance-authority
 - chatOnce
 - check-ui-playwright.mjs
-- collectCloudModelPool
+- normalize-claude-skills.mjs
 - desktop/bridge-constants.mjs
 - codemirror-ghost-text.ts
 - GSAP AI Skills
@@ -165,24 +165,24 @@
 - resync-official-chains.js
 - desktop/preload.cjs
 - package.json
-- check-desktop-auto-update.mjs
+- 双模型执行内核 · 执行清单（定稿 v1.0）
 - mcp-health-persist.mjs
 - context-parts.ts
-- 知构工作台桌面版
+- DPKGS Workbench 桌面版
 - GSAP with Vue, Svelte, and Other Frameworks
 - GSAP with React
 - smoke-packaged-app.mjs
 - sweep.ts
 - agents.tsx
 - BridgeClient
-- trim-agent-teaching-content.cjs
+- session-summarize.ts
 - GSAP Performance
 - GSAP Timeline
 - check-explicit-agent-cancel.mjs
 - chart.tsx
 - check-workspace-write-yaml.mjs
 - rebuild-native-for-electron.mjs
-- model-tool-adapters.cjs
+- chat-file-edit-card.tsx
 - run-chain-from-chat.ts
 - mcp-tool-catalog.mjs
 - scripts
@@ -192,8 +192,8 @@
 - check-general-agent-route.mjs
 - translate-agent-descriptions-zh.mjs
 - BrowserTabContent
-- hostResultPresentation
-- editor-file-kind.ts
+- ref_node_crypto
+- finder-dialog.tsx
 - verify-packaged-native.mjs
 - check-stream-parsers.mjs
 - vite.config.ts
@@ -202,10 +202,10 @@
 - .claude-plugin/marketplace.json
 - codemirror-ide-extensions.ts
 - workbench-terminal-run-bridge.ts
-- install-embedded-browser-bridge.ts
+- agent-skill-presets.mjs
 - openapi-view.mjs
 - project-preview.ts
-- buildClaudeCodeBundleMarkdown
+- error-boundary.tsx
 - chain-templates.ts
 - gsap-skills/.claude-plugin/marketplace.json
 - auto-close-duplicates.ts
@@ -213,12 +213,14 @@
 - scheduler.mjs
 - test-hook.sh
 - reply-language.mjs
-- listWorkspaceMarkdownFiles
+- use-workbench-terminal-bridge.ts
 - Guidance for AI Agents Working in This Repo
 - Guidance for AI Agents Working in This Repo
 - backfill-duplicate-comments.ts
 - 本仓库 · Codex 约定
 - 本仓库 · Claude Code 约定
+- repository-map.mjs
+- rejected-workspace-writes.ts
 - packaged-ui-server.mjs
 - gh.sh
 - switch-to-yunmeng.sh
@@ -230,7 +232,7 @@
 - source-command-dedupe
 - commit-push-pr.md
 - graphify
-- project-graph-layout.ts
+- workspace-graph-preview.tsx
 - hook-linter.sh
 - parse-frontmatter.sh
 - sg-python.sh
@@ -419,64 +421,61 @@
 - STICKY_SHOW_GAP
 - check-host-edit-fallback.mjs
 - embedded-browser-preload.cjs
-- sanitizeDirectChatReply
+- launch-desktop-browser.ts
 - binary-file-viewer.tsx
 - chat-assistant-parse.ts
-- agent-skill-routing.ts
 - env-deploy.mjs
-- codemirror-editor-theme.ts
 - context-tool-results.mjs
-- chain-execution-view.ts
+- use-orchestration-execution.tsx
 - browser-navigation-shim.mjs
 - project-rules.ts
 - check-agent-guardrails.mjs
-- __root.tsx
 - build
 
 ## God Nodes (most connected - your core abstractions)
 1. `cn()` - 458 edges
 2. `react` - 169 edges
 3. `getDesktop()` - 146 edges
-4. `useChatSend()` - 118 edges
+4. `useChatSend()` - 124 edges
 5. `ChatPage()` - 108 edges
 6. `lucide-react` - 99 edges
 7. `scripts` - 97 edges
-8. `runHostAgentLoop()` - 68 edges
-9. `ChatComposerShell()` - 53 edges
-10. `loadWorkspace()` - 51 edges
+8. `createHandlers()` - 81 edges
+9. `runHostAgentLoop()` - 70 edges
+10. `ChatComposerShell()` - 54 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `阶段 A · 打通（约 8–9 人日）` --references--> `chatOnce()`  [INFERRED]
   .workbuddy/reports/2026-11-10/执行清单.md → server/host-agent-loop.mjs
-- `使用` --references--> `version()`  [INFERRED]
-  eval/README.md → web/src/lib/workspace-file-mutations.test.mjs
 - `阶段 A · 打通（约 8–9 人日）` --references--> `resolveModelCapabilities()`  [INFERRED]
   .workbuddy/reports/2026-11-10/执行清单.md → server/model-capabilities.mjs
 - `📐 阶段 6 — 真实 Claude CLI 对接架构(本轮全部交付)` --references--> `useBridge()`  [INFERRED]
   web/.lovable/plan.md → web/src/hooks/use-bridge.tsx
-- `appendTaskStatus()` --indirect_call--> `text()`  [INFERRED]
-  web/src/hooks/use-chat-send.ts → server/task-progress.mjs
+- `使用` --references--> `version()`  [INFERRED]
+  eval/README.md → web/src/lib/workspace-file-mutations.test.mjs
+- `runHostAgentLoop()` --calls--> `validateToolArguments()`  [EXTRACTED]
+  server/host-agent-loop.mjs → shared/tool-call-protocol.cjs
 
 ## Import Cycles
 - None detected.
 
-## Communities (436 total, 206 thin omitted)
+## Communities (435 total, 207 thin omitted)
 
 ### Community 1 - "check-context-compact.mjs"
 Cohesion: 0.05
 Nodes (32): activeUser, askBudget, askSlim, beforeLoopChars, big, cleared, cloudTh, dialogue (+24 more)
 
 ### Community 2 - "context-budget.mjs"
-Cohesion: 0.08
-Nodes (27): COMPACT_SMALL_WINDOW_TOKENS, COMPACT_TRIGGER_RATIO, COMPACT_TRIGGER_RATIO_SMALL, CONTEXT_SUMMARIZE_HINT_CLEAR_RATIO, CONTEXT_SUMMARIZE_HINT_RATIO, DEFAULT_CLOUD_CONTEXT_TOKENS, DEFAULT_REQUEST_TIMEOUT_MS, HOST_MAX_TURNS (+19 more)
+Cohesion: 0.07
+Nodes (33): COMPACT_MIN_DIALOGUE_MESSAGES, COMPACT_SMALL_WINDOW_TOKENS, COMPACT_TRIGGER_RATIO, COMPACT_TRIGGER_RATIO_SMALL, CONTEXT_SUMMARIZE_HINT_CLEAR_RATIO, CONTEXT_SUMMARIZE_HINT_RATIO, DEFAULT_CLOUD_CONTEXT_TOKENS, DEFAULT_LOCAL_CONTEXT_TOKENS (+25 more)
 
 ### Community 3 - "host-agent-loop.mjs"
-Cohesion: 0.04
-Nodes (85): applyUnifiedPatch(), activeHost, activeWorkspaceWrites, agentTraceToolLabel(), { applyUnifiedPatch }, ASK_BLOCKED_TOOLS, buildCompactAgentSummary(), buildHostAgentDisplayContent() (+77 more)
+Cohesion: 0.05
+Nodes (84): supportsDirectApi(), applyUnifiedPatch(), activeHost, activeWorkspaceWrites, agentTraceToolLabel(), { applyUnifiedPatch }, ASK_BLOCKED_TOOLS, buildCompactAgentSummary() (+76 more)
 
 ### Community 4 - "index.tsx"
 Cohesion: 0.04
-Nodes (99): GithubDialog(), ChatPanelToolbar(), AgentEntry, deriveAgentList(), ParallelDispatchConfig, ParallelDispatchDialog(), stemToLabel(), ToolbarBtn() (+91 more)
+Nodes (100): GithubDialog(), ChatPanelToolbar(), PendingTerminalSnippet, AgentEntry, deriveAgentList(), ParallelDispatchConfig, ParallelDispatchDialog(), stemToLabel() (+92 more)
 
 ### Community 5 - "scripts"
 Cohesion: 0.02
@@ -503,20 +502,20 @@ Cohesion: 0.05
 Nodes (35): debug_log(), _config_paths(), _glob_match(), guidance_block(), _has_redos_structure(), load_for_session(), _load_guidance(), _load_user_patterns() (+27 more)
 
 ### Community 11 - "cloud-providers.cjs"
-Cohesion: 0.12
-Nodes (29): preflightAnthropicEndpoint(), buildProviderEnv(), buildTokenPricingFromProviders(), defaultStore(), deleteProvider(), isCcSwitchImportedProvider(), isLegacyImportedProvider(), isUserManagedProvider() (+21 more)
+Cohesion: 0.11
+Nodes (31): preflightAnthropicEndpoint(), buildProviderEnv(), buildTokenPricingFromProviders(), defaultStore(), deleteProvider(), filterProvidersForSettings(), isCcSwitchImportedProvider(), isLegacyImportedProvider() (+23 more)
 
 ### Community 12 - "chat-composer-shell.tsx"
-Cohesion: 0.10
-Nodes (37): CodeIndexChip(), ChatComposerShell(), ComposerContextUsageRing(), ComposerContextUsageRingProps, ComposerDomAttachments(), ComposerFileAttachments(), DropdownMenuLabel, bump() (+29 more)
+Cohesion: 0.06
+Nodes (62): CodeIndexChip(), ChatComposerShell(), ChatModelSelector(), ComposerDomAttachments(), ComposerFileAttachments(), PendingFileEntry, ComposerOrchHint(), OrchMode (+54 more)
 
 ### Community 13 - "web/package.json"
-Cohesion: 0.05
-Nodes (40): @cloudflare/vite-plugin, clsx, date-fns, eslint, eslint-config-prettier, @eslint/js, eslint-plugin-react-hooks, eslint-plugin-react-refresh (+32 more)
+Cohesion: 0.04
+Nodes (68): @cloudflare/vite-plugin, clsx, cmdk, @codemirror/autocomplete, @codemirror/lang-css, @codemirror/lang-html, @codemirror/lang-javascript, @codemirror/lang-json (+60 more)
 
-### Community 14 - "overview.tsx"
-Cohesion: 0.13
-Nodes (26): OverviewTodayKpis(), OverviewTodayKpisProps, TodayKpiItem, OverviewKpiCard(), OverviewSection(), OverviewSegmented(), OverviewStatLine(), OverviewToolbar() (+18 more)
+### Community 14 - "getDesktop"
+Cohesion: 0.05
+Nodes (77): AppLogo(), applicationNav, AppShell(), groups, NavGroup, NavItem, operationsNav, PageHeader() (+69 more)
 
 ### Community 15 - "check-shared-parity.mjs"
 Cohesion: 0.05
@@ -526,9 +525,9 @@ Nodes (33): bridgeTs, budgetSrc, cadBridge, catMod, chain, claudePrompt, cloudDi
 Cohesion: 0.07
 Nodes (11): Condition, extract_frontmatter(), load_rule_file(), load_rules(), Rule, compile_regex(), RuleEngine, main() (+3 more)
 
-### Community 17 - "workbench-browser-frame.ts"
-Cohesion: 0.13
-Nodes (24): EmptyEditorState(), WorkbenchCenterEditor(), BrowserInspectorContext, BrowserInspectorContextValue, BrowserInspectorProvider(), syncNativePicker(), BrowserInspectorState, defaultState (+16 more)
+### Community 17 - "chat-assistant-content.tsx"
+Cohesion: 0.12
+Nodes (32): AgentTodoProgress(), dedupeToolItems(), DockAssistantContent(), DockTerminalOutputBlock(), groupAgentTurnUnits(), RenderUnit, sanitizeThoughtForUnit(), SavedAgentProposal() (+24 more)
 
 ### Community 18 - "security_reminder_hook.py"
 Cohesion: 0.06
@@ -544,18 +543,15 @@ Nodes (26): consume_stop_state(), restore_unreviewed_stop_state(), parse_diff_in
 
 ### Community 21 - "claude-mcp-config.mjs"
 Cohesion: 0.08
-Nodes (55): buildMcpServerConfig(), bundledExternalAppsMcpServerPath(), bundledFetchMcpServerPath(), bundledMcpPresetCommandLines(), bundledOfficialMcpBinPath(), bundledSanshengliubuMcpServerPath(), bundledSqliteDemoDbPath(), bundledSqliteMcpServerPath() (+47 more)
+Nodes (58): resolveClaudePath(), runClaudeDoctor(), buildMcpServerConfig(), bundledExternalAppsMcpServerPath(), bundledFetchMcpServerPath(), bundledMcpPresetCommandLines(), bundledOfficialMcpBinPath(), bundledSanshengliubuMcpServerPath() (+50 more)
 
 ### Community 22 - "store.mjs"
 Cohesion: 0.06
-Nodes (79): id, {
-  loadWorkspaceCheckpoint,
-  restoreWorkspaceCheckpoint,
-}, require, normalizeCloudModelId(), appendBridgeAppLog(), syncSettingsAfterProviderRemoval(), appLogFilePath(), dailyReportsDir() (+71 more)
+Nodes (80): claudeCliStatus(), normalizeCloudModelId(), candidateClaudePaths(), ensureClaudeCliInstalled(), expandUser(), npmGlobalBinDirs(), require, resolveClaudeCliDetailed() (+72 more)
 
-### Community 23 - "chat-assistant-content.tsx"
-Cohesion: 0.04
-Nodes (105): AgentTodoProgress(), ChatAssistantContent(), dedupeToolItems(), DockAssistantContent(), DockTerminalOutputBlock(), enrichEditsAgainstDisk(), groupAgentTurnUnits(), hasRealPreview() (+97 more)
+### Community 23 - "parse-chat-file-edits.ts"
+Cohesion: 0.15
+Nodes (30): enrichEditsAgainstDisk(), hasRealPreview(), ChatFileEditList(), buildLineDiffPreview(), countLineStats(), dedupeEditsByPath(), dedupePreviewLines(), editFromFilePatch() (+22 more)
 
 ### Community 24 - "workspace-checkpoint.cjs"
 Cohesion: 0.08
@@ -575,52 +571,52 @@ Nodes (44): {
 
 ### Community 25 - "parse-active-chain.ts"
 Cohesion: 0.11
-Nodes (27): @radix-ui/react-context-menu, ChatMessageContextMenu(), ChatMessageContextMenuProps, copyShortcutLabel(), copyTextForMessage(), selectAllShortcutLabel(), CopyTextButton(), ExplorerOperation (+19 more)
+Nodes (23): @radix-ui/react-context-menu, react-markdown, remark-gfm, ChatMarkdownProps, ChatMarkdownVariant, extractPlainText(), MarkdownCodeBlock(), ChatMessageContextMenu() (+15 more)
 
 ### Community 26 - "cad-bridge.cjs"
-Cohesion: 0.04
-Nodes (39): activeLocalOrchestrationRequests, agentDailyReports, agentExecRegistry, AUTO_TASK_FIELD, buildChainCapabilities(), { buildCrossAgentContextMarkdown }, CAD, CHAIN_RUN_TERMINAL (+31 more)
+Cohesion: 0.05
+Nodes (52): activeLocalOrchestrationRequests, agentDailyReports, agentExecRegistry, AUTO_TASK_FIELD, { buildCrossAgentContextMarkdown }, buildDispatchPlannerPrompt(), CAD, CHAIN_RUN_TERMINAL (+44 more)
 
 ### Community 27 - "compress-agent-display.ts"
-Cohesion: 0.10
-Nodes (47): InterruptedAgentTurn, ChatMarkdown(), ChatThoughtBlock(), normalizeThoughtTitle(), sanitizeThoughtBody(), mergeLiveToolEventIntoAssistantMessages(), ToolEventDetail, formatAssistantFailure() (+39 more)
+Cohesion: 0.14
+Nodes (36): InterruptedAgentTurn, ChatAssistantContent(), streamEventsToToolItems(), mergeLiveToolEventIntoAssistantMessages(), ToolEventDetail, agentExecReportScore(), agentTraceToolLabel(), applyCursorExecFeedbackTemplate() (+28 more)
 
 ### Community 28 - "assistant-reply.ts"
-Cohesion: 0.10
-Nodes (30): autoAcceptPendingFromAssistantReply(), normPath(), collapseAcceptedWorkspaceWriteForHistory(), collapseWorkspaceWriteForHistory(), escapeRegExp(), findBalancedTripleFenceClose(), findTopLevelJsonEnd(), findWorkspaceWriteBlocks() (+22 more)
+Cohesion: 0.11
+Nodes (28): autoAcceptPendingFromAssistantReply(), normPath(), capAgentPatchText(), mergeAgentFilePatches(), normAgentPatchPath(), normalizeWritePatches(), collapseAcceptedWorkspaceWriteForHistory(), collapseWorkspaceWriteForHistory() (+20 more)
 
 ### Community 29 - "workbench-workspace-context.tsx"
-Cohesion: 0.11
-Nodes (25): ChromeBtn(), WorkbenchBrowserInspectorChrome(), useBrowserInspectorOptional(), WorkbenchWorkspaceContext, makeTabId(), revokeBlobUrl(), shortenHomeInPath(), WorkbenchWorkspaceContextValue (+17 more)
+Cohesion: 0.08
+Nodes (34): ChromeBtn(), WorkbenchBrowserInspectorChrome(), useBrowserInspectorOptional(), WorkbenchWorkspaceContext, makeTabId(), revokeBlobUrl(), shortenHomeInPath(), WorkbenchWorkspaceContextValue (+26 more)
 
 ### Community 30 - "check-host-parity.mjs"
 Cohesion: 0.07
 Nodes (26): branched, chatFiles, connectIdx, desktopKeys, electronIdx, extra, implBody, implEnd (+18 more)
 
-### Community 31 - "chat-enabled-model-picker.tsx"
-Cohesion: 0.15
-Nodes (23): AgentModelPicker(), ChatEnabledModelPicker(), ModelPickerRows(), Props, ChatModelSelector(), ModelPick, OrchMode, Props (+15 more)
+### Community 31 - "workbench-applied-diff-review.tsx"
+Cohesion: 0.17
+Nodes (20): highlightDiffLine(), highlightWithRules(), wrapClass(), CursorDiffLines(), linesFromUnifiedOrPreview(), splitDiffByFile(), WorkbenchAppliedDiffReview(), EditorWithTabs() (+12 more)
 
 ### Community 32 - "chains.tsx"
-Cohesion: 0.12
-Nodes (31): skillsUnionFromSteps(), chainCardStatus(), ChainCardStatusTone, chainCategoryLabel(), validateChainInputSchema(), AgentCandidatesPicker(), CATEGORY_FILTERS, CategoryFilter (+23 more)
+Cohesion: 0.11
+Nodes (36): RequiredMark(), chainCardStatus(), ChainCardStatusTone, chainCategoryLabel(), ChainInputValues, normalizeChainInputSchema(), pickChatTaskFieldKey(), resolveChainInputs() (+28 more)
 
 ### Community 33 - "workbench-main-layout.tsx"
-Cohesion: 0.10
-Nodes (29): react-resizable-panels, ResizableHandle(), ResizablePanelGroup(), CENTER_FALLBACK, CENTER_PANEL_IDS, WorkbenchCenterPanel(), FALLBACK_LAYOUT, PANEL_IDS (+21 more)
+Cohesion: 0.14
+Nodes (26): react-resizable-panels, ResizableHandle(), ResizablePanelGroup(), EmptyEditorState(), WorkbenchCenterEditor(), CENTER_FALLBACK, CENTER_PANEL_IDS, WorkbenchCenterPanel() (+18 more)
 
 ### Community 34 - "workspace-external-lsp.mjs"
-Cohesion: 0.13
-Nodes (41): commandExists(), defaultHint(), detectExternalLspCandidates(), detectProject(), encodeMessage(), ensureSession(), externalLspCallHierarchyAt(), externalLspCompletionsAt() (+33 more)
+Cohesion: 0.07
+Nodes (60): collectDiagnostics(), commandExists(), defaultHint(), detectExternalLspCandidates(), detectProject(), encodeMessage(), ensureSession(), externalLspCallHierarchyAt() (+52 more)
 
 ### Community 35 - "handlers.mjs"
 Cohesion: 0.04
-Nodes (99): temp, agentExecRegistry, cadBridge, {
+Nodes (99): agentExecRegistry, cadBridge, {
   classifyChainError,
   isMaxRetries,
   retryDelayMs,
   shouldRetry,
-}, cloudDirect, cloudProviders, deltaBatcher, eventSubs (+91 more)
+}, cloudDirect, cloudProviders, deltaBatcher, eventSubs, handlers (+91 more)
 
 ### Community 36 - "desktop/package.json"
 Cohesion: 0.07
@@ -632,7 +628,7 @@ Nodes (41): aggregateClaudeProjectUsage(), extractUserTitle(), listProjectJsonlF
 
 ### Community 38 - "workbench-bottom-panel.tsx"
 Cohesion: 0.06
-Nodes (54): channelLabel(), copyProblemsList(), DebugConsoleView(), DEFAULT_SEVERITY_FILTER, filterVisibleProblems(), matchDebugFilter(), openPortInBrowser(), OutputView() (+46 more)
+Nodes (56): TerminalSessionsHeaderState, channelLabel(), copyProblemsList(), DebugConsoleView(), DEFAULT_SEVERITY_FILTER, FilterInput(), filterVisibleProblems(), HeaderIcon() (+48 more)
 
 ### Community 39 - "index.mjs"
 Cohesion: 0.09
@@ -642,64 +638,64 @@ Nodes (27): broadcast(), deliver(), subscribeEvent(), { attachTerminalToWebSocke
 Cohesion: 0.07
 Nodes (64): appTitle(), buildFrontendAppsCommitSection(), exportFrontendAppsDoc(), formatAppBlock(), loadFrontendAppCatalog(), resolveCatalogPath(), SERVER_DIR, orchestrationChainsDir() (+56 more)
 
-### Community 41 - "use-mcp-health-summary.ts"
-Cohesion: 0.38
-Nodes (5): ComposerOrchHint(), OrchMode, EMPTY, McpHealthSummary, useMcpHealthSummary()
+### Community 41 - "ref_types_desktop"
+Cohesion: 0.14
+Nodes (18): loadAgentRoleBodySnippet(), optimizeAgentMarkdownViaWorkflow(), ingestWorkspaceWritesAndCollapseDisplay(), AUTO_SELF_LEARNING_STORAGE_KEY, chainStepCountForLearning(), resolveClaudeModelForSelfLearning(), runAutomatedSelfLearningAfterChain(), SelfLearningDiskMsg (+10 more)
 
 ### Community 42 - "session-compact.mjs"
-Cohesion: 0.14
-Nodes (25): clearStaleToolResults(), archiveDroppedTurns(), compactMessagesIfNeeded(), estimateTokensFromMessages(), buildStructuredCompactSummary(), compactDialogueBody(), isSummarizeSlashCommand(), shouldAutoCompact() (+17 more)
+Cohesion: 0.19
+Nodes (19): archiveDroppedTurns(), compactMessagesIfNeeded(), estimateTokensFromMessages(), buildStructuredCompactSummary(), compactDialogueBody(), estimateMessagesChars(), estimateMessagesTokens(), shouldAutoCompact() (+11 more)
 
 ### Community 43 - "workbench-chat-composer.tsx"
-Cohesion: 0.08
-Nodes (39): WorkbenchChatComposer(), WorkbenchChatComposerProps, buildPreview(), PreviewState, WorkbenchDiffReview(), useWorkbenchWorkspaceOptional(), applyUnifiedDiff(), applyUnifiedDiffHunks() (+31 more)
+Cohesion: 0.10
+Nodes (27): ComposerTurnFooterPanel(), WorkbenchChatComposer(), WorkbenchChatComposerProps, PLAN_BUILD_BUTTON, ComposerFileBarState, emit(), getComposerFileBarState(), listeners (+19 more)
 
-### Community 44 - "check-chain-run-inputs.mjs"
-Cohesion: 0.12
-Nodes (14): bridge, bridgeTs, chains, chainsPage, filled, inputs, missing, replaced (+6 more)
+### Community 44 - "ref_node_module"
+Cohesion: 0.04
+Nodes (40): chains, defaults, index, learn, meta, orch, require, root (+32 more)
 
 ### Community 45 - "check-agent-adapters.mjs"
-Cohesion: 0.09
-Nodes (22): anthropicNoTools, cachedNoTools, cachedTools, evalSource, geminiNoTools, hostSource, messages, native (+14 more)
+Cohesion: 0.07
+Nodes (31): anthropicNoTools, cachedNoTools, cachedTools, evalSource, geminiNoTools, hostSource, messages, native (+23 more)
 
 ### Community 46 - "check-turn-policy.mjs"
 Cohesion: 0.05
 Nodes (37): afterWsSwitch, agentAskOptimize, agentBuildOnly, agentChatNamed, agentExec, agentHi, agentMcpRead, agentOralPlan (+29 more)
 
 ### Community 47 - "chain-capabilities.mjs"
-Cohesion: 0.14
-Nodes (22): AGENT_ROUTING_PRESETS, EXTRA_AGENT_SKILL_STEMS, getAgentSkillToolBundle(), presetToolsToAgentTools(), resolveAgentSkillBundleFromMeta(), ROUTING_SKILL_STEM, routingLabelToStem(), SHORT_DESCRIPTIONS (+14 more)
+Cohesion: 0.21
+Nodes (15): loadChainCapabilitiesModule(), createChainCapabilities(), buildHint(), canonicalMcpId(), displayPath(), injectSkillBodies(), presetSkillsFor(), resolveMcps() (+7 more)
 
 ### Community 48 - "host-agent-run-manager.mjs"
 Cohesion: 0.12
-Nodes (34): expected, summary, { contentFingerprint }, {
+Nodes (33): expected, summary, { contentFingerprint }, {
   finalizeTargetedWorkspaceCheckpoint,
   saveWorkspaceCheckpoint,
-}, require, temp, classifyFailure(), DEFAULT_SPEC (+26 more)
+}, require, temp, classifyFailure(), DEFAULT_SPEC (+25 more)
 
 ### Community 49 - "claude-cli.mjs"
-Cohesion: 0.08
-Nodes (33): abortClaudeCode(), active, callGeminiApi(), capCliPatchText(), chainStepTimeoutMs(), chatImages, claudeCliStatus(), cloudProviders (+25 more)
+Cohesion: 0.10
+Nodes (21): abortClaudeCode(), active, callGeminiApi(), capCliPatchText(), chainStepTimeoutMs(), chatImages, cloudProviders, collectCliEditSnapshots() (+13 more)
 
 ### Community 50 - "run-project-in-terminal.ts"
-Cohesion: 0.14
-Nodes (31): defaultRunNote(), extractPortFromCommand(), formatOccupiedPortFailureReply(), formatOccupiedPortReuseReply(), formatPreviewRunReply(), formatReuseReply(), formatRunReply(), formatStaticRunReply() (+23 more)
+Cohesion: 0.13
+Nodes (33): defaultRunNote(), extractPortFromCommand(), formatOccupiedPortFailureReply(), formatOccupiedPortReuseReply(), formatPreviewRunReply(), formatReuseReply(), formatRunReply(), formatStaticRunReply() (+25 more)
 
 ### Community 51 - "check-model-route.mjs"
 Cohesion: 0.08
-Nodes (35): agentOut, autoAsk, autoAskNoLocal, autoWrite, capTest, cloud, cloudProviders, emptyCloudPrefer (+27 more)
+Nodes (38): agentOut, autoAsk, autoAskNoLocal, autoWrite, capTest, cloud, cloudProviders, emptyCloudPrefer (+30 more)
 
 ### Community 52 - "chat-messages-pane.tsx"
-Cohesion: 0.15
-Nodes (16): above, deep, root, rootDeep, rootLow, sparse, findActiveTurnIndex(), isUserBubbleScrolledAway() (+8 more)
+Cohesion: 0.10
+Nodes (24): above, deep, root, rootDeep, rootLow, sparse, findActiveTurnIndex(), isUserBubbleScrolledAway() (+16 more)
 
 ### Community 53 - "createHandlers"
-Cohesion: 0.06
-Nodes (67): development, installed, require, { resolveProjectDataPaths }, { aggregateAgentTurnRows }, chatSend, require, source (+59 more)
+Cohesion: 0.13
+Nodes (45): activateOrchestrationChain(), archiveChainRun(), chainDefinition(), chainFilePath(), chainRunsDirFor(), createOrchestrationChain(), deleteOrchestrationChain(), ensureOfficialGenericChains() (+37 more)
 
 ### Community 54 - "form.tsx"
-Cohesion: 0.10
-Nodes (25): class-variance-authority, @radix-ui/react-label, @radix-ui/react-toggle, @radix-ui/react-toggle-group, react-hook-form, Badge(), BadgeProps, badgeVariants (+17 more)
+Cohesion: 0.19
+Nodes (14): @radix-ui/react-label, react-hook-form, FormFieldContext, FormFieldContextValue, FormItemContext, FormItemContextValue, useFormField(), FormControl (+6 more)
 
 ### Community 55 - "GSAP Plugins"
 Cohesion: 0.05
@@ -707,107 +703,107 @@ Nodes (36): Best practices, CustomBounce, CustomEase, CustomWiggle, Development,
 
 ### Community 56 - "workspace-terminal.tsx"
 Cohesion: 0.10
-Nodes (29): @xterm/addon-fit, @xterm/xterm, clearTerminalHost(), hostReadyForFit(), loadXtermModules(), shortenHomeInPath(), syncTerminalSize(), terminalDimensionsReady() (+21 more)
+Nodes (28): @xterm/addon-fit, @xterm/xterm, clearTerminalHost(), hostReadyForFit(), loadXtermModules(), shortenHomeInPath(), syncTerminalSize(), terminalDimensionsReady() (+20 more)
 
 ### Community 57 - "workspace-write.cjs"
-Cohesion: 0.07
-Nodes (30): bridge, chainInstr, chainTpl, {
+Cohesion: 0.09
+Nodes (32): bridge, chainInstr, chainTpl, {
   ingestTextAndApplyWorkspaceWrite,
   collectWritableItemsFromText,
   MISSING_WRITE_FENCE_ERROR,
-}, officialDir, require, resync, root (+22 more)
+}, officialDir, require, resync, root (+24 more)
 
 ### Community 58 - "cad-support.cjs"
-Cohesion: 0.12
-Nodes (25): applyMarkdownEnabled(), cleanAgentHeadingLabel(), collectAgentMarkdownEntries(), collectSkillMarkdownEntries(), { execFileSync }, extractAgentCategoryFromMarkdown(), extractFrontmatterBlock(), extractFrontmatterField() (+17 more)
+Cohesion: 0.09
+Nodes (34): applyMarkdownEnabled(), buildClaudeCodeBundleMarkdown(), claudeDebugLatestResolvedPath(), claudeMemoryEventsPath(), cleanAgentHeadingLabel(), collectAgentMarkdownEntries(), collectSkillMarkdownEntries(), { execFileSync } (+26 more)
 
 ### Community 59 - "cc-switch.cjs"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (35): buildImportDeeplink(), buildProviderEnv(), CAD_SQLITE, ccSwitchDbPath(), ccSwitchInstalled(), collectCloudModelPool(), collectModelsFromAllProviders(), deleteProvider() (+27 more)
 
 ### Community 60 - "codemirror-symbol-nav.ts"
-Cohesion: 0.10
-Nodes (34): isExternalLspPath(), isTsLikePath(), navKind(), OutlineHeader(), OutlineSource, WorkbenchOutlinePanel(), referenceDecorations(), buildImportPathCandidates() (+26 more)
+Cohesion: 0.14
+Nodes (31): @codemirror/state, buildEditorMenuSnapshot(), peekDefinition, buildImportPathCandidates(), escape(), EXT_CANDIDATES, findFilePathStringAt(), findImportModuleForSymbol() (+23 more)
 
 ### Community 61 - "expand-user-line-workspace-files.ts"
-Cohesion: 0.11
-Nodes (28): lastAgentStemFromHistory(), buildClaudeAgentsCatalogAppendix(), buildDocsFileListHint(), buildSlimProjectBrief(), buildWorkspaceContextAppendix(), defaultImplicitCandidates(), expandUserLineWithWorkspaceFiles(), ExpandWorkspaceFilesOptions (+20 more)
+Cohesion: 0.18
+Nodes (19): buildClaudeAgentsCatalogAppendix(), buildDocsFileListHint(), buildSlimProjectBrief(), buildWorkspaceContextAppendix(), defaultImplicitCandidates(), expandUserLineWithWorkspaceFiles(), ExpandWorkspaceFilesOptions, extractExplicitRelativePaths() (+11 more)
 
 ### Community 62 - "routeTree.gen.ts"
 Cohesion: 0.05
-Nodes (71): @tanstack/react-router, vis-network, DefaultErrorComponent(), CAPABILITY_RELATIONS, CONFIDENCE, CONTRACT_LABELS, Detail, GraphCanvas() (+63 more)
+Nodes (60): gsap, @gsap/react, @tanstack/react-router, DefaultErrorComponent(), Toaster(), ToasterProps, ChatStateProvider(), DesktopReadyContext (+52 more)
 
 ### Community 63 - "model-capabilities.mjs"
-Cohesion: 0.10
-Nodes (30): assertModelCanRun(), capabilitiesForCloudProvider(), contextLengthFromShow(), ensureOllamaCacheBase(), fetchOllamaModelShow(), getCachedOllamaCapability(), isFreshOllamaCapability(), listOllamaModelsWithCapabilities() (+22 more)
+Cohesion: 0.20
+Nodes (18): assertModelCanRun(), capabilitiesForCloudProvider(), contextLengthFromShow(), ensureOllamaCacheBase(), fetchOllamaModelShow(), getCachedOllamaCapability(), isFreshOllamaCapability(), listOllamaModelsWithCapabilities() (+10 more)
 
 ### Community 64 - "check-ui-smoke.mjs"
 Cohesion: 0.05
 Nodes (36): agents, bridge, browserFrame, browserMain, browserOpen, centerEditor, chains, chatIdx (+28 more)
 
 ### Community 65 - "workbench-workspace-context.tsx"
-Cohesion: 0.06
-Nodes (55): sonner, CheckItem, CheckRow(), DeployDialog(), IconError(), IconOk(), IconSpin(), IconWarn() (+47 more)
+Cohesion: 0.07
+Nodes (52): @radix-ui/react-dialog, CheckItem, CheckRow(), DeployDialog(), IconError(), IconOk(), IconSpin(), IconWarn() (+44 more)
 
 ### Community 66 - "runtime.mjs"
-Cohesion: 0.16
+Cohesion: 0.17
 Nodes (21): bridgeLogTail, canListen(), children, ensureUserProjectRoot(), freePort(), getPackagedBackendPaths(), pickPort(), resolveRuntimePorts() (+13 more)
 
 ### Community 67 - "global-chat-panel.tsx"
-Cohesion: 0.14
-Nodes (16): GlobalChatPanel(), ChatSession, ChatStateProvider(), ChatStateValue, DiskMsg, ChatStateContext, useChatState(), useAgentToolStream() (+8 more)
+Cohesion: 0.15
+Nodes (15): GlobalChatPanel(), ChatSession, ChatStateValue, DiskMsg, ChatStateContext, useChatState(), useAgentToolStream(), MessageDeltaDetail (+7 more)
 
 ### Community 68 - "chain-plan-preview-host.tsx"
-Cohesion: 0.24
-Nodes (15): ChainPlanConfirmDialog(), ChainPlanPreviewHost(), useClaudeAgentList(), PlanConfirmStep, planStepsFromRunPlan(), toRunPlanSteps(), ChainPlanPreviewPayload, closeChainPlanPreview() (+7 more)
+Cohesion: 0.14
+Nodes (23): ChainPlanConfirmDialog(), ChainPlanPreviewHost(), ORCHESTRATION_FALLBACK, OrchestrationContext, useChatSessionRevision(), useOrchestrationExecution(), useClaudeAgentList(), ClaudeMcpRow (+15 more)
 
 ### Community 69 - "parse-active-chain.ts"
-Cohesion: 0.16
-Nodes (18): inferAgentStemFromText(), ActiveChainParseSource, ActiveChainState, CHAIN_STATE_TRANSITIONS, ChainStep, findHeaderColumnIndex(), inferAgentName(), maybeSortWbsSteps() (+10 more)
+Cohesion: 0.12
+Nodes (26): DEFAULT_WBS_CANDIDATE_PATHS, discoverWbsDocument(), isParseableWbsText(), normalizeRelPath(), ReadWorkspaceTextResult, WBS_FILENAME_RE, WorkspaceMarkdownFile, inferAgentStemFromText() (+18 more)
 
 ### Community 70 - "agent-stem-combobox.tsx"
-Cohesion: 0.13
-Nodes (20): AgentStemCombobox(), Props, ChainQuickTrigger(), groupIcon(), groupLabel(), Props, QuickChainOption, chipLabel() (+12 more)
+Cohesion: 0.11
+Nodes (31): AgentStemCombobox(), Props, PreviewStepsEditor(), ChainQuickTrigger(), groupIcon(), groupLabel(), Props, QuickChainOption (+23 more)
 
 ### Community 71 - "ref_node_path"
 Cohesion: 0.02
-Nodes (121): menu, route, chains, require, root, tempUserData, chains, defaults (+113 more)
+Nodes (99): menu, route, chains, require, root, tempUserData, chains, require (+91 more)
 
 ### Community 72 - "chat-user-message-body.tsx"
-Cohesion: 0.15
-Nodes (24): react-dom, ChatUserMessageBody(), TerminalChip(), ComposerTerminalAttachments(), PendingTerminalSnippet, ImageLightbox(), ImageLightboxProps, formatChatResendPreview() (+16 more)
+Cohesion: 0.18
+Nodes (20): react-dom, ChatUserMessageBody(), TerminalChip(), ComposerTerminalAttachments(), ImageLightbox(), ImageLightboxProps, formatChatResendPreview(), looksLikeMarkdown() (+12 more)
 
 ### Community 73 - "createHandlers"
-Cohesion: 0.13
-Nodes (30): appendAppLog(), appendDeferredWriteFences(), appendMemoryEventRow(), broadcast(), buildDispatchPlannerPrompt(), createHandlers(), dispatchForTemplate(), emitChainRunStatus() (+22 more)
+Cohesion: 0.16
+Nodes (24): appendAppLog(), appendMemoryEventRow(), broadcast(), createHandlers(), emitChainRunStatus(), execFileAsync, executeScheduledTask(), finalizeChainRunArchiveAndSummary() (+16 more)
 
 ### Community 74 - "EmbeddedBrowserManager"
 Cohesion: 0.18
 Nodes (3): EmbeddedBrowserManager, registerEmbeddedBrowserIpc(), sharedBrowserWebPreferences()
 
 ### Community 75 - "check-task-progress-ledger.mjs"
-Cohesion: 0.12
-Nodes (26): capped, ledger, nextTodos, observed, restored, restoreLedger, restoreNext, restoreOutcomes (+18 more)
+Cohesion: 0.11
+Nodes (27): capped, ledger, nextTodos, observed, restored, restoreLedger, restoreNext, restoreOutcomes (+19 more)
 
 ### Community 76 - "workbench-browser-proxy.mjs"
-Cohesion: 0.26
-Nodes (15): buildBrowserNavigationShimScript(), buildBrowserProxyTopFrameGuardScript(), absolutizeSrcset(), absolutizeSubresourceUrl(), BLOCKED_RESPONSE_HEADERS, extractClientRedirectUrl(), fetchBrowserPage(), handleWorkbenchBrowserProxy() (+7 more)
+Cohesion: 0.25
+Nodes (16): getWorkbenchBrowserProxyPublicPath(), buildBrowserNavigationShimScript(), buildBrowserProxyTopFrameGuardScript(), absolutizeSrcset(), absolutizeSubresourceUrl(), BLOCKED_RESPONSE_HEADERS, extractClientRedirectUrl(), fetchBrowserPage() (+8 more)
 
 ### Community 77 - "workspace-graph-labels.mjs"
 Cohesion: 0.11
 Nodes (28): barrier, cmd, events, temp, workspace, wrapper, activeJobs, cachePath() (+20 more)
 
 ### Community 78 - "ensure-graphify.mjs"
-Cohesion: 0.10
-Nodes (34): Agent 任务评测, 使用, buildWorkspaceGraph(), canonicalRoot(), commandCache, drainGraphUpdates(), emitGraphChanged(), execFileAsync (+26 more)
+Cohesion: 0.14
+Nodes (29): buildWorkspaceGraph(), canonicalRoot(), commandCache, drainGraphUpdates(), emitGraphChanged(), execFileAsync, exportGraphHtml(), flagGraphUpdate() (+21 more)
 
 ### Community 79 - "workbench-side-tab.ts"
-Cohesion: 0.07
-Nodes (49): cmdk, Command, CommandDialog(), CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList (+41 more)
+Cohesion: 0.09
+Nodes (40): Command, CommandDialog(), CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator (+32 more)
 
-### Community 80 - "chain-plan-confirm-dialog.tsx"
-Cohesion: 0.21
-Nodes (19): PreviewStepsEditor(), RequiredMark(), chipLabel(), Props, SkillStemMultiSelect(), ClaudeSkillRow, resolveSkillStemFromInput(), skillDisplayNameForStem() (+11 more)
+### Community 80 - "project-logs.cjs"
+Cohesion: 0.10
+Nodes (19): development, installed, require, { resolveProjectDataPaths }, { aggregateAgentTurnRows }, chatSend, require, source (+11 more)
 
 ### Community 81 - "gsap.utils"
 Cohesion: 0.07
@@ -819,83 +815,83 @@ Nodes (25): getSkillDefinition(), agentNeedsAssociationSync(), buildSkillDefFrom
 
 ### Community 83 - "browser-tab-inspector.tsx"
 Cohesion: 0.12
-Nodes (31): BrowserComponentsPanel(), BrowserDevToolsPanel(), BrowserInspectorHost(), BrowserInspectorHostProps, BrowserInspectorToolbarButtons(), DomTreeList(), InspectorToolsProps, WorkbenchChatComposerBridge() (+23 more)
+Nodes (30): BrowserComponentsPanel(), BrowserDevToolsPanel(), BrowserInspectorHost(), BrowserInspectorHostProps, BrowserInspectorToolbarButtons(), DomTreeList(), InspectorToolsProps, WorkbenchChatComposerBridge() (+22 more)
 
 ### Community 84 - "seti-file-icon.tsx"
-Cohesion: 0.09
-Nodes (32): Column(), fileIcon(), FileItem, FinderDialog(), middleColumn, rightColumn, SidebarGroup(), sidebarItems (+24 more)
+Cohesion: 0.20
+Nodes (15): explorerIconifyId(), baseName(), EXT_TO_LANG, inferExt(), matchFileExtension(), pickId(), resolveDef(), resolveSetiFolderIcon() (+7 more)
 
-### Community 85 - "ref_types_desktop"
-Cohesion: 0.06
-Nodes (48): AskPreview, CodemirrorInlineEditDialog(), extractReplacementSegment(), previewLines(), Props, selectionAnchorStyle(), MODES, WorkbenchModeChip() (+40 more)
+### Community 85 - "workbench-interaction-mode.ts"
+Cohesion: 0.12
+Nodes (27): AskPreview, CodemirrorInlineEditDialog(), extractReplacementSegment(), previewLines(), Props, selectionAnchorStyle(), MODES, WorkbenchModeChip() (+19 more)
 
 ### Community 86 - "code-index.mjs"
 Cohesion: 0.18
 Nodes (24): bm25Score(), buildBm25(), buildCodeIndex(), chunkFile(), codeIndexRuntimeStatus(), codeIndexStatus(), cosine(), embedTexts() (+16 more)
 
 ### Community 87 - "agent-skill-catalog.ts"
-Cohesion: 0.12
-Nodes (22): AGENT_SKILL_FILE_STEMS, AgentSkillToolBundle, EXTRA_AGENT_SKILL_STEMS, getAgentSkillToolBundle(), getSkillDefinition(), presetToolsToAgentTools(), resolveAgentSkillBundleFromMeta(), ROUTING_SKILL_STEM (+14 more)
+Cohesion: 0.09
+Nodes (29): AGENT_SKILL_FILE_STEMS, AgentSkillToolBundle, EXTRA_AGENT_SKILL_STEMS, getAgentSkillToolBundle(), getSkillDefinition(), presetToolsToAgentTools(), resolveAgentSkillBundleFromMeta(), ROUTING_SKILL_STEM (+21 more)
 
 ### Community 88 - "claude-stream-parse.mjs"
 Cohesion: 0.25
 Nodes (13): appendStreamJsonLine(), createStreamDisplayState(), extractClaudeStreamUsage(), extractToolArg(), extractToolPath(), extractToolResultOutput(), FILE_EDIT_TOOLS, finalizeStreamDisplay() (+5 more)
 
 ### Community 89 - "chat-history-groups.ts"
-Cohesion: 0.09
-Nodes (37): ChatHistoryDropdown(), ChatHistoryScope, HistoryRow(), Props, Props, Session, ChatSessionTabs(), Props (+29 more)
+Cohesion: 0.11
+Nodes (34): ChatHistoryDropdown(), ChatHistoryScope, HistoryRow(), Props, Props, Session, ChatSessionTabs(), Props (+26 more)
 
 ### Community 90 - "comms.tsx"
-Cohesion: 0.10
-Nodes (33): BUNDLED_PLACEHOLDERS, collapseHomeInToken(), formatStdioCommandLine(), hasAngleBracketPlaceholder(), MCP_PRESET_COMMAND_LINES, MCP_PRESETS, MCP_TEMPLATE_ENV, McpPresetMeta (+25 more)
+Cohesion: 0.11
+Nodes (32): BUNDLED_PLACEHOLDERS, collapseHomeInToken(), formatStdioCommandLine(), hasAngleBracketPlaceholder(), MCP_PRESET_COMMAND_LINES, MCP_PRESETS, MCP_TEMPLATE_ENV, McpPresetMeta (+24 more)
 
 ### Community 91 - "run-dev.mjs"
 Cohesion: 0.14
 Nodes (21): BRIDGE_HTTP_PORT, BRIDGE_WS_PORT, children, cleanup(), __dirname, freePort(), isBridgeHealthy(), isBrowserHostReady() (+13 more)
 
 ### Community 92 - "DropdownMenuContent"
-Cohesion: 0.19
-Nodes (18): EditorTabBar(), EditorViewMode, Props, ViewToggle(), WorkbenchEditorToolbar(), shouldSkipCheckpointConfirm(), editorLanguageLabel(), inlinePreviewSourceLabel() (+10 more)
+Cohesion: 0.14
+Nodes (26): EditorTabBar(), Props, ViewToggle(), WorkbenchEditorToolbar(), canInlineFilePreview(), editorLanguageLabel(), fileOpenKind, inlinePreviewKind (+18 more)
 
-### Community 93 - "workspace-lint.mjs"
-Cohesion: 0.17
-Nodes (18): CONFIG_NAMES, execFileAsync, EXTERNAL_LINT_EXTS, findEslintConfigForFile(), LINT_EXTS, lintWorkspaceFiles(), parseEslintStdout(), resolveEslintBin() (+10 more)
+### Community 93 - "toast-workspace-write.ts"
+Cohesion: 0.16
+Nodes (21): useFileEditActions(), AgentExecutionProgress, AgentProposal, AgentWrittenReviewState, emit(), listeners, normalizePaths(), openAgentWrittenReview() (+13 more)
 
-### Community 94 - "model-capability-cache.ts"
-Cohesion: 0.21
-Nodes (16): cache, clearModelCapabilityCache(), emitCacheChange(), ensureHydrated(), getCachedContextLength(), getCachedModelCapability(), getModelCapabilityCacheEpoch(), listeners (+8 more)
+### Community 94 - "chat-session-workspace.ts"
+Cohesion: 0.18
+Nodes (21): HistoryMsg, sessionActivityMs(), SessionWithHistory, sortSessionsByLatest(), agentBasenameForWorkspace(), assignLegacySessionsToWorkspace(), backfillSessionWorkspaceFromActiveMap(), chatSessionsCacheMatchesWorkspace() (+13 more)
 
 ### Community 95 - "chain-step-read-inject.cjs"
 Cohesion: 0.17
 Nodes (19): AGENT_ARTIFACT_PATHS, AGENT_STEM_ALIASES, buildAgentArtifactPathHint(), CATEGORY_PREFIX_DIRS, defaultArtifactPathForAgent(), normalizeAgentStem(), relatedArtifactPathsForAgent(), resolveCanonicalStem() (+11 more)
 
-### Community 96 - "codemirror-lang.ts"
-Cohesion: 0.13
-Nodes (20): @codemirror/lang-css, @codemirror/lang-html, @codemirror/lang-javascript, @codemirror/lang-json, @codemirror/lang-markdown, @codemirror/lang-python, @codemirror/lang-yaml, @codemirror/legacy-modes (+12 more)
+### Community 96 - "workbench-status-bar.tsx"
+Cohesion: 0.15
+Nodes (15): LspLangStatus, WorkbenchStatusBar(), workspaceFolderName(), useWorkbenchProblems(), useEmbeddedBrowserReady(), EmbeddedBrowserBounds, EmbeddedBrowserLayout, hasEmbeddedBrowserNative() (+7 more)
 
 ### Community 97 - "orchestrationChainLoop"
-Cohesion: 0.13
-Nodes (19): agentStemFromName(), finalizeChainRunArchiveAndSummary(), loadActiveChainMeta(), loadChatSessionsDisk(), loadOrchestrationState(), orchestrationChainLoop(), depsMet(), stepDone() (+11 more)
+Cohesion: 0.11
+Nodes (27): agentResultMarkdown(), hostResultPresentation(), agentStemFromName(), applyWritesInWorkspace(), buildChainCapabilities(), createTrackingWorkspaceWriter(), executeWorkspaceFanout(), loadWorkspace() (+19 more)
 
 ### Community 98 - "cloud-direct.cjs"
-Cohesion: 0.13
-Nodes (23): callOpenAiCompatibleApi(), activeRequests, cloudProviders, directPrompt(), dns, extractGeminiContent(), extractGeminiUsage(), extractOpenAiCompatibleUsage() (+15 more)
+Cohesion: 0.14
+Nodes (22): callOpenAiCompatibleApi(), activeRequests, cloudProviders, directPrompt(), dns, extractGeminiContent(), extractGeminiUsage(), extractOpenAiCompatibleUsage() (+14 more)
 
-### Community 99 - "context-usage.ts"
-Cohesion: 0.23
-Nodes (15): estimateMessagesChars(), estimateMessagesTokens(), DEFAULT_LOCAL_CONTEXT_TOKENS, estimateTokensFromChars(), LOCAL_USAGE_WINDOW_CAP, latestContextPartsFromHistory(), ContextUsageMsg, estimateContextUsage() (+7 more)
+### Community 99 - "chat-image-attach.ts"
+Cohesion: 0.18
+Nodes (13): CHAT_IMAGE_MAX_EDGE_PX, CHAT_INLINE_IMAGE_MAX, downscaleDataUrlForChat(), insertImageChipToken(), insertImageChipTokens(), normalizePendingImage(), normalizePendingImageFiles(), readFileAsDataUrl() (+5 more)
 
 ### Community 100 - "sonner"
-Cohesion: 0.17
-Nodes (34): buildEditorMenuSnapshot(), EditorMenuItemDef, isCallHierarchyLikePath(), isTsLikePath(), runEditorMenuAction(), changeAllOccurrences(), execClipboard(), findAllImplementations() (+26 more)
+Cohesion: 0.15
+Nodes (33): sonner, CodemirrorEditorContextMenu(), EditorContextMenuState, Props, EditorMenuItemDef, editorMenuItems(), EditorMenuSnapshot, isCallHierarchyLikePath() (+25 more)
 
 ### Community 101 - "use-chat-send.ts"
-Cohesion: 0.04
-Nodes (71): plain, traced, buildInterruptedAssistantMessage(), formatTurnAuditMessage(), PendingFileEntry, useChatSend(), UseChatSendArgs, CHINESE_TO_AGENT_STEM (+63 more)
+Cohesion: 0.05
+Nodes (70): plain, traced, shouldUseUnifiedAgentLoop(), resolvePriorBudget(), buildInterruptedAssistantMessage(), formatTurnAuditMessage(), useChatSend(), UseChatSendArgs (+62 more)
 
 ### Community 102 - "model-catalog.ts"
-Cohesion: 0.10
-Nodes (30): chatCapableIds(), CLOUD_PROVIDER_REQUIRED_ERROR, fetchLiveOllamaTags(), filterLocalModelsToInstalled(), inferModelRouteHint(), intersectLocalWithLiveOllama(), isAutoModelSelection(), isClaudeCliModel() (+22 more)
+Cohesion: 0.07
+Nodes (49): AgentModelPicker(), ChatEnabledModelPicker(), ModelPickerRows(), Props, ModelPick, OrchMode, Props, AUTO_MODEL_ID (+41 more)
 
 ### Community 103 - "GSAP Core"
 Cohesion: 0.10
@@ -906,12 +902,12 @@ Cohesion: 0.12
 Nodes (15): @supabase/supabase-js, @tanstack/react-start, requireSupabaseAuth, supabaseAdmin, supabase, CompositeTypes, Constants, Database (+7 more)
 
 ### Community 105 - "vite.config.ts"
-Cohesion: 0.15
-Nodes (16): @lovable.dev/vite-tanstack-config, vite, getWorkbenchBrowserProxyBridgePath(), getWorkbenchBrowserProxyPublicPath(), isBrowserProxyPathname(), isWorkbenchAppShellPathname(), recoverUpstreamFromStrayAppPath(), resolveStrayBrowserNavFromProxyReferer() (+8 more)
+Cohesion: 0.16
+Nodes (15): @lovable.dev/vite-tanstack-config, vite, getWorkbenchBrowserProxyBridgePath(), isBrowserProxyPathname(), isWorkbenchAppShellPathname(), recoverUpstreamFromStrayAppPath(), resolveStrayBrowserNavFromProxyReferer(), WORKBENCH_APP_ROUTE_PREFIXES (+7 more)
 
 ### Community 106 - "check-tool-call-protocol.mjs"
-Cohesion: 0.16
-Nodes (17): actionBlock, embedded, fullWidthAction, known, native, plannedAction, repairedFlat, sequence (+9 more)
+Cohesion: 0.15
+Nodes (19): actionBlock, embedded, fullWidthAction, known, native, plannedAction, repairedFlat, sequence (+11 more)
 
 ### Community 107 - "agent-exec-registry.cjs"
 Cohesion: 0.18
@@ -922,8 +918,8 @@ Cohesion: 0.07
 Nodes (27): AgentExecRegistryEntry, CcSwitchProviderSummary, ChainDispatchConfig, ChainInputField, ChainRunPlanStep, ChainStep, ChainStepCapability, ChatHistoryMsg (+19 more)
 
 ### Community 109 - "updater.mjs"
-Cohesion: 0.18
-Nodes (24): buildApplicationMenu(), appUpdateConfigPath(), checkForUpdates(), fileLogger, getUpdateStatus(), initAutoUpdate(), log(), nowIso() (+16 more)
+Cohesion: 0.12
+Nodes (33): setBrowserBridgeHostPort(), wireEmbeddedBrowserRelayout(), appIcon, buildApplicationMenu(), createWindow(), __dirname, iconPath, loadDevBridge() (+25 more)
 
 ### Community 110 - "mcp-npx/package.json"
 Cohesion: 0.10
@@ -937,9 +933,9 @@ Nodes (19): ASSERTION_TYPES, checkOllama(), evaluateAssertions(), globToRegExp()
 Cohesion: 0.23
 Nodes (13): buildAnthropicContentBlocks(), buildStreamJsonUserLine(), crypto, dataUrlToBuffer(), enrichUserLineForImages(), extFromMime(), fs, loadModelCapabilities() (+5 more)
 
-### Community 113 - "workbench-applied-diff-review.tsx"
+### Community 113 - "workbench-code-editor.tsx"
 Cohesion: 0.12
-Nodes (28): EditorWithTabs(), undoWrittenPathsOnDisk(), WorkbenchComposerFileSync(), AgentWrittenReviewState, clearAgentWrittenReview(), closeAgentWrittenReview(), emit(), getAgentWrittenReviewState() (+20 more)
+Nodes (22): Props, WorkbenchCodeEditor(), undoWrittenPathsOnDisk(), WorkbenchComposerFileSync(), EditorViewMode, WorkbenchMarkdownPreview(), WorkbenchSvgPreview(), clearAgentWrittenReview() (+14 more)
 
 ### Community 114 - "compilerOptions"
 Cohesion: 0.10
@@ -950,40 +946,43 @@ Cohesion: 0.14
 Nodes (14): acceptanceChecks, { agentResultMarkdown }, cad, calls, durableBranches, memoryFile, require, routes (+6 more)
 
 ### Community 116 - "codemirror-workbench.tsx"
-Cohesion: 0.08
-Nodes (35): @codemirror/commands, @codemirror/lint, @codemirror/view, @uiw/react-codemirror, CodemirrorEditorContextMenu(), EditorContextMenuState, Props, CodemirrorWorkbench() (+27 more)
+Cohesion: 0.06
+Nodes (42): @codemirror/commands, @codemirror/lint, @codemirror/view, @uiw/codemirror-theme-vscode, @uiw/react-codemirror, CodemirrorWorkbench(), Props, SelectionFab (+34 more)
 
 ### Community 117 - "components.json"
 Cohesion: 0.11
 Nodes (18): aliases, components, hooks, lib, ui, utils, iconLibrary, registries (+10 more)
 
 ### Community 118 - "workbench-call-hierarchy-peek.tsx"
-Cohesion: 0.28
-Nodes (14): Row(), WorkbenchCallHierarchyPeek(), CallHierarchyPeekState, clearCallHierarchyPeek(), emit(), getCallHierarchyPeek(), getCallHierarchyStackDepth(), Listener (+6 more)
+Cohesion: 0.26
+Nodes (15): Row(), WorkbenchCallHierarchyPeek(), CallHierarchyPeekState, clearCallHierarchyPeek(), emit(), getCallHierarchyPeek(), getCallHierarchyStackDepth(), Listener (+7 more)
 
 ### Community 119 - "ui-copy.ts"
-Cohesion: 0.03
-Nodes (121): AppLogo(), applicationNav, AppShell(), groups, NavGroup, NavItem, operationsNav, PageHeader() (+113 more)
+Cohesion: 0.04
+Nodes (80): DesktopGateBanner(), SettingsLayout(), SettingsNavItem(), UserPreferencesPanel(), useDesktopActionGate(), useDesktopGate(), AgentListRow, isLikelyAgentStem() (+72 more)
 
 ### Community 120 - "turn-policy.ts"
 Cohesion: 0.30
 Nodes (15): classifyTurnIntent(), cliPermissionModeFromWriteMode(), effectiveWriteMode(), isBareContinuation(), isContinuationUserIntent(), isExplicitToolInvocation(), isPlanDocumentRequest(), isReadOnlyUserIntent() (+7 more)
 
 ### Community 121 - "workspace-run-command.mjs"
-Cohesion: 0.12
-Nodes (24): activeByRunId, appendOutputTail(), ciPytestTargets(), containsPythonTests(), detectWorkspaceTestCommand(), isAskSafeCommand(), isDeniedCommand(), planWorkspaceVerification() (+16 more)
+Cohesion: 0.09
+Nodes (30): id, {
+  loadWorkspaceCheckpoint,
+  restoreWorkspaceCheckpoint,
+}, require, PROJECT_DATA_DIR, abortWorkspaceRunCommand(), activeByRunId, appendOutputTail(), ciPytestTargets() (+22 more)
 
 ### Community 122 - "devDependencies"
 Cohesion: 0.12
 Nodes (17): devDependencies, eslint, eslint-config-prettier, @eslint/js, eslint-plugin-react-hooks, eslint-plugin-react-refresh, globals, @lovable.dev/vite-tanstack-config (+9 more)
 
-### Community 123 - "codemirror-scm-gutter.ts"
-Cohesion: 0.16
-Nodes (10): @codemirror/state, addMarker, createScmGutterController(), modMarker, parseScmChangedLines(), scmGutterExt(), ScmLineKind, scmLinesField (+2 more)
+### Community 123 - "workspace-write-checkpoint.ts"
+Cohesion: 0.17
+Nodes (14): agentDecoField, agentLineDeco, agentLinesField, computeAgentChangedLines(), createAgentHighlightController(), setAgentLines, checkpointKey(), MutationEvidence (+6 more)
 
 ### Community 124 - "composer-session-chip.tsx"
-Cohesion: 0.15
-Nodes (24): AgentRow, ChatAgentSelector(), Props, AgentRow, ComposerSessionChip(), MODES, Props, ComposerSkillChip() (+16 more)
+Cohesion: 0.14
+Nodes (26): AgentRow, ChatAgentSelector(), Props, AgentRow, ComposerSessionChip(), MODES, Props, ComposerSkillChip() (+18 more)
 
 ### Community 125 - "GSAP ScrollTrigger"
 Cohesion: 0.12
@@ -993,25 +992,25 @@ Nodes (14): Basic Trigger, Do Not, GSAP ScrollTrigger, Horizontal scroll (contai
 Cohesion: 0.15
 Nodes (9): _record_usage(), agentic_review(), _arun(), _intersects_diff(), _norm(), _run(), _agentic_spawn_env(), _call_claude_via_sdk() (+1 more)
 
-### Community 127 - "main.mjs"
-Cohesion: 0.14
-Nodes (18): connectBrowserBridgeHost(), connect(), scheduleReconnect(), require, setBrowserBridgeHostPort(), wsPort, __dirname, PRELOAD (+10 more)
+### Community 127 - "embedded-browser.mjs"
+Cohesion: 0.20
+Nodes (9): connectBrowserBridgeHost(), connect(), scheduleReconnect(), require, wsPort, __dirname, PRELOAD, startBrowserHostMode() (+1 more)
 
 ### Community 128 - "agent-daily-reports.cjs"
 Cohesion: 0.24
-Nodes (14): agentDailyReportDir(), agentDailyReportFile(), appendAgentDailyActivity(), appendUnderSection(), buildAgentDailyReportFromEvents(), defaultReportMarkdown(), formatActivityLine(), fs (+6 more)
+Nodes (16): agentDailyReportDir(), agentDailyReportFile(), appendAgentDailyActivity(), appendUnderSection(), buildAgentDailyReportFromEvents(), defaultReportMarkdown(), formatActivityLine(), fs (+8 more)
 
 ### Community 129 - "cn"
 Cohesion: 0.02
-Nodes (162): input-otp, lucide-react, @radix-ui/react-accordion, @radix-ui/react-avatar, @radix-ui/react-dialog, @radix-ui/react-hover-card, @radix-ui/react-menubar, @radix-ui/react-navigation-menu (+154 more)
+Nodes (152): input-otp, lucide-react, @radix-ui/react-accordion, @radix-ui/react-avatar, @radix-ui/react-hover-card, @radix-ui/react-menubar, @radix-ui/react-navigation-menu, @radix-ui/react-progress (+144 more)
 
 ### Community 130 - "chat-message-bubble.tsx"
 Cohesion: 0.06
-Nodes (52): ChatComposerShellProps, agentTurnEqual(), AgentWorkedFor(), attachmentsEqual(), formatWorkedFor(), MessageBubble, MessageBubbleInner(), terminalSnippetsEqual() (+44 more)
+Nodes (44): agentTurnEqual(), AgentWorkedFor(), attachmentsEqual(), formatWorkedFor(), MessageBubble, MessageBubbleInner(), terminalSnippetsEqual(), UserMessageBody() (+36 more)
 
 ### Community 131 - "check-incomplete-reply.mjs"
-Cohesion: 0.13
-Nodes (17): cases, code, failed, mergeEnd, mergeStart, orchPath, policy, root (+9 more)
+Cohesion: 0.11
+Nodes (23): cases, code, failed, mergeEnd, mergeStart, orchPath, policy, root (+15 more)
 
 ### Community 132 - "plan.md"
 Cohesion: 0.18
@@ -1021,29 +1020,29 @@ Nodes (10): 🛠 涉及文件清单, 🎯 目标, 📐 阶段 1 — 品牌与外
 Cohesion: 0.13
 Nodes (15): node, /Users/barry/Desktop/其他文件/claudecode/tools/mcp-fetch/.venv/bin/mcp-server-fetch, /Users/barry/Desktop/其他文件/claudecode/tools/mcp-npx/node_modules/.bin/mcp-server-filesystem, /Users/barry/Desktop/其他文件/claudecode/tools/mcp-npx/node_modules/.bin/mcp-server-memory, /Users/barry/Desktop/其他文件/claudecode/tools/mcp-npx/node_modules/.bin/mcp-server-puppeteer, /Users/barry/Desktop/其他文件/claudecode/tools/mcp-npx/node_modules/.bin/mcp-server-sequential-thinking, /Users/barry/Desktop/其他文件/claudecode/tools/mcp-sqlite/.venv/bin/mcp-server-sqlite, external-apps (+7 more)
 
-### Community 134 - "chat-markdown.tsx"
-Cohesion: 0.23
-Nodes (10): react-markdown, remark-gfm, ChatMarkdownProps, ChatMarkdownVariant, extractPlainText(), MarkdownCodeBlock(), hasWorkbenchBrowserListener(), isLocalPreviewUrl() (+2 more)
+### Community 134 - "class-variance-authority"
+Cohesion: 0.20
+Nodes (11): class-variance-authority, @radix-ui/react-toggle, @radix-ui/react-toggle-group, Badge(), BadgeProps, badgeVariants, ToggleGroup, ToggleGroupContext (+3 more)
 
 ### Community 135 - "chatOnce"
-Cohesion: 0.12
-Nodes (20): askToolNames, controller, hostSrc, pending, chatOnce(), createModelResponseDeadline(), fetchModelResponse(), hostToolsForMode() (+12 more)
+Cohesion: 0.13
+Nodes (19): askToolNames, controller, hostSrc, pending, chatOnce(), createModelResponseDeadline(), fetchModelResponse(), hostToolsForMode() (+11 more)
 
 ### Community 136 - "check-ui-playwright.mjs"
 Cohesion: 0.26
 Nodes (15): assertContextUsageChip(), assertStickyWhenAway(), browsersPathHasChromium(), chromiumInstallHint(), ensureBrowsersPathEnv(), ensureChatTurns(), findInstalledChromiumBinary(), isSandboxBrowsersPath() (+7 more)
 
-### Community 137 - "collectCloudModelPool"
-Cohesion: 0.29
-Nodes (8): collectCloudModelPool(), fetchGatewayModels(), fetchOllamaModelTags(), filterCloudModelList(), isLocalOllamaModel(), isLocalOllamaProvider(), probeOllamaModelTags(), syncProvidersToWorkbench()
+### Community 137 - "normalize-claude-skills.mjs"
+Cohesion: 0.23
+Nodes (14): DUPLICATE_CANONICAL, hashContent(), listFlatSkillFiles(), main(), parseFrontmatter(), resolveCategory(), resolveDescription(), resolveName() (+6 more)
 
 ### Community 138 - "desktop/bridge-constants.mjs"
 Cohesion: 0.17
 Nodes (16): formatBridgeConnectionError(), getBridgeHealthUrl(), getBridgeRpcUrl(), getBridgeWsUrl(), getUiProxyHealthUrl(), getUiProxyRpcUrl(), getWorkbenchHttpPort(), getWorkbenchUiPort() (+8 more)
 
 ### Community 139 - "codemirror-ghost-text.ts"
-Cohesion: 0.15
-Nodes (16): @codemirror/autocomplete, @codemirror/language, abortInflight(), completionKey(), fetchAiCompletionText(), sanitizeCompletionText(), slicePrefixSuffix(), aiCompletionSource() (+8 more)
+Cohesion: 0.16
+Nodes (15): @codemirror/language, abortInflight(), completionKey(), fetchAiCompletionText(), sanitizeCompletionText(), slicePrefixSuffix(), aiCompletionSource(), acceptGhost() (+7 more)
 
 ### Community 140 - "GSAP AI Skills"
 Cohesion: 0.13
@@ -1058,8 +1057,8 @@ Cohesion: 0.30
 Nodes (4): main(), on_resize(), _relay(), _set_winsize()
 
 ### Community 143 - "terminal-sessions-view.tsx"
-Cohesion: 0.20
-Nodes (15): TerminalSessionRail(), createSession(), newSessionId(), TerminalSession, TerminalSessionsHeaderState, TerminalSessionsView(), WorkspaceTerminalHandle, WorkspaceTerminalMeta (+7 more)
+Cohesion: 0.26
+Nodes (12): TerminalSessionRail(), createSession(), newSessionId(), TerminalSession, TerminalSessionsView(), WorkspaceTerminalHandle, WorkspaceTerminalMeta, getLiveExecTerminalSessionId() (+4 more)
 
 ### Community 144 - "check-workspace-fidelity.mjs"
 Cohesion: 0.13
@@ -1081,21 +1080,21 @@ Nodes (12): bridgeConstantsPromise, connectBridgeEvents(), { contextBridge, ipcR
 Cohesion: 0.14
 Nodes (13): dependencies, node-pty, playwright, pyright, ws, description, ws, name (+5 more)
 
-### Community 149 - "check-desktop-auto-update.mjs"
-Cohesion: 0.17
-Nodes (9): adhocSign, desktopPkg, helpRoute, main, packScript, preload, ROOT, updater (+1 more)
+### Community 149 - "双模型执行内核 · 执行清单（定稿 v1.0）"
+Cohesion: 0.15
+Nodes (12): 2026-11-13 最终工程复核, 2026-11-14 协议策略与在线验收, 2026-11-14 原子多文件执行复核, 2026-11-14 最终执行环收敛, 2026-11-17 Cursor/Codex 式连续执行收敛, 30 分钟止血（可先做）, 双模型执行内核 · 执行清单（定稿 v1.0）, 发布门槛 (+4 more)
 
 ### Community 150 - "mcp-health-persist.mjs"
-Cohesion: 0.04
-Nodes (63): bridge, caps, chat, hint, mcpConfig, mcpsBound, mcpsEmpty, mcpsTool (+55 more)
+Cohesion: 0.05
+Nodes (59): bridge, caps, chat, hint, mcpConfig, mcpsBound, mcpsEmpty, mcpsTool (+51 more)
 
 ### Community 151 - "context-parts.ts"
-Cohesion: 0.38
-Nodes (10): isMcpToolName(), buildContextParts(), ContextParts, ContextPartsMsg, estTokensFromMeasuredChars(), isMcpToolEvent(), mcpNameOf(), measureMcpCallCount() (+2 more)
+Cohesion: 0.35
+Nodes (11): isMcpToolName(), buildContextParts(), ContextPartsMsg, estTokensFromMeasuredChars(), hasMeasuredContextParts(), isMcpToolEvent(), latestContextPartsFromHistory(), mcpNameOf() (+3 more)
 
-### Community 152 - "知构工作台桌面版"
+### Community 152 - "DPKGS Workbench 桌面版"
 Cohesion: 0.12
-Nodes (14): 与浏览器模式的区别, 方式一：打包安装（推荐，无需命令）, 方式二：开发模式（改代码时用）, 架构, 环境变量（开发）, 知构工作台桌面版, 经微信 / AirDrop 发送后提示「已损坏」, Web 工作台 (+6 more)
+Nodes (14): DPKGS Workbench 桌面版, 与浏览器模式的区别, 方式一：打包安装（推荐，无需命令）, 方式二：开发模式（改代码时用）, 架构, 环境变量（开发）, 经微信 / AirDrop 发送后提示「已损坏」, DPKGS Workbench (+6 more)
 
 ### Community 153 - "GSAP with Vue, Svelte, and Other Frameworks"
 Cohesion: 0.15
@@ -1106,7 +1105,7 @@ Cohesion: 0.15
 Nodes (12): Best practices, Context-Safe Callbacks, Dependency array, scope, and revertOnUpdate, Do Not, gsap.context() in useEffect (when useGSAP isn't used), GSAP with React, Installation, Learn More (+4 more)
 
 ### Community 155 - "smoke-packaged-app.mjs"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (22): appPath, assertRpcChannels(), assertServices(), availablePorts(), DESKTOP, fetchText(), launch(), logFd (+14 more)
 
 ### Community 156 - "sweep.ts"
@@ -1114,12 +1113,12 @@ Cohesion: 0.23
 Nodes (10): lifecycle, LifecycleLabel, STALE_UPVOTE_THRESHOLD, DRY_RUN, entry, CLOSE_MESSAGE(), closeExpired(), DRY_RUN (+2 more)
 
 ### Community 157 - "agents.tsx"
-Cohesion: 0.16
-Nodes (27): AgentCategory, buildDefaultAgentMarkdown(), CATEGORIES, extractFrontmatterField(), parseAgentMarkdown(), ParsedAgentMarkdown, parseFrontmatterListField(), serializeAgentMarkdown() (+19 more)
+Cohesion: 0.14
+Nodes (29): AgentCategory, buildDefaultAgentMarkdown(), CATEGORIES, extractFrontmatterField(), parseAgentMarkdown(), ParsedAgentMarkdown, parseFrontmatterListField(), serializeAgentMarkdown() (+21 more)
 
-### Community 159 - "trim-agent-teaching-content.cjs"
-Cohesion: 0.22
-Nodes (9): AGENTS_DIR, files, fs, h2Matches(), KEEP_FULL_SECTIONS, path, processFile(), REMOVE_SECTIONS (+1 more)
+### Community 159 - "session-summarize.ts"
+Cohesion: 0.29
+Nodes (11): isSummarizeSlashCommand(), COMPACT_FORCE_KEEP_RECENT, CompactableMsg, hydrateContextHistoryUsage(), isRealApiUsage(), isSummarizeNoticeContent(), mapHistoryMsgForModel(), needsModelHistoryRebuild() (+3 more)
 
 ### Community 160 - "GSAP Performance"
 Cohesion: 0.17
@@ -1145,13 +1144,13 @@ Nodes (10): findBalancedTripleFenceClose(), findTopLevelJsonEnd(), normalizeItem
 Cohesion: 0.24
 Nodes (11): CAD_ROOT, DESKTOP, electronExecPath(), prepareBetterSqlite3(), probeBetterSqlite3In(), readBetterSqlite3Meta(), readElectronVersion(), ROOT (+3 more)
 
-### Community 166 - "model-tool-adapters.cjs"
-Cohesion: 0.33
-Nodes (9): appendGeminiContent(), appendMessage(), normalizeGeminiResponse(), normalizeNativeUsage(), parseArguments(), readNativeStream(), textContent(), toAnthropicRequest() (+1 more)
+### Community 166 - "chat-file-edit-card.tsx"
+Cohesion: 0.26
+Nodes (10): ChatFileEditActionResult, ChatFileEditActions, DockFileEditCard(), EditActionBar(), EditStats(), statusLabel(), useEditCardState(), useDockCollapsibleState() (+2 more)
 
 ### Community 167 - "run-chain-from-chat.ts"
-Cohesion: 0.20
-Nodes (12): AgentChainEntry, chainsForAgent(), formatChainListForAgent(), resolveChainQuery(), ChainInputValues, normalizeChainInputSchema(), pickChatTaskFieldKey(), resolveChainInputs() (+4 more)
+Cohesion: 0.24
+Nodes (10): AgentChainEntry, chainsForAgent(), formatChainListForAgent(), resolveChainQuery(), CHAIN_TEMPLATES, ChainTemplate, parseChainCommand(), ParsedChainCommand (+2 more)
 
 ### Community 168 - "mcp-tool-catalog.mjs"
 Cohesion: 0.21
@@ -1166,32 +1165,32 @@ Cohesion: 0.18
 Nodes (10): { concurrency, only }, failed, PARALLEL_GATES, root, runGate(), runPool(), worker(), seconds (+2 more)
 
 ### Community 171 - "workbench-problems-context.tsx"
-Cohesion: 0.18
+Cohesion: 0.21
 Nodes (10): WorkbenchProblemsContext, Ctx, WorkbenchProblemsProvider(), setProblemsSnapshot(), snapshot, LintHandler, registerWorkbenchLintHandler(), requestWorkbenchLint() (+2 more)
 
 ### Community 172 - "wbs-chain-registry.ts"
-Cohesion: 0.11
-Nodes (27): autoSaveChainFromReply(), AutoSaveChainResult, notifyAutoSavedChain(), saveChainFromBubbleText(), DEFAULT_WBS_CANDIDATE_PATHS, discoverWbsDocument(), isParseableWbsText(), normalizeRelPath() (+19 more)
+Cohesion: 0.15
+Nodes (19): autoSaveChainFromReply(), AutoSaveChainResult, saveChainFromBubbleText(), APP_NAME, buildWbsMarkdownFromChainState(), DEFAULT_WBS_REL_PATH, escapeMdCell(), formatWbsChainSyncAssistantReply() (+11 more)
 
 ### Community 173 - "check-general-agent-route.mjs"
-Cohesion: 0.15
-Nodes (12): askWrite, directQuestion, generalAgentWrite, generalPlanWrite, hostSource, modelDrivenAsk, modelDrivenQuestion, nativeToolAdapterSource (+4 more)
+Cohesion: 0.17
+Nodes (11): askWrite, directQuestion, generalAgentWrite, generalPlanWrite, hostSource, modelDrivenAsk, modelDrivenQuestion, nativeToolAdapterSource (+3 more)
 
 ### Community 174 - "translate-agent-descriptions-zh.mjs"
 Cohesion: 0.24
 Nodes (11): AGENTS_DIR, BATCH, DRY, listAgentFiles(), walk(), main(), OLLAMA, parseFrontmatter() (+3 more)
 
 ### Community 175 - "BrowserTabContent"
-Cohesion: 0.10
-Nodes (36): EmbeddedBrowserPane(), EmbeddedBrowserPaneProps, DropdownMenuRadioItem, BROWSER_ZOOM_PRESETS, BrowserTabContent(), fileHostLabel(), FileTabContent(), NavBtn() (+28 more)
+Cohesion: 0.08
+Nodes (51): EmbeddedBrowserPane(), EmbeddedBrowserPaneProps, DropdownMenuLabel, DropdownMenuRadioItem, BROWSER_ZOOM_PRESETS, BrowserTabContent(), fileHostLabel(), FileTabContent() (+43 more)
 
-### Community 176 - "hostResultPresentation"
-Cohesion: 0.48
-Nodes (5): agentResultMarkdown(), hostResultPresentation(), executeFanout(), runBranch(), { hostResultPresentation }
+### Community 176 - "ref_node_crypto"
+Cohesion: 0.24
+Nodes (5): Agent 任务评测, 使用, readWorkspaceTextFile(), version(), workspaceApplyWriteFence()
 
-### Community 177 - "editor-file-kind.ts"
-Cohesion: 0.19
-Nodes (17): canInlineFilePreview(), fileOpenKind, inlinePreviewKind, isImagePreviewPath(), isMarkdownPath(), isMarkdownPreviewExcludedPath(), isPdfPath(), isSvgPath() (+9 more)
+### Community 177 - "finder-dialog.tsx"
+Cohesion: 0.29
+Nodes (9): Column(), fileIcon(), FileItem, FinderDialog(), middleColumn, rightColumn, SidebarGroup(), sidebarItems (+1 more)
 
 ### Community 178 - "verify-packaged-native.mjs"
 Cohesion: 0.24
@@ -1207,43 +1206,43 @@ Nodes (12): getBridgeHealthUrl(), getBridgeRpcUrl(), getBridgeWsUrl(), getUiProx
 
 ### Community 181 - "cloud-providers.cjs"
 Cohesion: 0.07
-Nodes (32): buildModelPools(), buildModelPoolsInstalled(), collectProviderModelIds(), dns, fetchProviderModels(), filterLocalModelsToInstalled(), filterProviderRowsByIds(), filterProvidersForCatalog() (+24 more)
+Nodes (39): buildModelPools(), buildModelPoolsInstalled(), collectCloudModelPool(), collectProviderModelIds(), dns, fetchGatewayModels(), fetchOllamaModelTags(), fetchProviderModels() (+31 more)
 
 ### Community 182 - "install-desktop-bridge.ts"
-Cohesion: 0.09
-Nodes (40): BridgeEvent, BridgeStatus, Listener, formatBridgeConnectionError(), formatRpcAbortError(), formatRpcInterruptedError(), getBridgeWsUrl(), getWorkbenchHttpPort() (+32 more)
+Cohesion: 0.08
+Nodes (49): BridgeEvent, BridgeStatus, Listener, formatBridgeConnectionError(), formatFetchModelsError(), formatRpcAbortError(), formatRpcInterruptedError(), getBridgeWsUrl() (+41 more)
 
 ### Community 183 - ".claude-plugin/marketplace.json"
 Cohesion: 0.22
 Nodes (8): description, name, owner, email, name, plugins, $schema, version
 
 ### Community 184 - "codemirror-ide-extensions.ts"
-Cohesion: 0.10
-Nodes (40): WorkbenchReferencesPeek(), applyCrossFileRename(), lineColToOffset(), RenameLoc, applyPendingGoto(), applyPendingLineGoto(), editorIdeExtensions, getLastPeekDefinition() (+32 more)
+Cohesion: 0.09
+Nodes (43): WorkbenchReferencesPeek(), useWorkbenchWorkspaceOptional(), applyCrossFileRename(), lineColToOffset(), RenameLoc, applyPendingGoto(), applyPendingLineGoto(), getLastPeekDefinition() (+35 more)
 
 ### Community 185 - "workbench-terminal-run-bridge.ts"
 Cohesion: 0.31
 Nodes (10): rerunBashInTerminal(), echoAgentRunsInWorkbenchTerminal(), runCommandInWorkbenchTerminalBridge(), TerminalRunHandlers, workbenchTerminalEchoAgentRun(), workbenchTerminalEnsureSession(), workbenchTerminalFocusTab(), workbenchTerminalInterrupt() (+2 more)
 
-### Community 186 - "install-embedded-browser-bridge.ts"
-Cohesion: 0.43
-Nodes (6): EmbeddedBrowserApi, embeddedRpc(), installEmbeddedBrowserBridge(), installOverlayEmbeddedBrowserBridge(), notifyEmbeddedBrowserReady(), RpcResult
+### Community 186 - "agent-skill-presets.mjs"
+Cohesion: 0.31
+Nodes (8): AGENT_ROUTING_PRESETS, EXTRA_AGENT_SKILL_STEMS, getAgentSkillToolBundle(), presetToolsToAgentTools(), resolveAgentSkillBundleFromMeta(), ROUTING_SKILL_STEM, routingLabelToStem(), SHORT_DESCRIPTIONS
 
 ### Community 187 - "openapi-view.mjs"
 Cohesion: 0.39
 Nodes (8): collectEndpoints(), escapeHtml(), fetchJson(), handleOpenApiView(), isLocalHttpUrl(), METHOD_ORDER, renderHtml(), __test
 
 ### Community 188 - "project-preview.ts"
-Cohesion: 0.27
-Nodes (9): openExternalUrl(), DiskMsg, extractPreviewHint(), formatPreviewAssistantReply(), isPythonPreviewQuestion(), performProjectPreview(), PROJECT_PREVIEW_API_MISSING, PROJECT_PREVIEW_STOP_UNSUPPORTED (+1 more)
+Cohesion: 0.39
+Nodes (7): openExternalUrl(), DiskMsg, extractPreviewHint(), formatPreviewAssistantReply(), isPythonPreviewQuestion(), performProjectPreview(), openWorkbenchBrowserUrl()
 
-### Community 189 - "buildClaudeCodeBundleMarkdown"
-Cohesion: 0.40
-Nodes (6): buildClaudeCodeBundleMarkdown(), claudeDebugLatestResolvedPath(), claudeMemoryEventsPath(), formatLocalYYYYMMDD(), readTextFileTail(), summarizeClaudeEventsForDailyReport()
+### Community 189 - "error-boundary.tsx"
+Cohesion: 0.25
+Nodes (3): ErrorBoundary, Props, State
 
 ### Community 190 - "chain-templates.ts"
 Cohesion: 0.08
-Nodes (37): AGENT_ARTIFACT_PATHS, AGENT_STEM_ALIASES, buildAgentArtifactPathHint(), CATEGORY_PREFIX_DIRS, CHAIN_STEP_DIR, defaultArtifactPathForAgent(), normalizeAgentStem(), relatedArtifactPathsForAgent() (+29 more)
+Nodes (39): AGENT_STEM_ALIASES, buildAgentArtifactPathHint(), CATEGORY_PREFIX_DIRS, CHAIN_STEP_DIR, defaultArtifactPathForAgent(), normalizeAgentStem(), relatedArtifactPathsForAgent(), resolveCanonicalStem() (+31 more)
 
 ### Community 191 - "gsap-skills/.claude-plugin/marketplace.json"
 Cohesion: 0.25
@@ -1254,8 +1253,8 @@ Cohesion: 0.39
 Nodes (7): autoCloseDuplicates(), closeIssueAsDuplicate(), extractDuplicateIssueNumber(), GitHubComment, GitHubIssue, GitHubReaction, githubRequest()
 
 ### Community 193 - "run-intent.ts"
-Cohesion: 0.32
-Nodes (7): isEnglishRunRequest(), isRunProjectRequest(), stripZh(), ZH_FILLERS, ZH_OBJECTS, ZH_RUN_VERBS, isRunProjectIntent()
+Cohesion: 0.28
+Nodes (8): isProjectPreviewMessage(), isEnglishRunRequest(), isRunProjectRequest(), stripZh(), ZH_FILLERS, ZH_OBJECTS, ZH_RUN_VERBS, isRunProjectIntent()
 
 ### Community 194 - "scheduler.mjs"
 Cohesion: 0.36
@@ -1269,9 +1268,9 @@ Nodes (6): CLAUDE_ENV_FILE, CLAUDE_PLUGIN_ROOT, CLAUDE_PROJECT_DIR, create_sampl
 Cohesion: 0.48
 Nodes (6): assertReplyLanguageMatchesUser(), buildLanguagePolicyInstruction(), detectReplyLanguage(), scriptBucket(), stripNonProseForLangDetect(), TAG_LABEL
 
-### Community 197 - "listWorkspaceMarkdownFiles"
-Cohesion: 0.67
-Nodes (3): gatherWorkspaceExecutionSnapshot(), listWorkspaceMarkdownFiles(), walk()
+### Community 197 - "use-workbench-terminal-bridge.ts"
+Cohesion: 0.32
+Nodes (3): WorkbenchTerminalBridgeContext, TerminalHandlers, WorkbenchTerminalBridgeValue
 
 ### Community 198 - "Guidance for AI Agents Working in This Repo"
 Cohesion: 0.33
@@ -1293,6 +1292,14 @@ Nodes (4): graphify（结构索引）, Playwright（Cursor Agent）, 本仓库 �
 Cohesion: 0.40
 Nodes (4): graphify（结构索引）, Playwright（Cursor Agent）, 本仓库 · Claude Code 约定, 语言（强制）
 
+### Community 203 - "repository-map.mjs"
+Cohesion: 0.43
+Nodes (6): buildRepositoryMap(), ENTRY_NAMES, exportedSymbols(), listTrackedFiles(), packageEntries(), SKIP_DIRS
+
+### Community 204 - "rejected-workspace-writes.ts"
+Cohesion: 0.71
+Nodes (6): clearRejectedWorkspaceWrite(), fingerprint(), isWorkspaceWriteRejected(), load(), rejectWorkspaceWrite(), save()
+
 ### Community 205 - "packaged-ui-server.mjs"
 Cohesion: 0.22
 Nodes (13): formatBridgeConnectionError(), BRIDGE_PORT, __dirname, getSsrHandler(), MIME, nodeReqToWebRequest(), proxyToBridge(), resolveStatic() (+5 more)
@@ -1306,8 +1313,8 @@ Cohesion: 0.50
 Nodes (3): switch-to-yunmeng.sh script, YUNMENG_BASE_URL, YUNMENG_MODEL
 
 ### Community 208 - "workspace-tsservice-client.ts"
-Cohesion: 0.16
-Nodes (21): mapKind(), tsCompletionSource(), callExternalLsp(), fetchTsCallHierarchy(), fetchTsCompletions(), fetchTsDefinition(), fetchTsHover(), fetchTsImplementation() (+13 more)
+Cohesion: 0.12
+Nodes (28): isExternalLspPath(), isTsLikePath(), navKind(), OutlineHeader(), OutlineSource, WorkbenchOutlinePanel(), kindLabel(), listFileOutline() (+20 more)
 
 ### Community 209 - "Security Policy"
 Cohesion: 0.50
@@ -1325,25 +1332,25 @@ Nodes (6): CONTEXT_USAGE_CHIP_MIN_PERCENT, ComposerContextUsageBreakdown(), Comp
 Cohesion: 0.50
 Nodes (3): 2026-11-05, 整体功能测试 + 日志问题定位（Claude Orchestrator）, 第二轮深挖：本地/云双模型工程化能力方案
 
-### Community 216 - "project-graph-layout.ts"
-Cohesion: 0.24
-Nodes (11): Bounds, Cluster, colorFor(), COLORS, folderOf(), Group, groupNodes(), layoutProjectGraph() (+3 more)
+### Community 216 - "workspace-graph-preview.tsx"
+Cohesion: 0.10
+Nodes (26): vis-network, CAPABILITY_RELATIONS, CONFIDENCE, CONTRACT_LABELS, Detail, GraphCanvas(), kindDot(), KINDS (+18 more)
 
 ### Community 221 - "check-chain-optimize.mjs"
-Cohesion: 0.10
+Cohesion: 0.09
 Nodes (19): applySrc, bridge, bridgeSrc, capsSrc, chains, chat, learn, root (+11 more)
 
 ### Community 227 - "react"
 Cohesion: 0.05
-Nodes (72): embla-carousel-react, @radix-ui/react-alert-dialog, @radix-ui/react-checkbox, react-day-picker, ChatResendConfirmDialog(), Props, CloudDrawerProps, CloudForm (+64 more)
+Nodes (65): embla-carousel-react, react, ChatResendConfirmDialog(), Props, CloudDrawerProps, CloudForm, CloudProviderDrawer(), CURRENCY_SYMBOLS (+57 more)
 
 ### Community 332 - "ui-prefs.ts"
-Cohesion: 0.15
-Nodes (25): ThemeContext, apply(), Ctx, getSystem(), Resolved, ThemeMode, ThemeProvider(), setSkipCheckpointConfirm() (+17 more)
+Cohesion: 0.13
+Nodes (28): opts, ThemeToggle(), ThemeContext, useTheme(), apply(), Ctx, getSystem(), Resolved (+20 more)
 
 ### Community 402 - "ref_node_child_process"
 Cohesion: 0.02
-Nodes (80): apps, collectMachOBinaries(), walk(), findApps(), RELEASE, ROOT, off, on (+72 more)
+Nodes (84): apps, collectMachOBinaries(), walk(), findApps(), RELEASE, ROOT, adhocSign, desktopPkg (+76 more)
 
 ### Community 404 - "patch-electron-index-html.mjs"
 Cohesion: 0.23
@@ -1357,10 +1364,6 @@ Nodes (15): alreadyApplied, alreadyAppliedAmbiguous, ambiguous, ambiguousTemplat
 Cohesion: 0.50
 Nodes (7): ensureOverlay(), { ipcRenderer }, labelFor(), onMove(), onPick(), selectorPath(), setPicker()
 
-### Community 424 - "sanitizeDirectChatReply"
-Cohesion: 0.52
-Nodes (6): flattenAskEncyclopediaFormat(), isHollowCloseOnly(), sanitizeDirectChatReply(), stripDirectChatUpsellTail(), stripFakeToolPayloads(), stripInlineLatex()
-
 ### Community 425 - "binary-file-viewer.tsx"
 Cohesion: 0.40
 Nodes (9): BinaryFileViewer(), Props, base64ToBytes(), dataUrlFromBase64(), formatFileSize(), formatHexDump(), IMAGE_EXT, imageMimeForPath() (+1 more)
@@ -1369,65 +1372,53 @@ Nodes (9): BinaryFileViewer(), Props, base64ToBytes(), dataUrlFromBase64(), form
 Cohesion: 0.39
 Nodes (8): AssistantBlock, isToolLine(), normalizeToolName(), parseAssistantContent(), TOOL_LINE, TOOL_LINE_BARE, tryTerminalBlock(), tryToolLine()
 
-### Community 427 - "agent-skill-routing.ts"
-Cohesion: 0.32
-Nodes (7): AGENT_ROUTING_PRESETS, AgentRoutingMode, AgentRoutingPreset, buildAgentRoutedInstruction(), buildAgentScopeGuard(), buildRoutingToolHint(), UI_IMPLEMENTATION_STEMS
-
 ### Community 428 - "env-deploy.mjs"
 Cohesion: 0.30
 Nodes (11): checkDepDir(), deployCheck(), deployInstall(), deployVerify(), __dirname, getDiskFreeBytes(), packagedResult(), PROJECT_ROOT (+3 more)
 
-### Community 429 - "codemirror-editor-theme.ts"
-Cohesion: 0.15
-Nodes (11): @uiw/codemirror-theme-vscode, codeDark, codeLight, editorCodeDarkTheme, editorCodeLightTheme, editorDarkTheme, editorLightTheme, editorMarkdownDarkTheme (+3 more)
-
 ### Community 430 - "context-tool-results.mjs"
-Cohesion: 0.28
-Nodes (8): estimateMessagesChars(), estimateMessagesTokens(), maybeOffloadToolResult(), stringifyToolResult(), TOOL_RESULT_INLINE_MAX, TOOL_RESULT_TRUNCATE_ONLY, pushToolResults(), TOOL_RESULT_KEEP_RECENT
+Cohesion: 0.27
+Nodes (9): clearStaleToolResults(), estimateMessagesChars(), estimateMessagesTokens(), maybeOffloadToolResult(), stringifyToolResult(), TOOL_RESULT_INLINE_MAX, TOOL_RESULT_TRUNCATE_ONLY, pushToolResults() (+1 more)
 
-### Community 432 - "chain-execution-view.ts"
-Cohesion: 0.28
-Nodes (7): ChainStatusPanel(), ChainStatusBadge, ChainExecutionPhase, ChainExecutionView, ChainStepRow, deriveChainExecutionView(), buildChainBoardRows()
+### Community 432 - "use-orchestration-execution.tsx"
+Cohesion: 0.10
+Nodes (25): ChainStatusPanel(), ChainStatusBadge, LazyChainPlanPreviewHost, OrchestrationExecutionProvider(), isAutoSelfLearningEnabled(), ChainExecutionPhase, ChainExecutionView, ChainStepRow (+17 more)
 
 ### Community 433 - "browser-navigation-shim.mjs"
 Cohesion: 0.70
 Nodes (3): WORKBENCH_BROWSER_FRAME_NAV_MESSAGE, WORKBENCH_BROWSER_NAVIGATE_MESSAGE, WORKBENCH_BROWSER_OPEN_TAB_MESSAGE
 
 ### Community 436 - "project-rules.ts"
-Cohesion: 0.05
-Nodes (43): DUPLICATE_CANONICAL, hashContent(), listFlatSkillFiles(), main(), parseFrontmatter(), resolveCategory(), resolveDescription(), resolveName() (+35 more)
+Cohesion: 0.07
+Nodes (29): applyUnifiedDiff(), collapseAccepted(), escapeRegExp(), resolveWorkspaceEditContent(), getActiveEditorRelPath(), buildLineDiffPreview(), lineOpsLcs(), opsToPreviewLines() (+21 more)
 
 ### Community 437 - "check-agent-guardrails.mjs"
 Cohesion: 0.29
 Nodes (6): cost, host, send, settingsUi, token, evaluateTurnBudget()
-
-### Community 441 - "__root.tsx"
-Cohesion: 0.13
-Nodes (13): gsap, @gsap/react, SchedulerNotifications(), Toaster(), ToasterProps, DesktopReadyContext, DesktopGatePhase, DesktopHydrationProvider() (+5 more)
 
 ### Community 452 - "build"
 Cohesion: 0.07
 Nodes (27): build, appId, asar, copyright, directories, dmg, electronDist, extraResources (+19 more)
 
 ## Knowledge Gaps
-- **90 isolated node(s):** `electron-builder`, `electron-updater`, `ws`, `node-pty`, `pyright` (+85 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3034 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **206 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **90 isolated node(s):** `graphify-mcp`, `/Users/barry/Desktop/其他文件/claudecode/tools/mcp-npx/node_modules/.bin/mcp-server-filesystem`, `/Users/barry/Desktop/其他文件/claudecode/tools/mcp-fetch/.venv/bin/mcp-server-fetch`, `/Users/barry/Desktop/其他文件/claudecode/tools/mcp-npx/node_modules/.bin/mcp-server-memory`, `/Users/barry/Desktop/其他文件/claudecode/tools/mcp-npx/node_modules/.bin/mcp-server-sequential-thinking` (+85 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2998 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **207 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `cn()` connect `cn` to `chat-message-bubble.tsx`, `index.tsx`, `chat-markdown.tsx`, `scheduled.tsx`, `chat-composer-shell.tsx`, `overview.tsx`, `terminal-sessions-view.tsx`, `chat-assistant-content.tsx`, `parse-active-chain.ts`, `compress-agent-display.ts`, `workbench-workspace-context.tsx`, `agents.tsx`, `chat-enabled-model-picker.tsx`, `chains.tsx`, `workbench-main-layout.tsx`, `chart.tsx`, `workbench-bottom-panel.tsx`, `binary-file-viewer.tsx`, `use-mcp-health-summary.ts`, `workbench-chat-composer.tsx`, `BrowserTabContent`, `chain-execution-view.ts`, `form.tsx`, `workspace-terminal.tsx`, `codemirror-symbol-nav.ts`, `workbench-workspace-context.tsx`, `agent-stem-combobox.tsx`, `chat-user-message-body.tsx`, `workbench-side-tab.ts`, `chain-plan-confirm-dialog.tsx`, `browser-tab-inspector.tsx`, `composer-context-usage-breakdown.tsx`, `ref_types_desktop`, `seti-file-icon.tsx`, `chat-history-groups.ts`, `comms.tsx`, `DropdownMenuContent`, `react`, `use-chat-send.ts`, `codemirror-workbench.tsx`, `workbench-call-hierarchy-peek.tsx`, `ui-copy.ts`, `composer-session-chip.tsx`?**
-  _High betweenness centrality (0.087) - this node is a cross-community bridge._
-- **What connects `electron-builder`, `electron-updater`, `ws` to the rest of the system?**
+- **Why does `cn()` connect `cn` to `chat-message-bubble.tsx`, `index.tsx`, `class-variance-authority`, `scheduled.tsx`, `chat-composer-shell.tsx`, `getDesktop`, `terminal-sessions-view.tsx`, `chat-assistant-content.tsx`, `parse-active-chain.ts`, `workbench-workspace-context.tsx`, `agents.tsx`, `workbench-applied-diff-review.tsx`, `chains.tsx`, `workbench-main-layout.tsx`, `chart.tsx`, `chat-file-edit-card.tsx`, `workbench-bottom-panel.tsx`, `binary-file-viewer.tsx`, `workbench-chat-composer.tsx`, `BrowserTabContent`, `use-orchestration-execution.tsx`, `finder-dialog.tsx`, `chat-messages-pane.tsx`, `form.tsx`, `workspace-terminal.tsx`, `error-boundary.tsx`, `workbench-workspace-context.tsx`, `agent-stem-combobox.tsx`, `chat-user-message-body.tsx`, `ui-prefs.ts`, `workbench-side-tab.ts`, `workspace-tsservice-client.ts`, `browser-tab-inspector.tsx`, `composer-context-usage-breakdown.tsx`, `workbench-interaction-mode.ts`, `seti-file-icon.tsx`, `chat-history-groups.ts`, `comms.tsx`, `DropdownMenuContent`, `workbench-status-bar.tsx`, `react`, `sonner`, `model-catalog.ts`, `workbench-code-editor.tsx`, `codemirror-workbench.tsx`, `workbench-call-hierarchy-peek.tsx`, `ui-copy.ts`, `composer-session-chip.tsx`?**
+  _High betweenness centrality (0.060) - this node is a cross-community bridge._
+- **What connects `graphify-mcp`, `/Users/barry/Desktop/其他文件/claudecode/tools/mcp-npx/node_modules/.bin/mcp-server-filesystem`, `/Users/barry/Desktop/其他文件/claudecode/tools/mcp-fetch/.venv/bin/mcp-server-fetch` to the rest of the system?**
   _90 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `check-context-compact.mjs` be split into smaller, more focused modules?**
   _Cohesion score 0.05263157894736842 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `cn` to `chat-message-bubble.tsx`, `index.tsx`, `chat-markdown.tsx`, `scheduled.tsx`, `chat-composer-shell.tsx`, `web/package.json`, `overview.tsx`, `terminal-sessions-view.tsx`, `workbench-browser-frame.ts`, `chat-assistant-content.tsx`, `parse-active-chain.ts`, `compress-agent-display.ts`, `workbench-workspace-context.tsx`, `agents.tsx`, `chat-enabled-model-picker.tsx`, `chains.tsx`, `workbench-main-layout.tsx`, `chart.tsx`, `workbench-bottom-panel.tsx`, `binary-file-viewer.tsx`, `use-mcp-health-summary.ts`, `workbench-chat-composer.tsx`, `workbench-problems-context.tsx`, `BrowserTabContent`, `chat-messages-pane.tsx`, `form.tsx`, `codemirror-ide-extensions.ts`, `__root.tsx`, `workspace-terminal.tsx`, `codemirror-symbol-nav.ts`, `routeTree.gen.ts`, `workbench-workspace-context.tsx`, `global-chat-panel.tsx`, `chain-plan-preview-host.tsx`, `agent-stem-combobox.tsx`, `chat-user-message-body.tsx`, `ui-prefs.ts`, `workbench-side-tab.ts`, `chain-plan-confirm-dialog.tsx`, `browser-tab-inspector.tsx`, `seti-file-icon.tsx`, `ref_types_desktop`, `chat-history-groups.ts`, `comms.tsx`, `DropdownMenuContent`, `codemirror-lang.ts`, `react`, `use-chat-send.ts`, `workbench-applied-diff-review.tsx`, `codemirror-workbench.tsx`, `workbench-call-hierarchy-peek.tsx`, `ui-copy.ts`, `composer-session-chip.tsx`?**
-  _High betweenness centrality (0.041) - this node is a cross-community bridge._
+- **Why does `resolvePriorBudget()` connect `use-chat-send.ts` to `check-context-compact.mjs`, `context-budget.mjs`, `host-agent-loop.mjs`, `session-compact.mjs`, `check-shared-parity.mjs`?**
+  _High betweenness centrality (0.051) - this node is a cross-community bridge._
 - **Should `context-budget.mjs` be split into smaller, more focused modules?**
-  _Cohesion score 0.0812807881773399 - nodes in this community are weakly interconnected._
-- **Why does `getDesktop()` connect `workbench-workspace-context.tsx` to `cn`, `index.tsx`, `scheduled.tsx`, `codemirror-ghost-text.ts`, `chat-composer-shell.tsx`, `overview.tsx`, `chat-assistant-content.tsx`, `assistant-reply.ts`, `workbench-workspace-context.tsx`, `agents.tsx`, `chains.tsx`, `workbench-main-layout.tsx`, `workbench-bottom-panel.tsx`, `run-chain-from-chat.ts`, `use-mcp-health-summary.ts`, `workbench-chat-composer.tsx`, `workbench-problems-context.tsx`, `BrowserTabContent`, `workspace-terminal.tsx`, `__root.tsx`, `codemirror-ide-extensions.ts`, `codemirror-symbol-nav.ts`, `project-preview.ts`, `routeTree.gen.ts`, `global-chat-panel.tsx`, `chain-plan-preview-host.tsx`, `agent-stem-combobox.tsx`, `ui-prefs.ts`, `workbench-side-tab.ts`, `workspace-tsservice-client.ts`, `seti-file-icon.tsx`, `ref_types_desktop`, `comms.tsx`, `react`, `use-chat-send.ts`, `model-catalog.ts`, `workbench-applied-diff-review.tsx`, `ui-copy.ts`, `codemirror-scm-gutter.ts`, `composer-session-chip.tsx`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+  _Cohesion score 0.07301587301587302 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `react` to `cn`, `chat-message-bubble.tsx`, `index.tsx`, `class-variance-authority`, `scheduled.tsx`, `chat-composer-shell.tsx`, `web/package.json`, `getDesktop`, `terminal-sessions-view.tsx`, `chat-assistant-content.tsx`, `parse-active-chain.ts`, `compress-agent-display.ts`, `workbench-workspace-context.tsx`, `agents.tsx`, `workbench-applied-diff-review.tsx`, `chains.tsx`, `workbench-main-layout.tsx`, `chart.tsx`, `chat-file-edit-card.tsx`, `workbench-bottom-panel.tsx`, `binary-file-viewer.tsx`, `workbench-chat-composer.tsx`, `workbench-problems-context.tsx`, `BrowserTabContent`, `use-orchestration-execution.tsx`, `finder-dialog.tsx`, `chat-messages-pane.tsx`, `form.tsx`, `codemirror-ide-extensions.ts`, `workspace-terminal.tsx`, `error-boundary.tsx`, `routeTree.gen.ts`, `workbench-workspace-context.tsx`, `global-chat-panel.tsx`, `chain-plan-preview-host.tsx`, `use-workbench-terminal-bridge.ts`, `agent-stem-combobox.tsx`, `chat-user-message-body.tsx`, `ui-prefs.ts`, `workbench-side-tab.ts`, `workspace-tsservice-client.ts`, `browser-tab-inspector.tsx`, `workbench-interaction-mode.ts`, `workspace-graph-preview.tsx`, `chat-history-groups.ts`, `comms.tsx`, `DropdownMenuContent`, `workbench-status-bar.tsx`, `sonner`, `use-chat-send.ts`, `model-catalog.ts`, `workbench-code-editor.tsx`, `codemirror-workbench.tsx`, `workbench-call-hierarchy-peek.tsx`, `ui-copy.ts`, `composer-session-chip.tsx`?**
+  _High betweenness centrality (0.046) - this node is a cross-community bridge._
 - **Should `host-agent-loop.mjs` be split into smaller, more focused modules?**
-  _Cohesion score 0.04324450677886863 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.04597701149425287 - nodes in this community are weakly interconnected._

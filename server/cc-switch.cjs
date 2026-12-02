@@ -171,7 +171,7 @@ function buildImportDeeplink(input) {
     opusModel: opus,
     icon: 'custom',
     enabled: 'false',
-    notes: String(input.notes || '由知构工作台添加').trim(),
+    notes: String(input.notes || '由 DPKGS Workbench 添加').trim(),
   })
   return `ccswitch://v1/import?${params.toString()}`
 }

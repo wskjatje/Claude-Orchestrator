@@ -6,7 +6,7 @@ export const APP_NAME = productName;
 
 export const pageTitle = (title: string) => `${title} · ${APP_NAME}`;
 
-export const BRIDGE_OFFLINE_BANNER = `无法连接本机服务。请确认${APP_NAME}已启动，然后刷新页面。`;
+export const BRIDGE_OFFLINE_BANNER = `无法连接本机服务。请确认 ${APP_NAME} 已启动，然后刷新页面。`;
 
 export const BRIDGE_OFFLINE_LEGACY = "本机服务未连接。请完成连接配置后刷新页面。";
 
@@ -21,9 +21,9 @@ export const BRIDGE_ELECTRON_VERSION = "桌面版";
 /** @deprecated 请改用 BRIDGE_OFFLINE_TOAST */
 export const MSG_BRIDGE_OFFLINE = BRIDGE_OFFLINE_TOAST;
 
-export const MSG_API_NOT_READY = `功能暂不可用，请重启${APP_NAME}后刷新页面。`;
+export const MSG_API_NOT_READY = `功能暂不可用，请重启 ${APP_NAME} 后刷新页面。`;
 
-export const MSG_API_OUTDATED = `应用版本过旧，请重启${APP_NAME}后再试。`;
+export const MSG_API_OUTDATED = `应用版本过旧，请重启 ${APP_NAME} 后再试。`;
 
 export const MSG_MODEL_SETTINGS = "请在「设置 → 模型配置」中检查 API 地址、密钥与模型 ID。";
 
@@ -62,11 +62,11 @@ export const GIT_PUSH_REASON_PLACEHOLDER = "简要说明本次变更内容";
 
 export const GIT_PUSH_REASON_REQUIRED = "请填写变更说明后再提交。";
 
-export const WORKSPACE_API_MISSING = `未连接本机服务。请启动${APP_NAME}后刷新页面。`;
+export const WORKSPACE_API_MISSING = `未连接本机服务。请启动 ${APP_NAME} 后刷新页面。`;
 
 export const CHOOSE_WORKSPACE_OFFLINE_TITLE = "无法连接本机服务";
 
-export const CHOOSE_WORKSPACE_OFFLINE_DESC = `请启动${APP_NAME}后刷新页面。`;
+export const CHOOSE_WORKSPACE_OFFLINE_DESC = `请启动 ${APP_NAME} 后刷新页面。`;
 
 export const COMPOSER_PLACEHOLDER = "Plan, Build, Agent…  / 技能  @ 上下文";
 
@@ -84,7 +84,7 @@ export const PLAN_BUILD_ASK_BLOCKED = "请先切到 Plan 或 Agent";
 /** 方案文档旁主按钮（Build） */
 export const PLAN_BUILD_BUTTON = "Build";
 
-export const BROWSER_MODE_CHAT_MESSAGE = `请在${APP_NAME}桌面版中打开。`;
+export const BROWSER_MODE_CHAT_MESSAGE = `请在 ${APP_NAME} 桌面版中打开。`;
 
 export const WORKSPACE_PANEL_OFFLINE = "未连接本机服务，无法浏览项目文件。";
 
@@ -174,9 +174,9 @@ export const PREVIEW_STARTING = "启动中…";
 
 export const PREVIEW_FILE_HINT = "点击文件查看内容，网页文件可实时预览。";
 
-export const PROJECT_PREVIEW_UNSUPPORTED = `项目预览暂不可用，请重启${APP_NAME}后重试。`;
+export const PROJECT_PREVIEW_UNSUPPORTED = `项目预览暂不可用，请重启 ${APP_NAME} 后重试。`;
 
-export const PROJECT_PREVIEW_API_MISSING = `预览接口未就绪，请重启${APP_NAME}后再试。`;
+export const PROJECT_PREVIEW_API_MISSING = `预览接口未就绪，请重启 ${APP_NAME} 后再试。`;
 
 export const PROJECT_PREVIEW_STOP_UNSUPPORTED = "无法通过界面停止预览，请在本机终端结束相关进程。";
 
@@ -184,7 +184,7 @@ export const REPORTS_API_OFFLINE = "日报需本机服务支持，请重启应�
 
 export const SCHEDULED_OFFLINE = "未连接本机服务，定时任务不会自动执行。";
 
-export const WORKSPACE_HISTORY_API_OFFLINE = `无法读取项目历史记录，请重启${APP_NAME}后刷新页面。`;
+export const WORKSPACE_HISTORY_API_OFFLINE = `无法读取项目历史记录，请重启 ${APP_NAME} 后刷新页面。`;
 
 export const WORKSPACE_BROWSE_HINT = "点击「浏览」选择 AI 工作目录。";
 

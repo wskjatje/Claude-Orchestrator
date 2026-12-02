@@ -1,7 +1,7 @@
 import type { DesktopApi } from "@/types/desktop";
 import type { ActiveChainState } from "@/lib/parse-active-chain";
 import { parseActiveChainFromBubbleText } from "@/lib/parse-active-chain";
-import { MSG_API_NOT_READY } from "@/lib/ui-copy";
+import { APP_NAME, MSG_API_NOT_READY } from "@/lib/ui-copy";
 
 /** 产品规则 A：自动落盘仅写元数据区，不静默改项目 docs/ 源码树 */
 export const DEFAULT_WBS_REL_PATH = ".claudecode/wbs.md";
@@ -51,7 +51,7 @@ export function buildWbsMarkdownFromChainState(
   const lines = [
     `# ${title}`,
     "",
-    opts?.sourceNote ?? "由知构工作台根据项目经理 WBS 自动生成。",
+    opts?.sourceNote ?? `由 ${APP_NAME} 根据项目经理 WBS 自动生成。`,
     "",
     "| 任务编号 | 工作摘要 | 执行 Agent |",
     "| --- | --- | --- |",

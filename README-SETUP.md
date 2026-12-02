@@ -1,4 +1,4 @@
-# 知构工作台开发环境
+# DPKGS Workbench 开发环境
 
 仓库根目录使用 Node.js 22 和 npm 安装依赖。
 

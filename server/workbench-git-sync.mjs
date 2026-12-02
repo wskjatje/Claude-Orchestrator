@@ -365,7 +365,7 @@ async function ensurePackagedGitRepository(cwd) {
   if (!fs.existsSync(readmePath)) {
     fs.writeFileSync(
       readmePath,
-      '# 知构工作台\n\n个人编排配置同步目录（Agent / Skill / 任务链 / MCP）。\n',
+      '# DPKGS Workbench\n\n个人编排配置同步目录（Agent / Skill / 任务链 / MCP）。\n',
       'utf8',
     )
   }
@@ -561,7 +561,7 @@ function buildPersonalCommitMessage(reason) {
   const firstLine = lines[0] || ''
   const subject = firstLine
     ? `docs(frontend): ${firstLine.slice(0, 72)}`
-    : 'docs(frontend): 知构工作台 前端实现说明'
+    : 'docs(frontend): DPKGS Workbench 前端实现说明'
 
   const bodyParts = []
   if (lines.length > 1) {
