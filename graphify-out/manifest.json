@@ -2509,14 +2509,14 @@
   },
   "web/supabase/migrations/20260425010738_b8605aee-0450-46f3-9a45-968c27ba327d.sql": {
     "mtime": 1777253928.0,
-    "seen": 1796115279.6035058,
-    "ast_hash": "",
+    "seen": 1796191369.34831,
+    "ast_hash": "e233be12cd63a59d4ac758a105f0dd9c",
     "semantic_hash": ""
   },
   "web/supabase/migrations/20260425010801_852d07b8-de64-43f2-9bfa-a37bc09fa6a0.sql": {
     "mtime": 1777253928.0,
-    "seen": 1796115279.603507,
-    "ast_hash": "",
+    "seen": 1796191369.348311,
+    "ast_hash": "e71686cde247dbb30a06a26587d9542f",
     "semantic_hash": ""
   },
   "web/tsconfig.json": {
@@ -3012,8 +3012,8 @@
     "semantic_hash": ""
   },
   "desktop/bridge-constants.mjs": {
-    "mtime": 1796121075.6769109,
-    "seen": 1796176430.678972,
+    "mtime": 1796191093.5275774,
+    "seen": 1796191369.347619,
     "ast_hash": "3e77de8228cafdad150e1e2313614933",
     "semantic_hash": ""
   },
